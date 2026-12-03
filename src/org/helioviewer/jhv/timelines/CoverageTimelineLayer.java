@@ -96,14 +96,18 @@ public final class CoverageTimelineLayer extends TimelineLayer {
         List<ImageLayer> layers = Layers.getImageLayers();
         if (layers.isEmpty())
             return;
-        Rectangle reserved = reservedTop() > 0 ? org.helioviewer.jhv.timelines.draw.DrawController.getGeometry().reservedArea(this) : null;
+        int wanted = reservedTop();
+        Rectangle reserved = wanted > 0 ? DrawController.getGeometry().reservedArea(this) : null;
+        // The layout was made for an older row count or bar height (or mode): lay out again, draw once more.
+        if (wanted != (reserved == null ? 0 : reserved.height))
+            java.awt.EventQueue.invokeLater(DrawController::layoutChanged);
 
         TimeAxis.Mapper x = xAxis.mapper(graphArea.x, graphArea.width);
         Stroke savedStroke = g.getStroke();
         Font savedFont = g.getFont();
         java.awt.Shape savedClip = g.getClip();
         if (reserved != null)
-            g.clipRect(graphArea.x, reserved.y, graphArea.width, reserved.height); // its own rows, never over the panels
+            g.setClip(new Rectangle(graphArea.x, reserved.y, graphArea.width, reserved.height)); // replaces the plot clip: these rows are above the plot; restored below
         else
             g.clipRect(graphArea.x, graphArea.y, graphArea.width, graphArea.height); // never spill past the plot
         g.setFont(savedFont.deriveFont(Font.PLAIN, 9f));
