@@ -221,6 +221,8 @@ final class ChartDrawGraphPane extends JComponent implements MouseInputListener,
                 area = geometry.getLayerArea(layer);
                 if (area == null)
                     continue;
+            } else if (stackedMode && geometry.rowStrip(layer) != null) {
+                area = geometry.rowStrip(layer); // coverage, events, intervals: a panel like any other
             }
 
             g.setClip(area);

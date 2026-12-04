@@ -96,9 +96,10 @@ final class TimelineLabelPainter {
             drawStackedVerticalLabels(g, geometry, layout);
 
         g.setColor(UIGlobals.TL_TICK_LINE_COLOR);
-        for (int i = 1; i < layerLayouts.size(); i++) {
-            Rectangle prev = layerLayouts.get(i - 1).area();
-            Rectangle next = layerLayouts.get(i).area();
+        List<Rectangle> strips = geometry.stripAreas();
+        for (int i = 1; i < strips.size(); i++) {
+            Rectangle prev = strips.get(i - 1);
+            Rectangle next = strips.get(i);
             int sepY = (prev.y + prev.height + next.y) / 2;
             g.drawLine(geometry.area().x, sepY, geometry.graphRight(), sepY);
         }
