@@ -70,6 +70,25 @@ public final class CoverageTimelineLayer extends TimelineLayer {
         return false;
     }
 
+    private static final int LABEL_H = 12; // label row height when the rows sit in reserved space, so layout and drawing agree
+
+    private static int enabledImageLayers() {
+        int n = 0;
+        for (ImageLayer layer : Layers.getImageLayers())
+            if (layer.isEnabled())
+                n++;
+        return n;
+    }
+
+    /** In stacked mode the coverage rows get their own space above the plot instead of overlapping the panels. */
+    @Override
+    public int reservedTop() {
+        if (!enabled || !org.helioviewer.jhv.timelines.draw.DrawController.getGeometry().isStacked())
+            return 0;
+        int n = enabledImageLayers();
+        return n == 0 ? 0 : n * (LABEL_H + org.helioviewer.jhv.timelines.draw.DrawConstants.getBarHeight() + LANE_GAP) + BOTTOM_OFFSET;
+    }
+
     @Override
     public boolean stackable() {
         return true;
@@ -82,14 +101,22 @@ public final class CoverageTimelineLayer extends TimelineLayer {
         List<ImageLayer> layers = Layers.getImageLayers();
         if (layers.isEmpty())
             return;
+        int wanted = reservedTop();
+        Rectangle reserved = wanted > 0 ? DrawController.getGeometry().reservedArea(this) : null;
+        // The layout was made for an older row count or bar height (or mode): lay out again, draw once more.
+        if (wanted != (reserved == null ? 0 : reserved.height))
+            java.awt.EventQueue.invokeLater(DrawController::layoutChanged);
 
         TimeAxis.Mapper x = xAxis.mapper(graphArea.x, graphArea.width);
         Stroke savedStroke = g.getStroke();
         Font savedFont = g.getFont();
         java.awt.Shape savedClip = g.getClip();
-        g.clipRect(graphArea.x, graphArea.y, graphArea.width, graphArea.height); // never spill past the plot
+        if (reserved != null)
+            g.setClip(new Rectangle(graphArea.x, reserved.y, graphArea.width, reserved.height)); // replaces the plot clip: these rows are above the plot; restored below
+        else
+            g.clipRect(graphArea.x, graphArea.y, graphArea.width, graphArea.height); // never spill past the plot
         g.setFont(savedFont.deriveFont(Font.PLAIN, 9f));
-        int labelH = g.getFontMetrics().getHeight();
+        int labelH = reserved != null ? LABEL_H : g.getFontMetrics().getHeight();
         int barH = org.helioviewer.jhv.timelines.draw.DrawConstants.getBarHeight();
         int rowH = labelH + barH + LANE_GAP; // label sits directly above its bar; the pair moves together
         int right = graphArea.x + graphArea.width;
@@ -101,7 +128,7 @@ public final class CoverageTimelineLayer extends TimelineLayer {
         for (ImageLayer layer : layers)
             if (layer.isEnabled())
                 enabledCount++;
-        int blockTop = bottom - BOTTOM_OFFSET - enabledCount * rowH;
+        int blockTop = reserved != null ? reserved.y + LANE_GAP / 2 : bottom - BOTTOM_OFFSET - enabledCount * rowH;
 
         int lane = 0;
         for (ImageLayer layer : layers) {
