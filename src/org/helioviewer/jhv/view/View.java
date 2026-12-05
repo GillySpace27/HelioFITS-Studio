@@ -20,7 +20,22 @@ public interface View {
             @Nonnull ImageBuffer imageBuffer,
             @Nonnull MetaData metaData,
             @Nonnull Region region,
-            @Nonnull Position viewpoint) {}
+            @Nonnull Position viewpoint,
+            int level) {} // decode resolution level, 0 = full; 0 for a view with no levels
+
+    /** True when {@code shown}, the data this view's layer last published, is the frame nearest time t. */
+    default boolean showsFrame(@Nullable ImageData shown, JHVTime t) {
+        return shown != null && shown.metaData().getViewpoint().time.equals(getNearestTime(t));
+    }
+
+    /**
+     * True when {@code shown} is what a capture at time t should hold: the right frame, and for a
+     * view that decodes in steps (J2K, a computed filter) the final step. A frame alone is enough
+     * for the rest.
+     */
+    default boolean isSettled(@Nullable ImageData shown, JHVTime t) {
+        return showsFrame(shown, t);
+    }
 
     interface DataHandler {
         void handleData(ImageData imageData);

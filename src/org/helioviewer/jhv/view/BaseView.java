@@ -116,11 +116,11 @@ public class BaseView implements View {
         dataHandler = _dataHandler;
     }
 
-    protected final void sendDataToHandler(int frame, Position viewpoint, DecodedImage image, BooleanSupplier isCurrent) {
+    protected final void sendDataToHandler(int frame, Position viewpoint, DecodedImage image, int level, BooleanSupplier isCurrent) {
         image.imageBuffer().protectFromExplicitFree();
         MetaData m = metaData[frame];
 
-        View.ImageData data = new View.ImageData(image.imageBuffer(), m, image.region(), viewpoint);
+        View.ImageData data = new View.ImageData(image.imageBuffer(), m, image.region(), viewpoint, level);
         EventQueue.invokeLater(() -> {
             if (dataHandler != null && isCurrent.getAsBoolean())
                 dataHandler.handleData(data);
