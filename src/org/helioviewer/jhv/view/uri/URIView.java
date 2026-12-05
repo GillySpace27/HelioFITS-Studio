@@ -85,7 +85,7 @@ public final class URIView extends BaseView {
         if (image != null) {
             // Mark running decodes stale before publishing this cached result.
             executor.invalidate();
-            sendDataToHandler(0, viewpoint, image, () -> key.equals(decodeKey()));
+            sendDataToHandler(0, viewpoint, image, 0, () -> key.equals(decodeKey()));
             return;
         }
         ImageFilter filter = createFilter(key.filter(), key.chain());
@@ -262,7 +262,7 @@ public final class URIView extends BaseView {
                 keep(key, result);
             // This decode was superseded after it started; do not publish it to the layer.
             if (!fresh) return;
-            sendDataToHandler(0, viewpoint, result, () -> key.equals(decodeKey()));
+            sendDataToHandler(0, viewpoint, result, 0, () -> key.equals(decodeKey()));
         }
 
         @Override

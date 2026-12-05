@@ -22,6 +22,7 @@ import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.opengl.GLRenderer;
 import org.helioviewer.jhv.thread.EDTQueue;
 import org.helioviewer.jhv.thread.EDTTimer;
+import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeUtils;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.wcs.ImageBounds;
@@ -32,6 +33,18 @@ import org.astrogrid.samp.SampUtils;
 public final class ImageLayers {
 
     private static Position requestedViewpoint; // the viewpoint the layers were last asked to decode for
+
+    /**
+     * The first visible layer (the ones decode() serves) that is not yet showing time t, or null.
+     * A visible layer with no data yet counts as unsettled.
+     */
+    @Nullable
+    public static ImageLayer firstUnsettled(JHVTime t, boolean frameOnly) {
+        for (ImageLayer layer : Layers.getImageLayers())
+            if (layer.isVisibleIdx() != -1 && !layer.isSettled(t, frameOnly))
+                return layer;
+        return null;
+    }
 
     public static boolean decode(float factor, Position viewpoint) {
         requestedViewpoint = viewpoint;

@@ -36,6 +36,7 @@ import org.helioviewer.jhv.opengl.GLSLImageShader;
 import org.helioviewer.jhv.opengl.Transform;
 import org.helioviewer.jhv.view.BaseView;
 import org.helioviewer.jhv.view.ComputedView;
+import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.wcs.WcsHeader;
 
@@ -1016,6 +1017,11 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     @Nullable
     public View.ImageData getImageData() {
         return imageData;
+    }
+
+    /** What the layer shows is complete for time t; frameOnly asks only that it is the right frame. */
+    public boolean isSettled(JHVTime t, boolean frameOnly) {
+        return frameOnly ? view.showsFrame(imageData, t) : view.isSettled(imageData, t);
     }
 
     /**

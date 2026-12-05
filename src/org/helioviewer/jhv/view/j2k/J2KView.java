@@ -301,10 +301,20 @@ public class J2KView extends BaseView {
         if (image != null) {
             // Mark running decodes stale before publishing this cached result.
             executor.invalidate();
-            sendDataToHandler(decodeParams.frame, viewpoint, image, () -> sameFilter(key));
+            sendDataToHandler(decodeParams.frame, viewpoint, image, decodeParams.level, () -> sameFilter(key));
             return;
         }
         submitDecode(decodeParams, viewpoint, cacheResult);
+    }
+
+    /** Level 0 and the full-resolution data complete: a level-0 decode on incomplete JPIP data still publishes. */
+    static boolean levelSettled(int shownLevel, @Nullable AtomicBoolean levelZeroComplete) {
+        return shownLevel == 0 && levelZeroComplete != null && levelZeroComplete.get();
+    }
+
+    @Override
+    public boolean isSettled(@Nullable ImageData shown, JHVTime t) {
+        return showsFrame(shown, t) && levelSettled(shown.level(), source.getFrameStatus(targetFrame, 0));
     }
 
     private boolean sameFilter(J2KDecodeKey key) {
@@ -352,7 +362,7 @@ public class J2KView extends BaseView {
 
             // This decode was superseded after it started; do not publish it to the layer.
             if (!fresh) return;
-            sendDataToHandler(key.params().frame, viewpoint, result, () -> sameFilter(key));
+            sendDataToHandler(key.params().frame, viewpoint, result, key.params().level, () -> sameFilter(key));
         }
 
         @Override

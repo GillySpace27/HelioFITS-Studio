@@ -16,11 +16,17 @@ import org.helioviewer.jhv.display.CMETracker;
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.HdrTransfer;
 import org.helioviewer.jhv.display.Pizza;
+import org.helioviewer.jhv.display.ProjectionTransition;
+import org.helioviewer.jhv.display.SurfaceTransition;
+import org.helioviewer.jhv.layers.ImageLayer;
+import org.helioviewer.jhv.layers.ImageLayers;
 import org.helioviewer.jhv.gui.component.MoviePanel;
 import org.helioviewer.jhv.image.nio.MappedImageFactory;
 import org.helioviewer.jhv.image.nio.NativeImageFactory;
 import org.helioviewer.jhv.opengl.GLGrab;
 import org.helioviewer.jhv.thread.AppThread;
+import org.helioviewer.jhv.thread.EDTTimer;
+import org.helioviewer.jhv.time.JHVTime;
 
 import org.json.JSONObject;
 
@@ -39,6 +45,7 @@ public final class ExportMovie {
     public record TimelineFrame(BufferedImage image, int movieLinePosition) {}
 
     private static final int MACROBLOCK = 8;
+    private static final int SETTLE_TIMEOUT_MS = 30_000;
     // At most this many layered EXR frames alive at once (one being written, one waiting). A
     // frame is hundreds of megabytes at 4K and the writer is slower than the renderer, so an
     // unbounded queue filled a 30 GB heap in a dozen frames. The GL thread waits instead.
@@ -215,6 +222,14 @@ public final class ExportMovie {
         return recordingSession != null && recordingSession.canvasFramePending;
     }
 
+    /** Why a pending capture cannot be taken at all (a visible layer never showed frame t), or null to take it as it is. */
+    @Nullable
+    static String giveUpMessage(JHVTime t) {
+        ImageLayer wrong = ImageLayers.firstUnsettled(t, true);
+        return wrong == null ? null
+                : "Gave up waiting " + SETTLE_TIMEOUT_MS + " ms: layer " + wrong.getName() + " never showed the frame for " + t + ".";
+    }
+
     static void playbackFrameReady(boolean last) {
         if (recordingSession != null)
             recordingSession.playbackFrameReady(last);
@@ -307,6 +322,9 @@ public final class ExportMovie {
         private int exrFrameIndex;
         private boolean canvasFramePending;
         private boolean stopAfterFrame;
+        private boolean forceCapture; // the deadline passed or a stop was asked: take the next frame as it is
+        // A capture waits for the scene to settle (see unsettled()); this bounds the wait.
+        private final EDTTimer deadline = new EDTTimer(SETTLE_TIMEOUT_MS, this::deadlineExpired);
 
         RecordingSession(@Nullable Commands.OperationContext _operationContext,
                          ViewState.RecordingData recordingData, int fps, Encoding encoding, @Nullable Boolean bundleData) {
@@ -361,11 +379,13 @@ public final class ExportMovie {
         }
 
         void start() {
+            deadline.setRepeats(false);
             if (mode == ViewState.RecordingMode.SHOT) {
                 stopAfterFrame = true;
                 CMETracker.settle();
                 if (mainCanvasVisible) {
                     canvasFramePending = true;
+                    deadline.restart();
                     DisplayController.render(1);
                 } else {
                     captureFrame();
@@ -384,6 +404,8 @@ public final class ExportMovie {
             if (canvasFramePending)
                 return false;
             canvasFramePending = mainCanvasVisible;
+            if (canvasFramePending && mode == ViewState.RecordingMode.LOOP)
+                deadline.restart();
             return true;
         }
 
@@ -399,8 +421,53 @@ public final class ExportMovie {
         void renderedFrame() {
             if (!mainCanvasVisible || (mode != ViewState.RecordingMode.FREE && !canvasFramePending))
                 return;
+            // Any render captures the pending frame: the tracker easing, the straggler watchdog, a
+            // lower-level decode landing. So hold the capture, still pending, until the scene is
+            // what the frame asks for; the render that finds it settled takes it.
+            if (mode != ViewState.RecordingMode.FREE && !forceCapture && unsettled(true) != null)
+                return;
             canvasFramePending = false;
+            forceCapture = false;
+            deadline.stop();
             captureFrame();
+        }
+
+        private void deadlineExpired() {
+            if (!canvasFramePending || recordingSession != this)
+                return;
+            String giveUp = giveUpMessage(Player.getTime());
+            if (giveUp == null) {
+                forceCapture = true; // every layer shows the frame; only its finish is missing
+                DisplayController.render(1);
+            } else {
+                fail(giveUp);
+            }
+        }
+
+        /** What the capture is still waiting for, or null when the scene is settled. */
+        @Nullable
+        private String unsettled(boolean all) {
+            ImageLayer layer = ImageLayers.firstUnsettled(Player.getTime(), false);
+            if (layer != null)
+                return "layer " + layer.getName();
+            if (!all)
+                return null;
+            if (ProjectionTransition.isActive() || SurfaceTransition.isActive())
+                return "the view transition";
+            return CMETracker.isSettled() ? null : "the CME tracker";
+        }
+
+        /** Ends the session without a file: the capture could not be taken, and "in progress" must not stay. */
+        private void fail(String message) {
+            if (recordingSession != this)
+                return;
+            deadline.stop();
+            recordingSession = null;
+            HdrTransfer.capture = HdrTransfer.Curve.NONE;
+            disposeGrabber();
+            notifyStatusChanged();
+            lastOutcome.set("failed");
+            Commands.notifyRecordingFinished(operationContext, false, message, null);
         }
 
         void canvasVisibilityChanged() {
@@ -412,6 +479,7 @@ public final class ExportMovie {
 
         void requestStop() {
             stopAfterFrame = true;
+            forceCapture = true; // a stop takes what is on screen
             if (mainCanvasVisible) {
                 canvasFramePending = true;
                 DisplayController.display();
@@ -526,6 +594,7 @@ public final class ExportMovie {
         private void finish() {
             if (recordingSession != this)
                 return;
+            deadline.stop();
             recordingSession = null;
             HdrTransfer.capture = HdrTransfer.Curve.NONE;
             disposeGrabber();

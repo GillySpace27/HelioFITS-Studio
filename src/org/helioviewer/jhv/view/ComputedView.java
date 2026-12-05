@@ -304,9 +304,24 @@ public final class ComputedView implements View {
         wrapped.decode(viewpoint, pixFactor, factor, clipRange);
     }
 
+    /** Settled once what is shown is the computed (and per-frame filtered) frame, not the source frame served meanwhile. */
+    @Override
+    public boolean isSettled(@Nullable ImageData shown, JHVTime t) {
+        if (!showsFrame(shown, t))
+            return false;
+        int frame = wrapped.getCurrentFrameNumber();
+        if (previewSource != null && previewFrames.get(frame) != null)
+            return true;
+        DecodedImage[] frames = computed;
+        if (!ready || frames == null || frame >= frames.length || frames[frame] == null)
+            return false;
+        return wrapped.getFilter() == ImageFilter.Type.None
+                || ImageBufferCache.get(new ComputedKey(this, frame, wrapped.getFilter(), wrapped.getFilterChain())) != null;
+    }
+
     private void publish(DecodedImage image, int frame, Position viewpoint) {
         image.imageBuffer().protectFromExplicitFree();
-        ImageData data = new ImageData(image.imageBuffer(), wrapped.getMetaData(wrapped.getFrameTime(frame)), image.region(), viewpoint);
+        ImageData data = new ImageData(image.imageBuffer(), wrapped.getMetaData(wrapped.getFrameTime(frame)), image.region(), viewpoint, 0);
         EventQueue.invokeLater(() -> {
             if (dataHandler != null)
                 dataHandler.handleData(data);

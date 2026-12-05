@@ -142,9 +142,14 @@ public final class ComputedViewCheck {
             return getFrameTime(Math.min(n - 1, nearest(time) + 1));
         }
 
+        // One per frame time, so the published data says which frame it is, as a real layer's does.
         @Override
         public MetaData getMetaData(JHVTime time) {
-            return meta;
+            return new BasicMetaData(size, size, "stub") {
+                {
+                    viewpoint = new Position(time, 1, 0, 0);
+                }
+            };
         }
     }
 
@@ -179,6 +184,16 @@ public final class ComputedViewCheck {
         view.decode(new Position(stub.getFrameTime(7), 1, 0, 0), 1, 1, null);
         EventQueue.invokeAndWait(() -> {});
         expect("decode publishes the computed frame 7 without touching the source", received.get() != null && received.get().imageBuffer() == out[7].imageBuffer() && stub.decodeCalls == 0);
+
+        // What a capture waits on: the shown data is the computed frame for the asked time.
+        View.ImageData shown = received.get();
+        JHVTime t7 = stub.getFrameTime(7);
+        expect("a computed frame at the asked time is settled", view.isSettled(shown, t7));
+        expect("the same data is not settled for another frame", !view.isSettled(shown, stub.getFrameTime(9)));
+        expect("no data yet is not settled", !view.isSettled(null, t7));
+        stub.filter = ImageFilter.Type.RHEF; // the per-frame filter is still to run over the computed frame
+        expect("a computed frame whose filter has not landed is not settled", !view.isSettled(shown, t7));
+        stub.filter = ImageFilter.Type.None;
 
         view.dispose();
         expect("dispose drops the computed frames and never abolishes the wrapped view",
