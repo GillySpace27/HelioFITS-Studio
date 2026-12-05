@@ -127,6 +127,14 @@ public final class Commands {
         Player.setTime(time);
     }
 
+    /** exact: keep a time between the active layer's frames instead of snapping to one. */
+    public static void seekTime(JHVTime time, boolean exact) {
+        if (exact)
+            Player.setTimeExact(time);
+        else
+            Player.setTime(time);
+    }
+
     public static void nextFrame() {
         Player.nextFrame();
     }

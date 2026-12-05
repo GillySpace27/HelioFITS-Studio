@@ -16,6 +16,7 @@ import org.helioviewer.jhv.app.Commands;
 import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.gui.ActionCatalog;
 import org.helioviewer.jhv.gui.MainFrame;
+import org.helioviewer.jhv.movie.ExportMovie;
 import org.helioviewer.jhv.time.JHVTime;
 
 import org.json.JSONArray;
@@ -131,8 +132,9 @@ public final class CommandRegistry {
                     Commands.seekFrame(args.getInt("frame"));
                     return new JSONObject();
                 }, () -> true));
-        add(new CommandSpec("seekTime", "Move the movie to the frame nearest this time", Effect.WRITE,
-                object("{\"time\":{\"type\":\"string\",\"description\":\"UTC time, for example 2012-08-31T19:30:00\"}}", "time"),
+        add(new CommandSpec("seekTime", "Move the movie to the frame nearest this time, or to exactly this time with exact", Effect.WRITE,
+                object("{\"time\":{\"type\":\"string\",\"description\":\"UTC time, for example 2012-08-31T19:30:00\"},"
+                        + "\"exact\":{\"type\":\"boolean\",\"description\":\"Keep this time even between the active layer's frames, so the CME tracker and the other layers follow it (default false: snap to the nearest frame)\"}}", "time"),
                 EMPTY_RESULT, args -> {
                     JHVTime time;
                     try {
@@ -140,7 +142,9 @@ public final class CommandRegistry {
                     } catch (java.time.DateTimeException e) {
                         throw new IllegalArgumentException("'" + args.getString("time") + "' is not a UTC time such as 2012-08-31T19:30:00");
                     }
-                    Commands.seekTime(time);
+                    if (ExportMovie.isCapturePending())
+                        throw new IllegalStateException("a snapshot or movie frame is being captured; wait for it to finish before seeking");
+                    Commands.seekTime(time, args.optBoolean("exact", false));
                     return new JSONObject();
                 }, () -> true));
         add(new CommandSpec("rotateView90", "Rotate the view 90 degrees about one axis of the screen", Effect.WRITE,

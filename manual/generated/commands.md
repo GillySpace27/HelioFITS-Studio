@@ -514,8 +514,8 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Show the movie frame with this number (0 is the first)
   - Arguments: `frame`
   - `seekFrame`
-* - Move the movie to the frame nearest this time
-  - Arguments: `time`
+* - Move the movie to the frame nearest this time, or to exactly this time with exact
+  - Arguments: `exact`, `time`
   - `seekTime`
 * - Rotate the view 90 degrees about one axis of the screen
   - Arguments: `axis`

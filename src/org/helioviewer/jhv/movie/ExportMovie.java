@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 import org.helioviewer.jhv.app.Commands;
 import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.app.state.ViewState;
+import org.helioviewer.jhv.display.CMETracker;
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.HdrTransfer;
 import org.helioviewer.jhv.display.Pizza;
@@ -209,6 +210,11 @@ public final class ExportMovie {
         return recordingSession == null || recordingSession.beginPlaybackFrame();
     }
 
+    /** True while a capture is pending: Player.syncTime drops a seek until it is taken. */
+    public static boolean isCapturePending() {
+        return recordingSession != null && recordingSession.canvasFramePending;
+    }
+
     static void playbackFrameReady(boolean last) {
         if (recordingSession != null)
             recordingSession.playbackFrameReady(last);
@@ -357,6 +363,7 @@ public final class ExportMovie {
         void start() {
             if (mode == ViewState.RecordingMode.SHOT) {
                 stopAfterFrame = true;
+                CMETracker.settle();
                 if (mainCanvasVisible) {
                     canvasFramePending = true;
                     DisplayController.render(1);
@@ -381,6 +388,8 @@ public final class ExportMovie {
         }
 
         void playbackFrameReady(boolean last) {
+            if (mode == ViewState.RecordingMode.LOOP)
+                CMETracker.settle();
             if (mode == ViewState.RecordingMode.LOOP && last)
                 stopAfterFrame = true;
             if (!mainCanvasVisible)

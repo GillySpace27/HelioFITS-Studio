@@ -121,6 +121,19 @@ public final class CMETracker implements TimeListener.Change {
         fireChanged();
     }
 
+    /** Finish the ease now: a still or an exported frame must not catch the crop mid-way. */
+    public static void settle() {
+        if (!tracking)
+            return;
+        animMilli = targetMilli;
+        solveAndSet(animMilli);
+        smoother.stop();
+    }
+
+    public static boolean isSettled() {
+        return !tracking || animMilli == targetMilli;
+    }
+
     /** Stop, and hand the warp and crop back as they were before tracking engaged. */
     public static void cancel() {
         if (!tracking)
