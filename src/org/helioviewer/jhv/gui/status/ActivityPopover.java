@@ -171,7 +171,7 @@ public final class ActivityPopover {
             case CMD -> {
                 Driver.State s = Driver.current(now);
                 yield s == null ? (LocalApi.isEnabled() ? "Local API on; nobody is driving Studio" : "Local API off")
-                        : "Driven by " + s.name() + (s.inFlight() ? ", running " : ", last ") + s.command();
+                        : "Driven by " + s.label() + (s.inFlight() ? ", running " : ", last ") + s.command();
             }
             case CPU -> {
                 int n = compute().size();

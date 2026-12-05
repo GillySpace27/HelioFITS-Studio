@@ -159,7 +159,7 @@ public final class ActivityLightsPanel extends StatusPanel.StatusPlugin implemen
         String body = switch (kind) {
             case CMD -> {
                 Driver.State s = Driver.current(System.nanoTime());
-                yield s == null ? "No script or assistant is driving Studio." : "Driven by " + s.name() + ", last: " + s.command() + '.';
+                yield s == null ? "No script or assistant is driving Studio." : "Driven by " + s.label() + ", last: " + s.command() + '.';
             }
             case DISK -> "Disk traffic this run: " + NetActivity.size(Activity.diskBytesTotal()) + '.';
             case NET -> "Downloaded this run: " + NetActivity.size(Activity.netBytesTotal())

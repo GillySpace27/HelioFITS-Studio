@@ -70,8 +70,9 @@ public final class ActivityCommands {
         long next = events.size() >= limit ? last : Math.max(last, Activity.nextSeq() - 1);
         JSONObject answer = new JSONObject().put("events", out).put("next_seq", next);
         Driver.State d = Driver.current(System.nanoTime());
-        answer.put("driving", d == null ? JSONObject.NULL : new JSONObject().put("name", d.name()).put("kind", d.kind().name().toLowerCase(Locale.ROOT))
-                .put("command", d.command()).put("in_flight", d.inFlight()));
+        answer.put("driving", d == null ? JSONObject.NULL : new JSONObject().put("name", d.name()).put("label", d.label()).put("kind", d.kind().name().toLowerCase(Locale.ROOT))
+                .put("command", d.command()).put("in_flight", d.inFlight()).put("pid", d.peer() == null ? JSONObject.NULL : d.peer().pid())
+                .put("app", d.peer() == null || d.peer().app() == null ? JSONObject.NULL : d.peer().app()));
         MemoryHealth.Reading m = MemoryHealth.latest();
         answer.put("memory", m == null ? JSONObject.NULL : new JSONObject().put("level", m.level().name().toLowerCase(Locale.ROOT))
                 .put("reason", m.reason()).put("advice", m.advice()).put("summary", m.summary()));
