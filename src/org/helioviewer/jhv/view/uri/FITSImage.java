@@ -47,6 +47,13 @@ public final class FITSImage {
                 data.calculateClipSet(), planeLabels(data.header()));
     }
 
+    /** The names of the images the file holds, header only; empty for a single image. */
+    public static List<String> planeNames(File file) throws Exception {
+        try (Fits f = new Fits(file)) {
+            return planeLabels(imageHeader(findHDU(f)));
+        }
+    }
+
     public static ImageBuffer decode(File file, ImageFilter filter, ImageProcessingSettings.FITSParameters state, @Nullable ClipSet.Range clipRange) throws Exception {
         return readData(file, state.plane(), state.subtractBackground(), state.background()).decode(filter, state, clipRange);
     }

@@ -37,13 +37,33 @@ public final class FitsLibraryDatasetLoad {
      * with {@link Failed} when there is no library, no such dataset, or nothing in the range.
      */
     public static CompletableFuture<ImageLayer> load(String uidOrKey, @Nullable String start, @Nullable String end) {
+        return loadFiles(uidOrKey, start, end, false, null);
+    }
+
+    /**
+     * For the API: a file of several images must name the one to show ({@code image}, an index or a
+     * name), or this fails listing them, rather than opening the chooser dialog (PlaneChoice).
+     */
+    public static CompletableFuture<ImageLayer> load(String uidOrKey, @Nullable String start, @Nullable String end, @Nullable Object image) {
+        return loadFiles(uidOrKey, start, end, true, image);
+    }
+
+    private static CompletableFuture<ImageLayer> loadFiles(String uidOrKey, @Nullable String start, @Nullable String end, boolean pin, @Nullable Object image) {
         CompletableFuture<ImageLayer> out = new CompletableFuture<>();
         uris(uidOrKey, start, end).whenComplete((uris, failed) -> {
             if (failed != null) {
                 out.completeExceptionally(failed);
                 return;
             }
-            Commands.loadImage(uris).whenComplete((layer, t) -> {
+            org.json.JSONObject params = null;
+            if (pin)
+                try {
+                    params = PlaneChoice.imageParams(uris.getFirst(), image);
+                } catch (IllegalArgumentException e) {
+                    out.completeExceptionally(e);
+                    return;
+                }
+            Commands.loadImage(uris, params).whenComplete((layer, t) -> {
                 if (t != null)
                     out.completeExceptionally(t);
                 else

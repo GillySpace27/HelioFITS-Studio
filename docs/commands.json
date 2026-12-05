@@ -2545,6 +2545,7 @@
             "description": "jp2 only: the observatory, e.g. 'SDO'",
             "type": "string"
           },
+          "image": {"description": "Which image of a multi-image FITS file to show (PUNCH PTM and CTM hold three): a 1-based index or a name such as Polar_tB. Required when the file holds several; the error lists them"},
           "wait": {
             "description": "Answer when every frame is loaded (default), when the first is shown, or at once",
             "type": "string",
@@ -2609,6 +2610,7 @@
         "additionalProperties": false,
         "type": "object",
         "properties": {
+          "image": {"description": "Which image of a multi-image FITS file to show (PUNCH PTM and CTM hold three): a 1-based index or a name such as Polar_tB. Required when the file holds several; the error lists them"},
           "product": {
             "description": "The product code as the archive lists it, e.g. PAM, CAM, PTM, CTM",
             "type": "string"
@@ -2679,6 +2681,7 @@
         "additionalProperties": false,
         "type": "object",
         "properties": {
+          "image": {"description": "Which image of a multi-image FITS file to show (PUNCH PTM and CTM hold three): a 1-based index or a name such as Polar_tB. Required when the file holds several; the error lists them"},
           "wait": {
             "description": "As layerAdd",
             "type": "string",

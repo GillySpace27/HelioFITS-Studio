@@ -28,6 +28,7 @@ import org.helioviewer.jhv.image.ImageProcessingSettings;
 import org.helioviewer.jhv.io.APIRequest;
 import org.helioviewer.jhv.io.Directories;
 import org.helioviewer.jhv.io.FitsLibraryDatasetLoad;
+import org.helioviewer.jhv.io.PlaneChoice;
 import org.helioviewer.jhv.io.PunchClient;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
@@ -81,6 +82,7 @@ final class DataCommands {
                         + "\"start\":{\"type\":\"string\",\"description\":\"" + TIME_DESC + "\"},"
                         + "\"end\":{\"type\":\"string\",\"description\":\"" + TIME_DESC + "\"},"
                         + "\"cadence_s\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"jp2 only: wanted spacing in seconds; omit for the server's default\"},"
+                        + "\"image\":{\"description\":\"Which image of a multi-image FITS file to show (PUNCH PTM and CTM hold three): a 1-based index or a name such as Polar_tB. Required when the file holds several; the error lists them\"},"
                         + "\"wait\":{\"type\":\"string\",\"enum\":[\"all\",\"first\",\"none\"],"
                         + "\"description\":\"Answer when every frame is loaded (default), when the first is shown, or at once\"}}",
                         "source", "dataset", "start", "end"),
@@ -95,6 +97,7 @@ final class DataCommands {
                         + "\"end\":{\"type\":\"string\",\"description\":\"" + TIME_DESC + "\"},"
                         + "\"version\":{\"type\":\"string\",\"description\":\"Pipeline version, e.g. v0m; omit or 'latest' for the newest present in the range (never a mix)\"},"
                         + "\"cadence_s\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Wanted spacing in seconds; omit or 0 for every frame\"},"
+                        + "\"image\":{\"description\":\"Which image of a multi-image FITS file to show (PUNCH PTM and CTM hold three): a 1-based index or a name such as Polar_tB. Required when the file holds several; the error lists them\"},"
                         + "\"wait\":{\"type\":\"string\",\"enum\":[\"all\",\"first\",\"none\"],\"description\":\"As layerAdd\"}}",
                         "level", "product", "start", "end"),
                 out("{\"layer_id\":{\"type\":\"integer\"},\"frames\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"loading\":{\"type\":\"boolean\"}}"),
@@ -104,6 +107,7 @@ final class DataCommands {
                 Effect.WRITE,
                 object("{\"paths\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"string\"},"
                         + "\"description\":\"Files, or folders whose FITS and JPEG 2000 files (not subfolders) are all opened, in name order\"},"
+                        + "\"image\":{\"description\":\"Which image of a multi-image FITS file to show (PUNCH PTM and CTM hold three): a 1-based index or a name such as Polar_tB. Required when the file holds several; the error lists them\"},"
                         + "\"wait\":{\"type\":\"string\",\"enum\":[\"all\",\"first\",\"none\"],\"description\":\"As layerAdd\"}}", "paths"),
                 out("{\"layer_id\":{\"type\":\"integer\"},\"frames\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"loading\":{\"type\":\"boolean\"}}"),
                 DataCommands::layerOpenFiles, () -> true));
@@ -249,7 +253,7 @@ final class DataCommands {
             awaitLoad(layer, wait, done);
         } else {
             String dataset = args.getString("dataset");
-            FitsLibraryDatasetLoad.load(dataset, start, end).whenComplete((layer, failed) -> {
+            FitsLibraryDatasetLoad.load(dataset, start, end, args.opt("image")).whenComplete((layer, failed) -> {
                 if (failed != null)
                     done.completeExceptionally(new IllegalArgumentException(message(failed)));
                 else if (layer == null)
@@ -287,7 +291,10 @@ final class DataCommands {
                             + " frames between " + TimeUtils.format(start) + " and " + TimeUtils.format(end)));
                     return;
                 }
-                PunchClient.submitLoad(items, level, product, start, end, cadence, version, layer -> awaitLoad(layer, wait, done));
+                List<URI> uris = items.stream().map(PunchClient.DataItem::uri).toList();
+                Task.submitBackground(() -> PlaneChoice.imageParams(uris.getFirst(), args.opt("image")),
+                        params -> PunchClient.submitLoad(items, level, product, start, end, cadence, version, layer -> awaitLoad(layer, wait, done), params),
+                        t -> done.completeExceptionally(t instanceof IllegalArgumentException ? t : new IllegalStateException(message(t), t)));
             }
 
             @Override
@@ -320,7 +327,8 @@ final class DataCommands {
         }
         String wait = args.optString("wait", "all");
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
-        Commands.loadImage(uris).whenComplete((layer, failed) -> {
+        JSONObject imageParams = PlaneChoice.imageParams(uris.getFirst(), args.opt("image"));
+        Commands.loadImage(uris, imageParams).whenComplete((layer, failed) -> {
             if (failed != null)
                 done.completeExceptionally(new IllegalStateException(message(failed), failed));
             else if (layer == null)
