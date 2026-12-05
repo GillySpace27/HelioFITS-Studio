@@ -566,7 +566,7 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `wait_s`
   - `cmeList`
 * - Track a CME: jump to its onset, switch to Helioradial and animate the radial scaling so its front holds still on screen. Name a catalogued CME by its onset (cmeList), or give onset, speed_km_s and position_angle_deg for one the catalog missed
-  - Arguments: `mode`, `speed_km_s`, `position_angle_deg`, `onset`
+  - Arguments: `mode`, `speed_km_s`, `position_angle_deg`, `onset`, `hold_after`
   - `cmeTrack`
 * - The catalogued comets that cross the loaded field during the loaded movie's time range (JPL), as the Track Comet palette lists them
   - No arguments
@@ -643,6 +643,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Show or hide a layer by name, as its checkbox in the sidebar does (image layers, Grid, Viewpoint, Timestamp and the other overlays)
   - Arguments: `visible`, `name`
   - `layerShow`
+* - Set the on-canvas timestamp as its layer options do (size, place, clock, the master layer's name) and a caption line of your own under it, e.g. the instruments a composite shows; an empty caption removes it
+  - Arguments: `show_name`, `show_clock`, `caption`, `scale`, `offset_x`, `offset_y`
+  - `timestampSet`
 * - Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR brightness, mapping and knee of the View menu and the Colour palette
   - Arguments: `white_background`, `toolbar`, `hdr_canvas`, `hdr_knee`, `dither`, `hdr_mapping`, `hdr_in_range`, `toolbar_text`, `status_bar`, `auto_reset_view`, `show_clipping`, `hdr_brightness`
   - `displaySet`

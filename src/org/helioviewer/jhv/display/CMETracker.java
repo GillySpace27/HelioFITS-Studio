@@ -78,6 +78,9 @@ public final class CMETracker implements TimeListener.Change {
     private static boolean tracking;
     private static double targetMilli; // latest frame's movie time
     private static double animMilli;   // eased movie time actually driving the warp + marker
+    // After this movie time the solve holds the view it had then, so the front runs on across a
+    // still field and off the edge; the marker keeps following the front. Infinite: no hold.
+    private double holdMilli = Double.POSITIVE_INFINITY; // on the singleton: per-track state, not a new mutable static
     private static final EDTTimer smoother = new EDTTimer(16, CMETracker::step);
 
     // The knobs as they were before tracking took them, for cancel(). Retaken on engage unless the
@@ -97,6 +100,7 @@ public final class CMETracker implements TimeListener.Change {
 
     public static void track(DoubleUnaryOperator radius, DoubleUnaryOperator positionAngle) {
         radiusOf = radius;
+        instance.holdMilli = Double.POSITIVE_INFINITY; // a new track starts unheld; cmeTrack's hold_after sets it after
         angleOf = positionAngle;
         // Each knob on its own: a WARP track leaves lambda as it solved it, so a crop the user moved
         // since must not retake lambda from that solve.
@@ -243,8 +247,20 @@ public final class CMETracker implements TimeListener.Change {
             smoother.stop(); // caught up; the next frame's timeChanged restarts it
     }
 
+    /** Hold the view from movie time {@code milli} on (see holdMilli); infinite clears it. */
+    public static void setHold(double milli) {
+        instance.holdMilli = milli;
+        if (tracking)
+            solveAndSet(animMilli);
+    }
+
+    // The front radius the solve pins: the real one until the hold, then the one at the hold.
+    static double solveRadius(double milli) {
+        return radiusOf.applyAsDouble(Math.min(milli, instance.holdMilli));
+    }
+
     private static void solveAndSet(double milli) {
-        double rCme = radiusOf.applyAsDouble(milli);
+        double rCme = solveRadius(milli);
         if (mode == Mode.CROP) {
             solveCrop(rCme);
             fireSolved();
