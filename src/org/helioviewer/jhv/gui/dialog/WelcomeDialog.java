@@ -192,7 +192,7 @@ public final class WelcomeDialog {
         add(content, sectionLabel("Help"), 6);
         add(content, helpTiles(dialog, WelcomeModel.showCaptions(state)), 6);
         add(content, moreHelp(dialog), 14);
-        add(content, footer(), 0);
+        add(content, footer(dialog), 0);
         return new Built(content, primary);
     }
 
@@ -487,8 +487,8 @@ public final class WelcomeDialog {
         d.setVisible(true);
     }
 
-    /** The footnote, then the startup choices and Settings. No Close button: Esc, the window's close box, or any way to start closes it. */
-    private static JPanel footer() {
+    /** The footnote, then the startup choices, Settings and Close. Close, Esc and the window's close box all dismiss the window and change nothing. */
+    private static JPanel footer(JDialog dialog) {
         JPanel footer = new JPanel();
         footer.setLayout(new BoxLayout(footer, BoxLayout.PAGE_AXIS));
         JLabel note = new JLabel(WelcomeModel.FOOTNOTE);
@@ -528,6 +528,11 @@ public final class WelcomeDialog {
         settings.addActionListener(e -> org.helioviewer.jhv.gui.component.MenuBar.openSettings());
         JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
         right.add(settings);
+        JButton close = new JButton("Close");
+        describe(close, "Close", "Close this window and change nothing: no session is loaded or started");
+        close.addActionListener(e -> dialog.dispose());
+        right.add(Box.createHorizontalStrut(8));
+        right.add(close);
         row.add(right, BorderLayout.LINE_END);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
         footer.add(row);

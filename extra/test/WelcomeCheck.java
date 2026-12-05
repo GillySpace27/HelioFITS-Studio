@@ -142,8 +142,16 @@ public final class WelcomeCheck {
                 expect(tag + ": at most 110 words on screen, got " + count, count <= 110);
                 for (javax.swing.JComboBox<?> box : combos(built.content()))
                     expect(tag + ": the " + box.getSelectedItem() + " list has a label", box.getAccessibleContext().getAccessibleName() != null);
-                expect(tag + ": no Close button (Esc and the close box do it)",
-                        buttons.stream().noneMatch(b -> "Close".equals(b.getText())));
+                List<AbstractButton> closers = buttons.stream().filter(x -> "Close".equals(x.getText())).toList();
+                expect(tag + ": exactly one Close button", closers.size() == 1);
+                if (closers.size() == 1) {
+                    JDialog probe = new JDialog();
+                    probe.pack(); // displayable until disposed
+                    List<AbstractButton> own = new ArrayList<>();
+                    walk(WelcomeDialog.build(probe, state, empty, List.of(recent, older)).content(), own, new StringBuilder());
+                    own.stream().filter(x -> "Close".equals(x.getText())).findFirst().orElseThrow().doClick();
+                    expect(tag + ": Close disposes the window", !probe.isDisplayable());
+                }
             }
         }
         owner.dispose();
