@@ -91,7 +91,12 @@ for class_file in $(find "$OUT" -name '*Check.class' | sort); do
         # them (which goes stale the first time someone adds another), let the exception be the
         # declaration and give that check the display it asked for. On a machine with no display
         # it fails the same way twice, which is the honest answer there.
-        if "$JAVA" -cp "$CP" "$fqcn" > "$log" 2>&1; then
+        # Never on the user's own screen: a real window there steals keyboard focus on a Mac (the
+        # "flashing windows" bug, 2026-12-05). Use a virtual display when xvfb-run exists; otherwise
+        # run as a UI element (no Dock icon, never the active app, so it cannot take focus).
+        if command -v xvfb-run > /dev/null 2>&1; then
+            xvfb-run -a "$JAVA" -cp "$CP" "$fqcn" > "$log" 2>&1 && ok=1
+        elif "$JAVA" -Dapple.awt.UIElement=true -cp "$CP" "$fqcn" > "$log" 2>&1; then
             ok=1
         fi
     fi
