@@ -10,7 +10,8 @@ import org.json.JSONObject;
  * The small part of JSON Schema the command registry uses, enough to refuse a bad call before it
  * reaches a handler: an object with typed properties ({@code string}, {@code integer},
  * {@code number}, {@code boolean}, {@code object} for a bag of named values the handler reads
- * itself), {@code required}, {@code enum}, {@code minimum}, {@code maximum} and
+ * itself, {@code array}, whose items the handler checks), {@code required}, {@code enum},
+ * {@code minimum}, {@code maximum}, {@code exclusiveMinimum}, {@code minItems}, {@code maxItems} and
  * {@code additionalProperties: false}. The same schema objects are published
  * in docs/commands.json, so an MCP, API or CLI front end reads exactly what is enforced here.
  */
@@ -47,11 +48,12 @@ final class Schema {
             case "number" -> v instanceof Number;
             case "boolean" -> v instanceof Boolean;
             case "object" -> v instanceof JSONObject;
+            case "array" -> v instanceof JSONArray;
             case "" -> true;
             default -> false;
         };
         if (!ok) {
-            out.add("argument '" + key + "' must be " + (type.isEmpty() ? "a supported type" : (type.startsWith("i") || type.startsWith("o") ? "an " : "a ") + type));
+            out.add("argument '" + key + "' must be " + (type.isEmpty() ? "a supported type" : (type.startsWith("i") || type.startsWith("o") || type.startsWith("a") ? "an " : "a ") + type));
             return;
         }
         JSONArray allowed = p.optJSONArray("enum");
@@ -67,6 +69,14 @@ final class Schema {
                 out.add("argument '" + key + "' must be at least " + p.get("minimum"));
             if (p.has("maximum") && n.doubleValue() > p.getDouble("maximum"))
                 out.add("argument '" + key + "' must be at most " + p.get("maximum"));
+            if (p.has("exclusiveMinimum") && n.doubleValue() <= p.getDouble("exclusiveMinimum"))
+                out.add("argument '" + key + "' must be above " + p.get("exclusiveMinimum"));
+        }
+        if (v instanceof JSONArray a) {
+            if (p.has("minItems") && a.length() < p.getInt("minItems"))
+                out.add("argument '" + key + "' needs at least " + p.get("minItems") + " item(s)");
+            if (p.has("maxItems") && a.length() > p.getInt("maxItems"))
+                out.add("argument '" + key + "' takes at most " + p.get("maxItems") + " item(s)");
         }
     }
 

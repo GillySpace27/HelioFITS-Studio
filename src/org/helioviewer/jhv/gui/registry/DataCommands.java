@@ -6,6 +6,8 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -26,11 +28,13 @@ import org.helioviewer.jhv.image.ImageProcessingSettings;
 import org.helioviewer.jhv.io.APIRequest;
 import org.helioviewer.jhv.io.Directories;
 import org.helioviewer.jhv.io.FitsLibraryDatasetLoad;
+import org.helioviewer.jhv.io.PunchClient;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
 import org.helioviewer.jhv.movie.ExportMovie;
 import org.helioviewer.jhv.movie.ProcessingRecord;
 import org.helioviewer.jhv.thread.Task;
+import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeUtils;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.view.uri.DecodeDump;
@@ -82,6 +86,27 @@ final class DataCommands {
                         "source", "dataset", "start", "end"),
                 out("{\"layer_id\":{\"type\":\"integer\"},\"frames\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"loading\":{\"type\":\"boolean\"}}"),
                 DataCommands::layerAdd, () -> true));
+        CommandRegistry.add(new CommandSpec("layerAddPunch",
+                "Add a PUNCH layer from the public archive, as New PUNCH Layer does: one product and pipeline version over a time range, with one shared display range",
+                Effect.WRITE,
+                object("{\"level\":{\"type\":\"string\",\"enum\":[\"1\",\"2\",\"3\",\"Q\"],\"description\":\"Data level; 3 for the science mosaics (PAM, CAM, PTM, CTM)\"},"
+                        + "\"product\":{\"type\":\"string\",\"description\":\"The product code as the archive lists it, e.g. PAM, CAM, PTM, CTM\"},"
+                        + "\"start\":{\"type\":\"string\",\"description\":\"" + TIME_DESC + "\"},"
+                        + "\"end\":{\"type\":\"string\",\"description\":\"" + TIME_DESC + "\"},"
+                        + "\"version\":{\"type\":\"string\",\"description\":\"Pipeline version, e.g. v0m; omit or 'latest' for the newest present in the range (never a mix)\"},"
+                        + "\"cadence_s\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Wanted spacing in seconds; omit or 0 for every frame\"},"
+                        + "\"wait\":{\"type\":\"string\",\"enum\":[\"all\",\"first\",\"none\"],\"description\":\"As layerAdd\"}}",
+                        "level", "product", "start", "end"),
+                out("{\"layer_id\":{\"type\":\"integer\"},\"frames\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"loading\":{\"type\":\"boolean\"}}"),
+                DataCommands::layerAddPunch, () -> true));
+        CommandRegistry.add(new CommandSpec("layerOpenFiles",
+                "Open image files on this computer as one layer, as Open Image Layer does: FITS, JPEG 2000 or images, named one by one or by folder",
+                Effect.WRITE,
+                object("{\"paths\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"string\"},"
+                        + "\"description\":\"Files, or folders whose FITS and JPEG 2000 files (not subfolders) are all opened, in name order\"},"
+                        + "\"wait\":{\"type\":\"string\",\"enum\":[\"all\",\"first\",\"none\"],\"description\":\"As layerAdd\"}}", "paths"),
+                out("{\"layer_id\":{\"type\":\"integer\"},\"frames\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"loading\":{\"type\":\"boolean\"}}"),
+                DataCommands::layerOpenFiles, () -> true));
         CommandRegistry.add(new CommandSpec("layerList", "The image layers in the scene, with their ids", Effect.READ,
                 CommandRegistry.object("{}"),
                 out("{\"layers\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
@@ -236,6 +261,82 @@ final class DataCommands {
             });
         }
         return new Dispatch.Deferred(done);
+    }
+
+    /**
+     * Lists the archive as the PUNCH dialog does, then loads through PunchClient.submitLoad, so the
+     * layer keeps its query (time-range following, missing-frame refresh) and gets the shared range.
+     * ponytail: if the loader itself yields no layer, submitLoad never calls back and the caller waits
+     * out Dispatch.DEFERRED_TIMEOUT_S; a failure callback on submitLoad would answer sooner.
+     */
+    private static JSONObject layerAddPunch(JSONObject args) {
+        String level = args.getString("level"), product = args.getString("product").trim().toUpperCase(Locale.ROOT);
+        long start = milli(args.getString("start")), end = milli(args.getString("end"));
+        if (end <= start)
+            throw new IllegalArgumentException("end must be after start");
+        String asked = args.optString("version", "");
+        String version = asked.isBlank() || asked.equalsIgnoreCase("latest") ? PunchClient.LATEST_VERSION : asked.trim();
+        long cadence = 1000L * args.optInt("cadence_s", 0);
+        String wait = args.optString("wait", "all");
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        PunchClient.submitSearchTime(new PunchClient.ReceiverItems() {
+            @Override
+            public void setPunchResponseItems(List<PunchClient.DataItem> items) {
+                if (items.isEmpty()) {
+                    done.completeExceptionally(new IllegalArgumentException("no PUNCH L" + level + " " + product + " " + version
+                            + " frames between " + TimeUtils.format(start) + " and " + TimeUtils.format(end)));
+                    return;
+                }
+                PunchClient.submitLoad(items, level, product, start, end, cadence, version, layer -> awaitLoad(layer, wait, done));
+            }
+
+            @Override
+            public void setPunchResponseFailed(String reason) {
+                done.completeExceptionally(new IllegalStateException(reason));
+            }
+        }, level, product, start, end, cadence, version);
+        return new Dispatch.Deferred(done);
+    }
+
+    private static final java.util.regex.Pattern OPENABLE = java.util.regex.Pattern.compile(
+            "(?i).+\\.(fits|fts|fit|fits\\.gz|fts\\.gz|fit\\.gz|jp2|jpx)$");
+
+    private static JSONObject layerOpenFiles(JSONObject args) {
+        List<URI> uris = new ArrayList<>();
+        JSONArray paths = args.getJSONArray("paths");
+        for (int i = 0; i < paths.length(); i++) {
+            File f = new File(paths.getString(i));
+            if (f.isDirectory()) {
+                File[] inside = f.listFiles(c -> c.isFile() && OPENABLE.matcher(c.getName()).matches());
+                if (inside == null || inside.length == 0)
+                    throw new IllegalArgumentException("no FITS or JPEG 2000 files in " + f);
+                java.util.Arrays.sort(inside);
+                for (File c : inside)
+                    uris.add(c.toURI());
+            } else if (f.isFile())
+                uris.add(f.toURI());
+            else
+                throw new IllegalArgumentException("no file or folder " + f);
+        }
+        String wait = args.optString("wait", "all");
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        Commands.loadImage(uris).whenComplete((layer, failed) -> {
+            if (failed != null)
+                done.completeExceptionally(new IllegalStateException(message(failed), failed));
+            else if (layer == null)
+                done.completeExceptionally(new IllegalArgumentException("nothing in those files could be opened"));
+            else
+                awaitLoad(layer, wait, done);
+        });
+        return new Dispatch.Deferred(done);
+    }
+
+    private static long milli(String time) {
+        try {
+            return new JHVTime(time).milli;
+        } catch (java.time.DateTimeException e) {
+            throw new IllegalArgumentException("'" + time + "' is not a UTC time; " + TIME_DESC);
+        }
     }
 
     private static JSONObject layerReload(JSONObject args) {

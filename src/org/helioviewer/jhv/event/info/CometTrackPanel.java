@@ -213,6 +213,12 @@ public final class CometTrackPanel extends JPanel implements TimeListener.Range 
         search();
     }
 
+    /** The field the comet search covers, in solar radii: the loaded layers' largest, else about C3's. */
+    public static double fieldRsun() {
+        double field = ImageLayers.getLargestRadialSize();
+        return field > 1 ? field : ASSUMED_FIELD_RSUN;
+    }
+
     /** Ask JPL for the movie's range, unless that is the range already listed. */
     private void search() {
         if (!Player.isAvailable()) {
@@ -222,8 +228,7 @@ public final class CometTrackPanel extends JPanel implements TimeListener.Range 
         long start = Player.getStartTime(), end = Player.getEndTime();
         if (searching || (start == searchedStart && end == searchedEnd))
             return;
-        double field = ImageLayers.getLargestRadialSize();
-        double fieldRsun = field > 1 ? field : ASSUMED_FIELD_RSUN;
+        double fieldRsun = fieldRsun();
         searching = true;
         searchedStart = start;
         searchedEnd = end;
@@ -321,6 +326,14 @@ public final class CometTrackPanel extends JPanel implements TimeListener.Range 
     };
 
     private void engage(Comets.Comet comet, Comets.Track track, CMETracker.Mode mode) {
+        status.setText(engageTrack(comet, track, mode));
+    }
+
+    /**
+     * Track a comet along its ephemeris, as its Track button does, and say where it comes closest.
+     * Static so the cometTrack command (TrackCommands) engages the same way. The caller checks Player.isAvailable().
+     */
+    public static String engageTrack(Comets.Comet comet, Comets.Track track, CMETracker.Mode mode) {
         double fov = ImageLayers.getLargestRadialSize();
         CMETracker.stop();                            // as the CME panel: disengage before setTime, whose listeners
         CMETracker.setMode(mode);                     // fire synchronously, and pick the knob before engaging
@@ -329,8 +342,8 @@ public final class CometTrackPanel extends JPanel implements TimeListener.Range 
         CMETracker.track(track::radius, track::positionAngle);
         tracked.set(new Tracked(comet, track));
         Drawn.register(IDENTIFY);
-        status.setText(comet.label() + ": closest approach " + Math.round(track.minRadius() * 10) / 10. + " R☉ on the sky" +
-                (track.minRadius() > fov && fov > 1 ? ", outside the loaded field of view" : ""));
+        return comet.label() + ": closest approach " + Math.round(track.minRadius() * 10) / 10. + " R☉ on the sky" +
+                (track.minRadius() > fov && fov > 1 ? ", outside the loaded field of view" : "");
     }
 
     /** As {@link CactusTrackPanel#fitRows}: a sidebar GridBag must not squeeze the rows away. */
