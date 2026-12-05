@@ -202,6 +202,8 @@ public final class LocalApi {
                 reply(exchange, 401, "{\"error\":\"the token in ~/HFStudio/api.json is needed\"}");
                 return;
             }
+            int port = exchange.getRemoteAddress().getPort();
+            org.helioviewer.jhv.activity.Peer.lookUp(port); // who is at the other end, while the socket is open: once per connection
             byte[] body;
             try (InputStream in = exchange.getRequestBody()) {
                 body = in.readNBytes(MAX_BODY + 1);
@@ -219,7 +221,7 @@ public final class LocalApi {
             }
             JSONObject response;
             try {
-                response = handle(request, exchange.getRequestHeaders().getFirst(CLIENT_HEADER));
+                response = handle(request, exchange.getRequestHeaders().getFirst(CLIENT_HEADER), port);
             } catch (RuntimeException e) { // a failure Dispatch did not translate; the caller still gets an answer
                 Log.warn("Local API request failed", e);
                 response = error(request.opt("id") == null ? JSONObject.NULL : request.opt("id"), -32000, String.valueOf(e.getMessage()), "failed");
@@ -298,6 +300,11 @@ public final class LocalApi {
      * header: the name goes on the window's glow, the footer's CMD light and the activity log.
      */
     public static JSONObject handle(JSONObject request, @Nullable String client) {
+        return handle(request, client, 0);
+    }
+
+    /** As {@link #handle(JSONObject, String)}, from a connection at this client port (0 for none). */
+    static JSONObject handle(JSONObject request, @Nullable String client, int port) {
         Object id = request.opt("id") == null ? JSONObject.NULL : request.opt("id");
         String method = request.optString("method", "");
         JSONObject params = request.optJSONObject("params");
@@ -308,13 +315,13 @@ public final class LocalApi {
                 Activity.event(Activity.Kind.CMD, Driver.name(client, ""), "commands.list"); // asking what exists: the light, not the glow
                 return result(id, new JSONObject().put("tools", CommandRegistry.manifest().getJSONArray("tools")));
             case "commands.invoke":
-                return invoke(id, params, client);
+                return invoke(id, params, client, port);
             default:
                 return error(id, -32601, "no method '" + method + "'; commands.list and commands.invoke exist", "unknown-method");
         }
     }
 
-    private static JSONObject invoke(Object id, JSONObject params, @Nullable String client) {
+    private static JSONObject invoke(Object id, JSONObject params, @Nullable String client, int port) {
         String command = params.optString("id", "");
         JSONObject args = params.optJSONObject("args");
         if (args == null)
@@ -322,7 +329,7 @@ public final class LocalApi {
         String who = Driver.name(client, "");
         Activity.event(Activity.Kind.CMD, who, "> " + command + (args.isEmpty() ? "" : " " + args));
         Log.info("Local API: " + who + " runs " + command + (args.isEmpty() ? "" : " " + Activity.cut(args.toString())));
-        Driver.begin(Driver.classify(client), who, command);
+        Driver.begin(Driver.classify(client), who, command, port);
         long t0 = System.nanoTime();
         JSONObject answer = null;
         try {

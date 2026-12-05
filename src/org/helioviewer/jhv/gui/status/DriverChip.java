@@ -13,6 +13,7 @@ import javax.swing.JComponent;
 import javax.swing.border.Border;
 
 import org.helioviewer.jhv.activity.Driver;
+import org.helioviewer.jhv.activity.Peer;
 import org.helioviewer.jhv.app.Theme;
 import org.helioviewer.jhv.gui.Interfaces;
 import org.helioviewer.jhv.gui.UITimer;
@@ -21,9 +22,10 @@ import org.helioviewer.jhv.gui.dialog.ActivityWindow;
 import org.helioviewer.jhv.io.api.LocalApi;
 
 /**
- * Says who is driving Studio, in the footer ("Driven by Claude Desktop via heliofits-mcp: layerAdd,
- * 12 s"), and lights the edge of the window in that driver's colour, the way a screen glows while an
- * assistant controls it. Empty and dark when nobody is.
+ * Says who is driving Studio, in the footer ("Driven by python3 (Claude, pid 4123): layerAdd, 12 s",
+ * with "Show Claude" beside it to bring that app to the front), and lights the edge of the window
+ * in that driver's colour, the way a screen glows while an assistant controls it. Empty and dark
+ * when nobody is.
  *
  * <p>The glow is a border on the window's content pane, outside the solar view: that view is a
  * native canvas, which no Swing layer can paint over, and keeping off it also keeps the glow out of
@@ -34,18 +36,22 @@ import org.helioviewer.jhv.io.api.LocalApi;
 public final class DriverChip extends StatusPanel.StatusPlugin implements Interfaces.LazyComponent {
 
     static final int EDGE = 3;
+    private static final String TIP = "A script or assistant is driving Studio through the local API or SAMP. Click for what it is doing and how to stop it.";
     private static final long FADE_NANOS = 1_000_000_000L;
 
     private final JComponent window;
     private final Glow glow = new Glow();
+    private final Show show = new Show();
     private long lastDriven = Long.MIN_VALUE / 2;
     private String shown = "";
+    @Nullable
+    private Peer shownPeer;
 
     public DriverChip(JComponent contentPane) {
         window = contentPane;
         window.setBorder(glow);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        setToolTipText("A script or assistant is driving Studio through the local API or SAMP. Click for what it is doing and how to stop it.");
+        setToolTipText(TIP);
         addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -63,13 +69,17 @@ public final class DriverChip extends StatusPanel.StatusPlugin implements Interf
         if (s != null) {
             lastDriven = now;
             long secs = Math.max(0, (System.currentTimeMillis() - s.sinceMillis()) / 1000);
-            text = "Driven by " + s.name() + ": " + s.command() + (s.inFlight() ? ", " + secs + " s" : "");
+            text = "Driven by " + s.label() + ": " + s.command() + (s.inFlight() ? ", " + secs + " s" : "");
             glow.kind = s.kind();
         }
-        if (!text.equals(shown)) {
+        Peer peer = s == null ? null : s.peer();
+        if (!text.equals(shown) || peer != shownPeer) {
             shown = text;
+            shownPeer = peer;
             setText(text);
             setForeground(s == null ? null : Theme.current().get(ActivityLightsPanel.token(s.kind())));
+            setToolTipText(peer == null ? TIP : "<html>" + escape(peer.commandLine()) + "<br>pid " + peer.pid() + "<br>" + TIP + "</html>");
+            show.set(peer);
         }
 
         boolean reserve = Glow.reserve();
@@ -82,6 +92,39 @@ public final class DriverChip extends StatusPanel.StatusPlugin implements Interf
         if (alpha != glow.alpha) {
             glow.alpha = alpha;
             repaintEdges();
+        }
+    }
+
+    /** "Show Claude": beside the chip, brings the driver's app to the front. Empty when there is none to show. */
+    public StatusPanel.StatusPlugin showLink() {
+        return show;
+    }
+
+    private static String escape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;");
+    }
+
+    /** A link that brings the driving process's GUI app to the front (macOS: {@code open -a}). */
+    private static final class Show extends StatusPanel.StatusPlugin {
+        @Nullable
+        private Peer peer;
+
+        Show() {
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (peer != null)
+                        Peer.focus(peer);
+                }
+            });
+        }
+
+        void set(@Nullable Peer p) {
+            peer = p != null && p.appPath() != null && org.helioviewer.jhv.app.Platform.isMacOS() ? p : null;
+            setText(peer == null ? "" : "<html><u>Show " + escape(peer.app()) + "</u></html>");
+            setToolTipText(peer == null ? null : "<html>Bring " + escape(peer.app()) + " to the front, where " + escape(peer.process())
+                    + " runs.<br>" + escape(peer.commandLine()) + "<br>pid " + peer.pid() + "</html>");
         }
     }
 

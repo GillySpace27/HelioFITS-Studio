@@ -20,6 +20,10 @@ import org.helioviewer.jhv.app.Settings;
  * pyHelioFITS sends {@code pyheliofits/<version>}; heliofits-mcp sends {@code heliofits-mcp/<version>}
  * and the name its own MCP client gave, after a semicolon. Anything else, SAMP included, is "other".
  * The class picks the glow's colour (theme tokens DriverMcp, DriverPython, DriverOther).
+ *
+ * <p>Whatever the header says, a local API connection is also traced to its process and the GUI app
+ * above it ({@link Peer}), once per connection and off the event thread; until that answers, the
+ * label is the header's name, or "a script".
  */
 public final class Driver {
 
@@ -32,8 +36,21 @@ public final class Driver {
         MCP, PYTHON, OTHER
     }
 
-    /** Who is driving, what they last asked, and when that started. */
-    public record State(Kind kind, String name, String command, long sinceMillis, boolean inFlight) {}
+    /**
+     * Who is driving, what they last asked, and when that started. {@code port} is the client's end
+     * of a local API connection (0 for SAMP), {@code peer} the process found there, if known yet.
+     */
+    public record State(Kind kind, String name, String command, long sinceMillis, boolean inFlight, int port, @Nullable Peer peer) {
+
+        /** What the person reads: "python3 (Claude, pid 4123)", "pyheliofits (python3, Terminal, pid 77)", "a script". */
+        public String label() {
+            return Driver.label(name, peer);
+        }
+
+        State with(boolean busy, @Nullable Peer p) {
+            return new State(kind, name, command, sinceMillis, busy, port, p);
+        }
+    }
 
     private static final AtomicInteger inFlight = new AtomicInteger();
     private static final AtomicReference<State> last = new AtomicReference<>();
@@ -75,10 +92,40 @@ public final class Driver {
         return bare.isEmpty() ? "a script" : bare;
     }
 
+    /** The name with the process behind it, when that is known. */
+    public static String label(String name, @Nullable Peer peer) {
+        if (peer == null)
+            return name;
+        if (name.isBlank() || name.equals("a script"))
+            return peer.describe();
+        return name + " (" + peer.process() + ", " + peer.where() + ")";
+    }
+
     /** A command from outside has arrived. Call {@link #end} when it has answered, whatever the outcome. */
     public static void begin(Kind kind, String name, String command) {
+        begin(kind, name, command, 0);
+    }
+
+    /**
+     * As {@link #begin(Kind, String, String)}, from a local API connection at this client port. A
+     * connection whose lookup has not answered yet keeps the last connection's peer meanwhile: a
+     * script that opens a connection per request is the same script, and the label would otherwise
+     * flicker back to "a script" for the moment each lookup takes.
+     */
+    public static void begin(Kind kind, String name, String command, int port) {
         inFlight.incrementAndGet();
-        last.set(new State(kind, name, command, System.currentTimeMillis(), true));
+        last.getAndUpdate(prev -> {
+            Peer peer = port > 0 ? Peer.known(port) : null;
+            if (peer == null && port > 0 && prev != null && prev.port() > 0)
+                peer = prev.peer();
+            return new State(kind, name, command, System.currentTimeMillis(), true, port, peer);
+        });
+    }
+
+    /** The lookup for a connection has answered: name its process if that connection is the one driving. */
+    static void resolved(int port, @Nullable Peer peer) {
+        if (peer != null)
+            last.getAndUpdate(s -> s != null && s.port() == port ? s.with(s.inFlight(), peer) : s);
     }
 
     public static void end() {
@@ -108,7 +155,7 @@ public final class Driver {
         boolean busy = inFlight.get() > 0;
         if (!busy && nowNanos - lastEndNanos.get() > lingerSeconds() * 1_000_000_000L)
             return null;
-        return busy == s.inFlight() ? s : new State(s.kind(), s.name(), s.command(), s.sinceMillis(), busy);
+        return busy == s.inFlight() ? s : s.with(busy, s.peer());
     }
 
     /** For a check: forget everything. */

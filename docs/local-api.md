@@ -43,6 +43,17 @@ after: `DriverMcp`, `DriverPython` and `DriverOther` tokens in the Theme Manager
 turns the window glow off. The header is the caller's own words and decides nothing but colour and
 text; it is never a credential.
 
+Studio also finds the process at the other end of each connection, once per connection and off the
+event thread: `netstat -anv` (macOS, about 15 ms, before the first answer on that connection) or
+`lsof` (Linux) gives its pid; then, in the background and once per process, one `ps` gives the
+process table and the walk up its parents stops at the first app that shows in the Dock (macOS; on
+Linux the process alone; on Windows nothing is looked up). The
+footer then reads `Driven by python3 (Claude, pid 4123)`, or `pyheliofits (python3, Terminal, pid
+77)` when a header named the caller, and on macOS a `Show Claude` link beside it brings that app to
+the front with `open -a`. Its tooltip holds the full command line and pid. `activityLog`'s
+`driving` carries the same as `label`, `pid` and `app`. A caller with no header, no process found
+and no app reads "a script"; its glow is blue (`DriverOther`), deeper on a light theme.
+
 Everything is also written to the activity record that the footer lights and the Activity window
 read: each `commands.invoke` as a `> command {args}` line and a `< command ok in 1.2 s` line, plus
 downloads, file reads and exports, Core's output and memory changes. `activityLog` reads it back

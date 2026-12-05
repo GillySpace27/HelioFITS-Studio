@@ -221,7 +221,7 @@ public final class ActivityWindow {
         apiOff.setEnabled(LocalApi.isEnabled());
         Driver.State s = Driver.current(System.nanoTime());
         MemoryHealth.Reading m = MemoryHealth.latest();
-        String driving = s == null ? (LocalApi.isEnabled() ? "Local API on; nobody is driving." : "Local API off.") : "Driven by " + s.name() + ": " + s.command() + ".";
+        String driving = s == null ? (LocalApi.isEnabled() ? "Local API on; nobody is driving." : "Local API off.") : "Driven by " + s.label() + ": " + s.command() + ".";
         String memory = m == null ? "" : " Memory " + m.level().name().toLowerCase(java.util.Locale.ROOT) + (m.level() == MemoryHealth.Level.OK ? "." : ": " + m.reason() + ". " + m.advice());
         status.setText(driving + memory);
         status.setToolTipText(m == null ? null : m.summary());

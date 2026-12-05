@@ -233,11 +233,14 @@ public final class Theme {
             case TimelineLabel, TimelineMovie -> c.get(Token.Foreground);
             case TimelineMovieBand -> mix(c.get(Token.Component), c.get(Token.Foreground), 0.55);
             // Who is driving, the same in every theme unless a theme states its own: an orange
-            // near Claude's for an assistant, the blue of Python's logo for a script, and green for
-            // anything else. Chosen by eye (Gilly, 2026-11-08), not taken from a brand guide.
+            // near Claude's for an assistant, the blue of Python's logo for a script. Chosen by eye
+            // (Gilly, 2026-11-08), not taken from a brand guide. Anything else was green until
+            // 2026-12-05, when Gilly asked for blue: green is what a meeting app draws round a
+            // shared window. A brighter blue than Python's on a dark panel, a deeper one on a light
+            // panel so the footer text keeps its contrast.
             case DriverMcp -> new Color(0xD97757);
             case DriverPython -> new Color(0x3776AB);
-            case DriverOther -> new Color(0x2EA043);
+            case DriverOther -> luminance(c.get(Token.Background)) < 0.2 ? new Color(0x58A6FF) : new Color(0x0969DA);
             default -> throw new IllegalArgumentException(t + " is stated, not derived");
         };
     }
