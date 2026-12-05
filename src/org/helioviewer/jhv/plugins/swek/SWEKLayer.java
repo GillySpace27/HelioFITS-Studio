@@ -55,8 +55,7 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     private static final double POLYGON_RADIUS = Sun.Radius * 1.01;
     private static final long CACTUS_MAX_TRAVEL_MS = 14L * 24 * 3600 * 1000; // lookback for propagated fronts (covers slow CMEs)
 
-    private static final byte[] TRACK_FRONT = Colors.bytes(255, 140, 0);   // orange dot at the tracked CME's calculated front
-    private static final byte[] TRACK_FREEZE = Colors.bytes(170, 60, 230); // purple circle at the freeze location (SCREEN_FRACTION)
+    private static final byte[] TRACK_RETICLE = Colors.bytes(170, 60, 230); // ring and dot on the tracked CME's front
 
     private static final double EXTEND_DIST_MIN = 2;
     private static final double EXTEND_DIST_MAX = 200;
@@ -348,27 +347,18 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
         }
     }
 
-    // While CME tracking is engaged (Helioradial or HelioradialUnrolled), mark it: an orange dot at
-    // the front's calculated location (physical radius to warped screen position) and a purple
-    // circle at the fixed "freeze" screen radius (SCREEN_FRACTION), both on the tracked position
-    // angle. If the solve is right, the front sits on the freeze radius and the two are concentric.
+    // While CME tracking is engaged (Helioradial or HelioradialUnrolled), mark the tracked front
+    // with one reticle (a ring around a dot) on the tracked position angle. It starts on the limb
+    // and rides the extrapolated front outward; once the front reaches the pinned screen radius the
+    // reticle holds still there while the corona streams past, which is what tracking means.
     private void drawTrackerMarkers(MapView mv, Viewport vp, MapScale scale) {
         double paDeg = CMETracker.positionAngleDeg();
-        double frac = CMETracker.screenFraction();
-        double rCme = CMETracker.currentFront();
-        Vec3 freeze;
-        Vec3 front;
-        if (mv.isHelioradial()) { // Sun-centered disk: screen fraction f -> rho = 0.5*f (matches ringRho)
-            double pa = Math.toRadians(paDeg);
-            freeze = PolarBasis.vec3(0.5 * frac, pa);
-            front = PolarBasis.vec3(ringRho(scale, rCme), pa);
-        } else { // HelioradialUnrolled unwrap: x = angle, y = warped radius normalized to [-0.5, 0.5]
-            double x = (scale.toUnitX(paDeg) - 0.5) * vp.aspect;
-            freeze = new Vec3(x, frac - 0.5, 0);
-            front = new Vec3(x, scale.toUnitY(rCme) - 0.5, 0);
-        }
-        ringInto(freeze, 0.028, TRACK_FREEZE); // the freeze location
-        ringInto(front, 0.007, TRACK_FRONT);   // the calculated front (small, so it reads as a dot)
+        double r = CMETracker.markerRadius();
+        Vec3 front = mv.isHelioradial() // Sun-centered disk, or the unwrap: x = angle, y = warped radius in [-0.5, 0.5]
+                ? PolarBasis.vec3(ringRho(scale, r), Math.toRadians(paDeg))
+                : new Vec3((scale.toUnitX(paDeg) - 0.5) * vp.aspect, scale.toUnitY(r) - 0.5, 0);
+        ringInto(front, 0.028, TRACK_RETICLE);
+        ringInto(front, 0.007, TRACK_RETICLE);
     }
 
     private void ringInto(Vec3 center, double radius, byte[] color) {

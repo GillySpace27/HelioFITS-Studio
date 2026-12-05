@@ -165,6 +165,13 @@ public final class CMETracker implements TimeListener.Change {
         return SCREEN_FRACTION;
     }
 
+    // Where the on-screen marker sits: the eased front, but never inside the limb. Hours before
+    // onset the extrapolated radius goes negative, which draws on the opposite position angle, so
+    // the marker swept in across the Sun; instead it waits on the limb and rises with the CME.
+    public static double markerRadius() {
+        return Math.max(currentFront(), 1);
+    }
+
     // Notified (on the EDT) whenever tracking turns on or off — the SWEK "Track"/"Tracking"
     // button uses this to reflect the state. Listeners live for the app; register once.
     public static void addChangeListener(Runnable r) {
