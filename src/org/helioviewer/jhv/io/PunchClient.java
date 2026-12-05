@@ -109,8 +109,14 @@ public final class PunchClient {
     /** As above, and {@code onLayer} sees the layer once it exists (PunchLatest sets the filter there). */
     public static void submitLoad(@Nonnull List<DataItem> items, @Nonnull String level, @Nonnull String product, long start, long end, long cadence, @Nonnull String version,
                                   @Nonnull java.util.function.Consumer<ImageLayer> onLayer) {
+        submitLoad(items, level, product, start, end, cadence, version, onLayer, null);
+    }
+
+    /** As above, with image params that pin which image of a multi-image file the layer shows (see PlaneChoice). */
+    public static void submitLoad(@Nonnull List<DataItem> items, @Nonnull String level, @Nonnull String product, long start, long end, long cadence, @Nonnull String version,
+                                  @Nonnull java.util.function.Consumer<ImageLayer> onLayer, @javax.annotation.Nullable org.json.JSONObject imageParams) {
         List<URI> uris = items.stream().map(DataItem::uri).toList();
-        Commands.loadImage(uris).thenAccept(layer -> {
+        Commands.loadImage(uris, imageParams).thenAccept(layer -> {
             if (layer != null) {
                 onLayer.accept(layer);
                 rememberQuery(layer, level, product, start, end, cadence, version, uris);

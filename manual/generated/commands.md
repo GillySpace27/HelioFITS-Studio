@@ -521,13 +521,13 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `axis`
   - `rotateView90`
 * - Add an image layer for a dataset over a time range and wait for its frames
-  - Arguments: `observatory`, `wait`, `start`, `end`, `source`, `cadence_s`, `dataset`
+  - Arguments: `observatory`, `image`, `wait`, `start`, `end`, `source`, `cadence_s`, `dataset`
   - `layerAdd`
 * - Add a PUNCH layer from the public archive, as New PUNCH Layer does: one product and pipeline version over a time range, with one shared display range
-  - Arguments: `product`, `wait`, `level`, `start`, `end`, `cadence_s`, `version`
+  - Arguments: `image`, `product`, `wait`, `level`, `start`, `end`, `cadence_s`, `version`
   - `layerAddPunch`
 * - Open image files on this computer as one layer, as Open Image Layer does: FITS, JPEG 2000 or images, named one by one or by folder
-  - Arguments: `wait`, `paths`
+  - Arguments: `image`, `wait`, `paths`
   - `layerOpenFiles`
 * - The image layers in the scene, with their ids
   - No arguments

@@ -184,6 +184,21 @@ public final class RegistryCheck {
         Dispatch.Result nofile = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"/no/such/file.fits\"]}"));
         expect("dispatch: layerOpenFiles on a missing file is invalid-arguments naming it: " + nofile.message(),
                 "invalid-arguments".equals(nofile.error()) && nofile.message().contains("/no/such/file.fits"));
+        // A file of several images: the API names the image or is refused at once with the choices, never the dialog.
+        java.io.File cube = java.nio.file.Files.createTempDirectory("registrycube").resolve("cube.fits").toFile();
+        nom.tam.fits.ImageHDU hdu = (nom.tam.fits.ImageHDU) nom.tam.fits.Fits.makeHDU(new float[2][3][4]);
+        hdu.getHeader().addValue("OBSLAYR1", "Polar_tB", "layer");
+        hdu.getHeader().addValue("OBSLAYR2", "Polar_pB", "layer");
+        try (nom.tam.fits.Fits fits = new nom.tam.fits.Fits(); nom.tam.util.FitsOutputStream out = new nom.tam.util.FitsOutputStream(Files.newOutputStream(cube.toPath()))) {
+            fits.addHDU(hdu);
+            fits.write(out);
+        }
+        Dispatch.Result several = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"" + cube + "\"]}"));
+        expect("dispatch: layerOpenFiles on a multi-image file without image is invalid-arguments listing the choices: " + several.message(),
+                "invalid-arguments".equals(several.error()) && several.message().contains("1. Polar_tB") && several.message().contains("2. Polar_pB"));
+        Dispatch.Result nomatch = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"" + cube + "\"],\"image\":\"nope\"}"));
+        expect("dispatch: layerOpenFiles with an image that matches nothing is invalid-arguments listing the choices: " + nomatch.message(),
+                "invalid-arguments".equals(nomatch.error()) && nomatch.message().contains("'nope'") && nomatch.message().contains("2. Polar_pB"));
         expect("dispatch: layerAddPunch at an unknown level is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAddPunch",
                 o("{\"level\":\"9\",\"product\":\"PAM\",\"start\":\"2025-09-21T20:00\",\"end\":\"2025-09-22T20:00\"}")).error()));
         expect("dispatch: layerAddPunch with end before start is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAddPunch",
