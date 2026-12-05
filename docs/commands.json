@@ -3153,7 +3153,7 @@
           },
           "position_angle_deg": {
             "maximum": 360,
-            "description": "Counterclockwise from solar north",
+            "description": "Counterclockwise from solar north. Alone (no speed): pick the catalogued CME nearest this angle among those within 30 minutes of onset",
             "type": "number",
             "minimum": 0
           },

@@ -189,7 +189,11 @@ public final class CMETracker implements TimeListener.Change {
         // Disengage only when the current projection cannot show what tracking is doing: the
         // lambda solve needs a warp mode, while the crop also reaches Orthographic
         // through the camera, so crop-mode tracking survives the switch to the plain sky view.
-        boolean effective = mode == Mode.CROP ? Display.mode.usesWarpCrop() : Display.mode.usesWarpLambda();
+        // Judged by the projection asked for, not Display.mode: an interactive switch crossfades and
+        // lands a GL frame later, so a Track that switches to Helioradial was let go by the very next
+        // frame while the screen still showed Orthographic (2026-12-04).
+        MapMode shown = org.helioviewer.jhv.app.state.ViewState.getProjection();
+        boolean effective = mode == Mode.CROP ? shown.usesWarpCrop() : shown.usesWarpLambda();
         if (!effective) {
             tracking = false;
             smoother.stop();

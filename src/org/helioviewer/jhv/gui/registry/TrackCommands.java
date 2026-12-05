@@ -38,6 +38,7 @@ final class TrackCommands {
             + "crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front\"}";
     private static final int POLL_MS = 250;
     private static final int SETTLE_POLLS = 4; // downloads idle this many polls in a row before the list counts as final
+    private static final long QUEUE_GRACE_MS = 3000; // idle before any download was seen counts only after this: the request may not be queued yet
 
     private TrackCommands() {}
 
@@ -55,7 +56,7 @@ final class TrackCommands {
                 Effect.WRITE,
                 object("{\"onset\":{\"type\":\"string\",\"description\":\"UTC onset; alone, the cmeList CME nearest it (within 30 minutes)\"},"
                         + "\"speed_km_s\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"With position_angle_deg: track this front instead of a catalogued one\"},"
-                        + "\"position_angle_deg\":{\"type\":\"number\",\"minimum\":0,\"maximum\":360,\"description\":\"Counterclockwise from solar north\"},"
+                        + "\"position_angle_deg\":{\"type\":\"number\",\"minimum\":0,\"maximum\":360,\"description\":\"Counterclockwise from solar north. Alone (no speed): pick the catalogued CME nearest this angle among those within 30 minutes of onset\"},"
                         + MODE + "}", "onset"),
                 out("{\"onset\":{\"type\":\"string\"},\"speed_km_s\":{\"type\":\"number\"},\"position_angle_deg\":{\"type\":\"number\"},"
                         + "\"mode\":{\"type\":\"string\"},\"catalogued\":{\"type\":\"boolean\"}}"),
@@ -117,13 +118,16 @@ final class TrackCommands {
         requireMovie();
         if (!CactusTrackPanel.ensureCactusLoaded())
             throw new IllegalStateException("this build has no CACTus catalog to ask");
-        long deadline = System.currentTimeMillis() + 1000L * args.optInt("wait_s", 30);
+        long begun = System.currentTimeMillis(), deadline = begun + 1000L * args.optInt("wait_s", 30);
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
         int[] idle = {0};
+        boolean[] seenBusy = {false};
         Timer timer = new Timer(POLL_MS, null);
         timer.addActionListener(e -> {
-            idle[0] = SWEKDownloader.pending() == 0 ? idle[0] + 1 : 0;
-            boolean settled = idle[0] >= SETTLE_POLLS;
+            boolean busy = SWEKDownloader.pending() > 0;
+            seenBusy[0] |= busy;
+            idle[0] = busy ? 0 : idle[0] + 1;
+            boolean settled = idle[0] >= SETTLE_POLLS && (seenBusy[0] || System.currentTimeMillis() - begun >= QUEUE_GRACE_MS);
             if (settled || System.currentTimeMillis() > deadline) {
                 timer.stop();
                 done.complete(cmes(settled));
@@ -149,8 +153,8 @@ final class TrackCommands {
         CMETracker.Mode mode = mode(args.optString("mode", "warp"));
         long onset = time(args.getString("onset"));
         boolean speed = args.has("speed_km_s"), angle = args.has("position_angle_deg");
-        if (speed != angle)
-            throw new IllegalArgumentException("give speed_km_s and position_angle_deg together, or neither to track a catalogued CME");
+        if (speed && !angle)
+            throw new IllegalArgumentException("give position_angle_deg with speed_km_s; position_angle_deg alone picks among catalogued CMEs");
         requireMovie();
         JSONObject out = new JSONObject().put("mode", mode(mode));
         if (speed) {
@@ -158,13 +162,20 @@ final class TrackCommands {
             CactusTrackPanel.engage(v, onset, pa, mode);
             return out.put("onset", TimeUtils.format(onset)).put("speed_km_s", v).put("position_angle_deg", pa).put("catalogued", false);
         }
+        // Nearest onset within 30 minutes; CACTus often lists several CMEs at one onset, so a given
+        // position angle breaks the tie by the smallest angular difference.
         RelatedEvents best = null;
-        long bestGap = 30 * 60_000L + 1;
+        double bestScore = Double.MAX_VALUE;
         for (RelatedEvents re : CactusTrackPanel.cactusEvents()) {
-            long gap = Math.abs(CactusTrackPanel.representative(re).start - onset);
-            if (gap < bestGap) {
+            SolarEvent evt = CactusTrackPanel.representative(re);
+            long gap = Math.abs(evt.start - onset);
+            if (gap > 30 * 60_000L)
+                continue;
+            double off = angle ? Math.abs(((evt.getCMEParameters().principalAngleDegree() - args.getDouble("position_angle_deg")) % 360 + 540) % 360 - 180) : 0;
+            double score = off * 1e9 + gap; // the angle first when given, then the onset
+            if (score < bestScore) {
                 best = re;
-                bestGap = gap;
+                bestScore = score;
             }
         }
         if (best == null)

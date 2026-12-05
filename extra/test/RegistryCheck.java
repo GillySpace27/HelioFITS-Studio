@@ -170,7 +170,7 @@ public final class RegistryCheck {
         expect("dispatch: cmeTrack with an unparsable onset is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeTrack", o("{\"onset\":\"soon\"}")).error()));
         Dispatch.Result half = Dispatch.invoke("cmeTrack", o("{\"onset\":\"2025-09-21T20:00\",\"speed_km_s\":600}"));
         expect("dispatch: cmeTrack with a speed but no position angle is invalid-arguments: " + half.message(),
-                "invalid-arguments".equals(half.error()) && half.message().contains("together"));
+                "invalid-arguments".equals(half.error()) && half.message().contains("with speed_km_s"));
         expect("dispatch: cmeTrack with a speed of 0 is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeTrack",
                 o("{\"onset\":\"2025-09-21T20:00\",\"speed_km_s\":0,\"position_angle_deg\":225}")).error()));
         expect("dispatch: cmeTrack with an unknown mode is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeTrack",
