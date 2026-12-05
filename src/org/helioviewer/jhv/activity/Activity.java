@@ -32,20 +32,23 @@ public final class Activity {
 
     /** One light each, plus the kinds that appear only in the log. */
     public enum Kind {
-        CMD("Command", "a command from outside: the local API or SAMP"),
-        CPU("Compute", "worker threads decoding, filtering or rendering"),
-        DISK("Disk", "bytes read from or written to storage"),
-        NET("Network", "bytes crossing the network"),
-        MEM("Memory", "how much room is left"),
-        LOG("Log", "a line of Studio's log"),
-        CORE("Core", "HelioFITS Core, run as its own process");
+        CMD("Command", "a command from outside: the local API or SAMP", ">"),
+        CPU("Compute", "worker threads decoding, filtering or rendering", "C"),
+        DISK("Disk", "bytes read from or written to storage", "D"),
+        NET("Network", "bytes crossing the network", "N"),
+        MEM("Memory", "how much room is left", "M"),
+        LOG("Log", "a line of Studio's log", ""),
+        CORE("Core", "HelioFITS Core, run as its own process", "");
 
         public final String label;
         public final String meaning;
+        /** The one character that stands for it in the footer, so its meaning shows without a tooltip; empty for kinds with no light. */
+        public final String glyph;
 
-        Kind(String _label, String _meaning) {
+        Kind(String _label, String _meaning, String _glyph) {
             label = _label;
             meaning = _meaning;
+            glyph = _glyph;
         }
 
         /** The kinds with a light in the footer, in the order shown. */

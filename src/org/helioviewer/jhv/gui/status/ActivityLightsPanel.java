@@ -25,10 +25,11 @@ import org.helioviewer.jhv.gui.dialog.ActivityWindow;
 /**
  * The footer's row of activity lights, like the MIDI lights on a mixer or the disk light on an old
  * tower: CMD when a command arrives from outside, CPU while Studio computes, DISK when bytes reach
- * storage, NET while bytes cross the network, and MEM for how much room is left. Each is lit while
+ * storage, NET while bytes cross the network, and MEM for how much room is left. Each is drawn as
+ * its letter (CMD is the prompt sign), dim when idle, so the footer says what it shows. Each is lit while
  * its work is under way and for one tick after a single event, so a short burst is still seen.
  *
- * <p>MEM differs: it is a state, not traffic. A hollow ring is healthy, solid amber is tight, and a
+ * <p>MEM differs: it is a state, not traffic. A grey letter is healthy, amber is tight, and a
  * blinking red means act now; the tooltip says what is short and what to do.
  *
  * <p>Read on UITimer's 10 Hz tick from {@link Activity}; repainted only when a light changes.
@@ -39,7 +40,7 @@ public final class ActivityLightsPanel extends StatusPanel.StatusPlugin implemen
 
     public static final String VISIBLE_KEY = "activity.lights";
 
-    private static final int LED = 8, GAP = 4, PAD = 2;
+    private static final int LED = 12, GAP = 2, PAD = 2; // LED is the cell a glyph is drawn in
     private static final Color CPU = new Color(0x3FB950), DISK = new Color(0xE3B341), NET = new Color(0x58A6FF), RED = new Color(0xF85149);
 
     private int painted = -1; // the lit pattern on screen, one bit per light, plus MEM's state
@@ -104,21 +105,25 @@ public final class ActivityLightsPanel extends StatusPanel.StatusPlugin implemen
                 continue;
             }
             boolean lit = (painted & 1 << i) != 0;
-            g.setColor(lit ? color(kind, theme) : off);
-            g.fillRoundRect(x, y, LED, LED, 3, 3);
+            glyph(g, kind, x, y, lit ? color(kind, theme) : off);
         }
         g.dispose();
     }
 
     private static void paintMemory(Graphics2D g, int x, int y, Color off, Theme theme, boolean blinkOn) {
         MemoryHealth.Reading m = MemoryHealth.latest();
-        if (m == null || m.level() == MemoryHealth.Level.OK) { // healthy: an outline, nothing to look at
-            g.setColor(m == null ? off : Theme.mix(theme.get(Theme.Token.Background), theme.get(Theme.Token.Foreground), 0.55));
-            g.drawRoundRect(x, y, LED - 1, LED - 1, 3, 3);
-        } else {
-            g.setColor(m.level() == MemoryHealth.Level.TIGHT ? DISK : blinkOn ? RED : off);
-            g.fillRoundRect(x, y, LED, LED, 3, 3);
-        }
+        if (m == null || m.level() == MemoryHealth.Level.OK) // healthy: a quiet letter, nothing to look at
+            glyph(g, Activity.Kind.MEM, x, y, m == null ? off : Theme.mix(theme.get(Theme.Token.Background), theme.get(Theme.Token.Foreground), 0.55));
+        else
+            glyph(g, Activity.Kind.MEM, x, y, m.level() == MemoryHealth.Level.TIGHT ? DISK : blinkOn ? RED : off);
+    }
+
+    /** The light's letter, centred in its cell, in the state's colour. */
+    private static void glyph(Graphics2D g, Activity.Kind kind, int x, int y, Color c) {
+        g.setColor(c);
+        g.setFont(g.getFont().deriveFont(java.awt.Font.BOLD, 11f));
+        java.awt.FontMetrics fm = g.getFontMetrics();
+        g.drawString(kind.glyph, x + (LED - fm.stringWidth(kind.glyph)) / 2, y + (LED + fm.getAscent() - fm.getDescent()) / 2);
     }
 
     /** The colour of a lit light; CMD takes the colour of whoever drives Studio, or last did. */
@@ -171,7 +176,8 @@ public final class ActivityLightsPanel extends StatusPanel.StatusPlugin implemen
             }
             default -> "";
         };
-        return "<html><b>" + kind.label + "</b>: " + kind.meaning + "<br>" + body + "<br>Click to see what it is doing and manage it.</html>";
+        String now = kind == Activity.Kind.MEM ? "" : Activity.lit(kind, System.nanoTime()) ? " <b>(active now)</b>" : " (idle)";
+        return "<html><b>" + kind.glyph + " " + kind.label + "</b>" + now + ": " + kind.meaning + "<br>" + body + "<br>Click to see what it is doing and manage it.</html>";
     }
 
     private static String escape(String s) {
