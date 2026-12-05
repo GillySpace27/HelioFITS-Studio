@@ -65,7 +65,7 @@ final class ProjectionPaletteContent {
             item.setName("projection" + el.name());
             if (el == displayedProjection())
                 item.setSelected(true);
-            item.addActionListener(e -> selectProjection(el));
+            item.addActionListener(e -> selectProjection(el)); // api: viewSet.projection
             projectionGroup.add(item);
             // A BoxLayout positions each child by its own alignmentX, and JComponent's default is
             // centred. The rows below are panels that stretch to the full width, so only these
@@ -152,7 +152,7 @@ final class ProjectionPaletteContent {
         warpLambdaValue = new JLabel(String.format("%.3f", ViewState.getWarpLambda()), JLabel.RIGHT);
         warpLambdaValue.setPreferredSize(new JLabel("-0.000").getPreferredSize());
         warpLambdaSlider.readout(warpLambdaValue);
-        warpLambdaSlider.addChangeListener(e -> {
+        warpLambdaSlider.addChangeListener(e -> { // api: viewSet.warp_lambda
             if (syncingFromKeys)
                 return;
             if (!syncingFromTracker && CMETracker.getMode() == CMETracker.Mode.WARP)
@@ -334,7 +334,7 @@ final class ProjectionPaletteContent {
         helioradial3DBox.setName("projectionRender3d");
         helioradial3DBox.setToolTipText("Draw Helioradial as a rotatable surface instead of a flat face-on disk");
         // setHelioradial3D does the camera reset itself, the same way a projection change does.
-        helioradial3DBox.addItemListener(e -> {
+        helioradial3DBox.addItemListener(e -> { // api: viewSet.render_3d
             Display.setHelioradial3D(helioradial3DBox.isSelected());
             refreshPerObserverBox();
         });
@@ -664,7 +664,7 @@ final class ProjectionPaletteContent {
         JLabel label = new JLabel("Zoom");
         zoomValue = new JLabel("1.00×", JLabel.RIGHT);
         zoomValue.setPreferredSize(new JLabel("-0.000").getPreferredSize());
-        zoomSlider.addChangeListener(e -> {
+        zoomSlider.addChangeListener(e -> { // api: viewSet.zoom
             if (syncingZoom)
                 return;
             double zoom = 1 / zoomSliderToMagnification(zoomSlider.getValue());
@@ -760,7 +760,7 @@ final class ProjectionPaletteContent {
         warpCropSlider.readout(warpCropValue);
         JLabel value = warpCropValue;
         value.setPreferredSize(new JLabel("-0.000").getPreferredSize());
-        warpCropSlider.addChangeListener(e -> {
+        warpCropSlider.addChangeListener(e -> { // api: viewSet.crop_rsun
             if (syncingFromKeys)
                 return;
             if (!syncingFromTracker && CMETracker.getMode() == CMETracker.Mode.CROP)

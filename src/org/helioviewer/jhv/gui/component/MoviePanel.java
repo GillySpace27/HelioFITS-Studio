@@ -91,6 +91,10 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
     private final JComboBox<String> recordPresetComboBox;
     private final javax.swing.JCheckBox allIntraCheckBox;
     private final javax.swing.JCheckBox timelinesCheckBox;
+    private final javax.swing.JCheckBox canvasAtSizeCheckBox;
+    private final javax.swing.JCheckBox liveChangesCheckBox;
+    private final JToggleButton printableToggle;
+    private final Segmented<Player.Clock> clockButtons;
     private boolean syncingRecordFormat; // repopulating the two dependent combos fires their listeners
 
     /** The persisted format, falling back to H.264 for an absent or stale name. */
@@ -233,20 +237,21 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         // itself for a number far wider than anything that can be entered.
         if (speedSpinner.getEditor() instanceof JSpinner.NumberEditor editor)
             editor.getTextField().setColumns(3);
-        speedSpinner.addChangeListener(e -> updatePlaybackConfig());
+        speedSpinner.addChangeListener(e -> updatePlaybackConfig()); // api: playbackSet.speed
 
         speedUnitComboBox = new JComboBox<>(ViewState.PlaybackSpeedUnit.values());
         speedUnitComboBox.setToolTipText("What the Play rate counts: frames per second, or solar minutes, hours or days of data per second");
-        speedUnitComboBox.addActionListener(e -> updatePlaybackConfig());
+        speedUnitComboBox.addActionListener(e -> updatePlaybackConfig()); // api: playbackSet.speed_unit
 
         // SwingDown is not offered: the player enters it by itself on the way back down a swing,
         // and it is not a mode anyone picks.
+        // api: playbackSet.advance_mode
         advanceModeButtons = new Segmented<>(new Player.AdvanceMode[]{Player.AdvanceMode.Loop, Player.AdvanceMode.Stop, Player.AdvanceMode.Swing},
                 ViewState.playbackData().advanceMode(), ViewState::setPlaybackAdvanceMode);
         advanceModeButtons.setToolTipText("What happens when playback reaches the end");
         addRow(optionsPanel, 0, "Play", row(speedSpinner, speedUnitComboBox, advanceModeButtons));
 
-        Segmented<Player.Clock> clockButtons = new Segmented<>(Player.Clock.values(), Player.getClock(), Player::setClock);
+        clockButtons = new Segmented<>(Player.Clock.values(), Player.getClock(), Player::setClock); // api: playbackSet.clock
         clockButtons.setToolTipText("<html>Which clock paces playback, to compare them.<br><br><b>Fixed rate</b> ticks at exactly the Play rate."
                 + "<br><b>Swing timer</b> is the clock playback used before. It schedules each tick from when the previous one actually fired, "
                 + "so every late tick delays the rest and it runs slow (34 fps played at about 30).<br><br>"
@@ -254,13 +259,14 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         AchievedRateReadout achieved = new AchievedRateReadout(); // RH-16
         addRow(optionsPanel, 1, "Clock", row(clockButtons, achieved.toggle, achieved.label));
 
-        recordModeButtons = new Segmented<>(ViewState.RecordingMode.values(), ViewState.recordingData().mode(), ViewState::setRecordingMode);
+        recordModeButtons = new Segmented<>(ViewState.RecordingMode.values(), ViewState.recordingData().mode(), ViewState::setRecordingMode); // api: recordingSet.mode
         recordModeButtons.setToolTipText("One loop records the movie once through; Screenshot writes a single still; Unlimited records until it is stopped");
 
-        JToggleButton printableToggle = Buttons.flatToggle("Frame");
+        printableToggle = Buttons.flatToggle("Frame");
         printableToggle.setToolTipText("Show the recorded video's printable area (the output resolution's aspect) on the canvas");
         printableToggle.setSelected(org.helioviewer.jhv.display.Display.showPrintableArea);
-        printableToggle.addActionListener(e -> {
+        // an item listener, so a set from the API does what a click does
+        printableToggle.addItemListener(e -> { // api: recordingSet.show_frame
             org.helioviewer.jhv.display.Display.showPrintableArea = printableToggle.isSelected();
             org.helioviewer.jhv.display.DisplayController.display();
         });
@@ -272,7 +278,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         recordAspectComboBox = new JComboBox<>(ViewState.RecordingAspect.values());
         recordAspectComboBox.setSelectedItem(ViewState.getRecordingAspect());
         recordAspectComboBox.setToolTipText("Output aspect ratio. 2:1 is the equirectangular master a fulldome projector wants.");
-        recordAspectComboBox.addActionListener(e -> {
+        recordAspectComboBox.addActionListener(e -> { // api: recordingSet.aspect
             if (!syncingRecordSize)
                 ViewState.setRecordingAspect((ViewState.RecordingAspect) recordAspectComboBox.getSelectedItem());
         });
@@ -283,7 +289,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         recordLongSideComboBox = new JComboBox<>(LONG_SIDE_CHOICES);
         recordLongSideComboBox.setSelectedItem(nearestLongSide(ViewState.getRecordingLongSide()));
         recordLongSideComboBox.setToolTipText("Pixels on the long axis; the short side follows from the aspect. Clamped to what the GPU can render.");
-        recordLongSideComboBox.addActionListener(e -> {
+        recordLongSideComboBox.addActionListener(e -> { // api: recordingSet.long_side
             if (!syncingRecordSize)
                 ViewState.setRecordingLongSide((Integer) recordLongSideComboBox.getSelectedItem());
         });
@@ -291,12 +297,12 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         recordDerivedLabel = new JLabel();
         recordDerivedLabel.setFont(UIGlobals.uiFontSmall);
         recordDerivedLabel.setToolTipText("The size that will actually be written");
-        javax.swing.JCheckBox canvasAtSize = new javax.swing.JCheckBox("Canvas",
+        javax.swing.JCheckBox canvasAtSize = canvasAtSizeCheckBox = new javax.swing.JCheckBox("Canvas",
                 org.helioviewer.jhv.opengl.PresentationOutput.OUTPUT.canvasAtRecordingSize());
         canvasAtSize.setFont(UIGlobals.uiFontSmall);
         canvasAtSize.setToolTipText("Draw the canvas itself at this size and scale it to the window, as presentation mode does. "
                 + "A small size (512) is a decimated, low-latency canvas. Needs an aspect other than On screen.");
-        canvasAtSize.addItemListener(e ->
+        canvasAtSize.addItemListener(e -> // api: recordingSet.canvas_at_size
                 org.helioviewer.jhv.opengl.PresentationOutput.OUTPUT.setCanvasAtRecordingSize(canvasAtSize.isSelected()));
         addRow(optionsPanel, 3, "Output", row(recordAspectComboBox, recordLongSideLabel, recordLongSideComboBox, recordDerivedLabel, canvasAtSize));
 
@@ -311,7 +317,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         allIntraCheckBox = new javax.swing.JCheckBox("Every frame a keyframe", isAllIntra());
         allIntraCheckBox.setFont(UIGlobals.uiFontSmall);
         allIntraCheckBox.setToolTipText("No inter-frame prediction: nothing is smeared or motion-compensated between frames, and scrubbing is frame-exact. Roughly 3-10x the file size, and still lossy within each frame -- use the PNG series for frame fidelity.");
-        allIntraCheckBox.addItemListener(e -> {
+        allIntraCheckBox.addItemListener(e -> { // api: recordingSet.all_intra
             Settings.setProperty("video.allIntra", Boolean.toString(allIntraCheckBox.isSelected()));
             if (!syncingRecordFormat)
                 syncPresetSelection();
@@ -323,7 +329,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         timelinesCheckBox = new javax.swing.JCheckBox("Include the Timelines strip", isTimelinesInRecording());
         timelinesCheckBox.setFont(UIGlobals.uiFontSmall);
         timelinesCheckBox.setToolTipText("Burn the Timelines plot into the recording, under the picture. Off by default: the picture is what is being published.");
-        timelinesCheckBox.addItemListener(e ->
+        timelinesCheckBox.addItemListener(e -> // api: recordingSet.include_timelines
                 Settings.setProperty("video.recordTimelines", Boolean.toString(timelinesCheckBox.isSelected())));
 
         // Applies to a still as much as to a movie, so it sits outside the encoding pane, which a screenshot hides.
@@ -334,7 +340,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
                 + "<br>so the export can be reproduced on another computer. A screenshot packs the frame it shows and what that frame depends on;"
                 + "<br>a movie packs the layers' files. Archive layers download again on the other computer; Helioviewer layers have no file to pack."
                 + "<br>The size beside the box is read when you change the setting, the recording mode or open this panel.</html>");
-        bundleDataCheckBox.addItemListener(e -> {
+        bundleDataCheckBox.addItemListener(e -> { // api: recordingSet.bundle_data
             Settings.setProperty(ExportBundle.KEY, Boolean.toString(bundleDataCheckBox.isSelected()));
             refreshBundleEstimate();
         });
@@ -342,7 +348,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         bundleSizeLabel.setFont(UIGlobals.uiFontSmall);
 
         recordPresetComboBox = new JComboBox<>();
-        recordPresetComboBox.addActionListener(e -> {
+        recordPresetComboBox.addActionListener(e -> { // api: recordingSet.preset
             if (syncingRecordFormat)
                 return;
             Object sel = recordPresetComboBox.getSelectedItem();
@@ -361,11 +367,11 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         JPopupMenu presetActions = new JPopupMenu();
         JMenuItem savePreset = new JMenuItem("Save\u2026");
         savePreset.setToolTipText("Name the current settings as a preset, or overwrite an existing one");
-        savePreset.addActionListener(e -> saveCurrentAsPreset());
+        savePreset.addActionListener(e -> saveCurrentAsPreset()); // api: exportPresetSave
         presetActions.add(savePreset);
         JMenuItem deletePreset = new JMenuItem("Delete");
         deletePreset.setToolTipText("Remove the selected saved preset. A built-in rung you have overwritten reverts to its original.");
-        deletePreset.addActionListener(e -> deleteSelectedPreset());
+        deletePreset.addActionListener(e -> deleteSelectedPreset()); // api: exportPresetDelete
         presetActions.add(deletePreset);
 
         JButton presetMenuButton = new JButton("\u22ef");
@@ -375,7 +381,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         // descends into a component's componentPopupMenu and nowhere else, so a menu held only in the
         // lambda goes on painting in the previous theme after a live switch.
         presetMenuButton.setComponentPopupMenu(presetActions);
-        presetMenuButton.addActionListener(e -> presetActions.show(presetMenuButton, 0, presetMenuButton.getHeight()));
+        presetMenuButton.addActionListener(e -> presetActions.show(presetMenuButton, 0, presetMenuButton.getHeight())); // api: none: opens the Save and Delete menu, whose items name their commands
 
         presetRow = row(recordPresetComboBox, presetMenuButton);
         presetLabel = addRow(optionsPanel, 4, "Preset", presetRow);
@@ -412,14 +418,14 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
                 + "mantissa rather than as even steps, which is how it holds values above white at all.<br><br>"
                 + "Depth buys smooth gradients free of banding, which barely shows in PSNR and plainly shows on a corona.</html>");
 
-        recordFormatComboBox.addActionListener(e -> {
+        recordFormatComboBox.addActionListener(e -> { // api: recordingSet.format
             ExportFormat sel = (ExportFormat) recordFormatComboBox.getSelectedItem();
             if (sel != null) {
                 Settings.setProperty("video.format", sel.name());
                 syncPixelCombos(); // which also re-derives what this format leaves as a choice
             }
         });
-        recordChromaComboBox.addActionListener(e -> {
+        recordChromaComboBox.addActionListener(e -> { // api: recordingSet.chroma
             if (syncingRecordFormat)
                 return;
             if (recordChromaComboBox.getSelectedItem() instanceof ExportFormat.Chroma sel) {
@@ -427,7 +433,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
                 syncPixelCombos(); // the depths on offer depend on it (FFV1 has no 8-bit RGB)
             }
         });
-        recordDepthComboBox.addActionListener(e -> {
+        recordDepthComboBox.addActionListener(e -> { // api: recordingSet.depth
             if (syncingRecordFormat)
                 return;
             if (recordDepthComboBox.getSelectedItem() instanceof ExportFormat.Depth sel)
@@ -445,11 +451,12 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         addSpan(optionsPanel, 5, encodingPane); // its own row: sharing the Preset row's cell drew one over the other
         addSpan(optionsPanel, 6, row(bundleDataCheckBox, bundleSizeLabel));
 
-        javax.swing.JCheckBox liveChanges = new javax.swing.JCheckBox("Record live changes", CanvasKeys.liveWhileRecording());
+        javax.swing.JCheckBox liveChanges = liveChangesCheckBox = new javax.swing.JCheckBox("Record live changes", CanvasKeys.liveWhileRecording());
         liveChanges.setFont(UIGlobals.uiFontSmall);
         liveChanges.setToolTipText("<html>Keep the canvas keys (W A S D Q E turn the scene) working while recording."
                 + "<br>Off: they are ignored during a recording, so it stays reproducible from its record.<br>On: the turn is in the pixels, but a replay from the record cannot repeat it yet.</html>");
-        liveChanges.addItemListener(e -> Settings.setProperty(CanvasKeys.LIVE_WHILE_RECORDING, Boolean.toString(liveChanges.isSelected())));
+        liveChanges.addItemListener(e -> Settings.setProperty( // api: recordingSet.live_changes
+                CanvasKeys.LIVE_WHILE_RECORDING, Boolean.toString(liveChanges.isSelected())));
         addSpan(optionsPanel, 7, row(liveChanges));
 
         syncPixelCombos();
@@ -544,9 +551,79 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         }
         String note = JOptionPane.showInputDialog(this,
                 "What is it for, and what does it give up?\n(Shown as the tooltip.)", "");
-        ExportPreset.save(new ExportPreset(name, note == null ? "" : note.strip(),
-                storedFormat(), storedChroma(), storedDepth(), isAllIntra(), false));
+        savePreset(name, note == null ? "" : note);
+    }
+
+    /** Save the current encoding as preset {@code name} and select it: the Preset menu's Save without its two questions (exportPresetSave). */
+    public void savePreset(String name, String note) {
+        name = name.strip();
+        if (name.isEmpty() || ExportPreset.CUSTOM.equals(name))
+            throw new IllegalArgumentException("'" + name + "' is reserved; choose another preset name");
+        ExportPreset.save(new ExportPreset(name, note.strip(), storedFormat(), storedChroma(), storedDepth(), isAllIntra(), false));
         syncPresetList(name);
+    }
+
+    /** The Preset menu's Delete without its question (exportPresetDelete): a built-in rung is refused, an overwritten one reverts. */
+    public void deletePreset(String name) {
+        ExportPreset existing = ExportPreset.byName(name);
+        if (existing == null)
+            throw new IllegalArgumentException("no export preset '" + name + "'");
+        if (existing.builtIn())
+            throw new IllegalArgumentException("'" + name + "' is a built-in preset and cannot be deleted");
+        ExportPreset.delete(name);
+        syncPresetList(null);
+    }
+
+    /** The preset the Preset box shows: a name, or Custom when the settings match none. */
+    public String selectedPreset() {
+        return String.valueOf(recordPresetComboBox.getSelectedItem());
+    }
+
+    /** The Clock row, set from the API (playbackSet) so the row shows it too. */
+    public void selectClock(Player.Clock clock) {
+        Player.setClock(clock);
+        clockButtons.select(clock);
+    }
+
+    /**
+     * recordingSet (the API): the pane's own controls, set the way a click sets them, so their listeners
+     * run and the widgets and the settings stay one. Null leaves a control as it is. A colour sampling or
+     * depth the format cannot carry is refused, never clamped.
+     */
+    public void apply(@javax.annotation.Nullable String preset, @javax.annotation.Nullable ExportFormat format,
+                      @javax.annotation.Nullable ExportFormat.Chroma chroma, @javax.annotation.Nullable ExportFormat.Depth depth,
+                      @javax.annotation.Nullable Boolean allIntra, @javax.annotation.Nullable Boolean timelines, @javax.annotation.Nullable Boolean bundle,
+                      @javax.annotation.Nullable Boolean canvasAtSize, @javax.annotation.Nullable Boolean liveChanges, @javax.annotation.Nullable Boolean showFrame) {
+        if (preset != null && ExportPreset.byName(preset) == null)
+            throw new IllegalArgumentException("no export preset '" + preset + "'");
+        ExportFormat f = format != null ? format : preset != null ? ExportPreset.byName(preset).format() : storedFormat();
+        if (chroma != null && !f.chromas().contains(chroma))
+            throw new IllegalArgumentException(f.name() + " does not carry " + chroma.name() + "; it carries " + f.chromas());
+        if (depth != null && chroma != null && !f.depths(chroma).contains(depth))
+            throw new IllegalArgumentException(f.name() + " at " + chroma.name() + " does not carry " + depth.name() + "; it carries " + f.depths(chroma));
+        if (preset != null)
+            recordPresetComboBox.setSelectedItem(preset);
+        if (format != null)
+            recordFormatComboBox.setSelectedItem(format);
+        if (chroma != null)
+            recordChromaComboBox.setSelectedItem(chroma);
+        if (depth != null) {
+            if (!storedFormat().depths(storedChroma()).contains(depth))
+                throw new IllegalArgumentException(storedFormat().name() + " at " + storedChroma().name() + " does not carry " + depth.name());
+            recordDepthComboBox.setSelectedItem(depth);
+        }
+        if (allIntra != null)
+            allIntraCheckBox.setSelected(allIntra);
+        if (timelines != null)
+            timelinesCheckBox.setSelected(timelines);
+        if (bundle != null)
+            bundleDataCheckBox.setSelected(bundle);
+        if (canvasAtSize != null)
+            canvasAtSizeCheckBox.setSelected(canvasAtSize);
+        if (liveChanges != null)
+            liveChangesCheckBox.setSelected(liveChanges);
+        if (showFrame != null)
+            printableToggle.setSelected(showFrame);
     }
 
     private void deleteSelectedPreset() {
@@ -563,8 +640,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         if (JOptionPane.showConfirmDialog(this, "Delete the preset \"" + name + "\"?", "Preset",
                 JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
             return;
-        ExportPreset.delete(name);
-        syncPresetList(null);
+        deletePreset(name);
     }
 
     /** Rebuild the preset list, then point it at {@code select} or at whatever the settings match. */
@@ -1003,7 +1079,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
             for (E value : values) {
                 JToggleButton button = new JToggleButton(value.toString(), value == selected);
                 button.setFont(UIGlobals.uiFontSmall);
-                button.addActionListener(e -> onSelect.accept(value));
+                button.addActionListener(e -> onSelect.accept(value)); // api: none: one segment of a row, whose construction names its command
                 group.add(button);
                 add(button);
                 buttons.put(value, button);

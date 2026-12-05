@@ -542,7 +542,7 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `filter`, `chain`, `layer_id`, `params`
   - `filterSet`
 * - Set the view: projection, zoom, Box-Cox lambda, tracking, corona
-  - Arguments: `multiview`, `show_corona`, `crop_rsun`, `zoom`, `differential_rotation`, `projection`, `warp_lambda`, `tracking`
+  - Arguments: `multiview`, `auto_refresh`, `show_corona`, `crop_rsun`, `zoom`, `differential_rotation`, `projection`, `warp_lambda`, `render_3d`, `tracking`
   - `viewSet`
 * - The current view
   - No arguments
@@ -559,8 +559,8 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Export the frame on screen as a PNG, with its processing record beside it
   - Arguments: `path`, `long_side`, `bundle_data`
   - `exportStill`
-* - Export one loop of the loaded frames as a movie in the format the settings choose, with its processing record beside it
-  - Arguments: `path`, `long_side`, `bundle_data`
+* - Export the loaded frames as a movie in the format the settings choose (recordingSet changes it), with its processing record beside it: one loop, or swing (forward then back), once or until recordStop. None of the person's settings is changed
+  - Arguments: `output`, `path`, `aspect`, `repeat`, `long_side`, `fps`, `bundle_data`
   - `exportMovie`
 * - The CACTus CMEs in the loaded movie's time range, as the Track CME palette lists them; turns the CACTus catalog on if it is off
   - Arguments: `wait_s`
@@ -601,6 +601,54 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Open the Activity window, on one kind of line if light is given, so the person can watch what Studio does
   - Arguments: `light`
   - `activityShow`
+* - The playback settings and state: rate, what the rate counts, what happens at the end, the clock, the trimmed range
+  - No arguments
+  - `playbackGet`
+* - Set playback as the Playback and Recording pane does: the Play rate and what it counts, what happens at the end of the movie (loop, stop, or swing: forward then back), the clock, the trimmed range (as Trim Start and Trim End), and play or pause
+  - Arguments: `last_frame`, `playing`, `clock`, `speed_unit`, `speed`, `advance_mode`, `first_frame`
+  - `playbackSet`
+* - Go to the first frame of the movie (its trimmed start), as Home on the canvas
+  - No arguments
+  - `firstFrame`
+* - Go to the last frame of the movie (its trimmed end), as End on the canvas
+  - No arguments
+  - `lastFrame`
+* - The recording settings of the Playback and Recording pane
+  - No arguments
+  - `recordingGet`
+* - Set the recording as the Playback and Recording pane does, through its own controls: the mode (one_loop records the movie once through, unlimited until recordStop, screenshot one still), output aspect and long side, a preset, the format, colour sampling and depth, and the boxes under them. Kept, like a click in the pane
+  - Arguments: `live_changes`, `all_intra`, `format`, `chroma`, `show_frame`, `preset`, `canvas_at_size`, `mode`, `depth`, `include_timelines`, `aspect`, `long_side`, `bundle_data`
+  - `recordingSet`
+* - Save the current format, colour, depth and keyframe choice as an export preset, as the pane's Preset menu Save does; a name in use is overwritten
+  - Arguments: `note`, `name`
+  - `exportPresetSave`
+* - Delete a saved export preset, as the pane's Preset menu Delete does; a built-in one you overwrote goes back to its original, and a built-in one cannot be deleted
+  - Arguments: `name`
+  - `exportPresetDelete`
+* - Stop the recording in progress, as the Record button does; the movie is written. For an exportMovie with repeat until_stopped, answers with its path and frames once the file is written
+  - No arguments
+  - `recordStop`
+* - Choose the toolbar's pointer tool, as its Pan, Rotate and Axis buttons and the M key do
+  - Arguments: `tool`
+  - `toolSet`
+* - Turn the scene by angles, as W A S D Q E on the canvas do when held: pitch up, yaw right, roll counter-clockwise are positive. In the 3D views it turns the camera; in Observer Sky pitch and yaw aim the look and roll does nothing
+  - Arguments: `pitch_deg`, `yaw_deg`, `roll_deg`
+  - `cameraTurn`
+* - Move the view across the screen by pixels, as a drag with the Pan tool or Option with W A S D does
+  - Arguments: `up_px`, `right_px`
+  - `cameraPan`
+* - Set what Shift-drag draws on the canvas, as the Annotation palette does: the shape, its colour and line thickness
+  - Arguments: `mode`, `color`, `thickness`
+  - `annotationSet`
+* - Show or hide a layer by name, as its checkbox in the sidebar does (image layers, Grid, Viewpoint, Timestamp and the other overlays)
+  - Arguments: `visible`, `name`
+  - `layerShow`
+* - Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR brightness, mapping and knee of the View menu and the Colour palette
+  - Arguments: `white_background`, `toolbar`, `hdr_canvas`, `hdr_knee`, `dither`, `hdr_mapping`, `hdr_in_range`, `toolbar_text`, `status_bar`, `auto_reset_view`, `show_clipping`, `hdr_brightness`
+  - `displaySet`
+* - Put zoom, warp and crop back as the session was last loaded or saved, or to their defaults before any (/ on the canvas)
+  - No arguments
+  - `restoreScaling`
 * - List every command: its id, what it does and what it changes
   - No arguments
   - `listCommands`

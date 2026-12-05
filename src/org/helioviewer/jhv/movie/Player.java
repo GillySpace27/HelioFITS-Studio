@@ -487,7 +487,7 @@ public class Player {
         boolean last = view.getFrameTime(activeFrame).equals(playbackLastTime);
 
         frameListeners.forEach(listener -> listener.frameChanged(activeFrame, last));
-        ExportMovie.playbackFrameReady(last);
+        ExportMovie.playbackFrameReady(last, view.getFrameTime(activeFrame).equals(playbackFirstTime));
     }
 
     private static final ArrayList<Listener> frameListeners = new ArrayList<>();

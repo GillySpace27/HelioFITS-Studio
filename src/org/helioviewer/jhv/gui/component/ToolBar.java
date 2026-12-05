@@ -155,7 +155,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
             menu.get().show(button, 0, button.getHeight());
         });
         hold.setRepeats(false);
-        button.addMouseListener(new java.awt.event.MouseAdapter() {
+        button.addMouseListener(new java.awt.event.MouseAdapter() { // api: none: the hold that opens a button's menu, whose items name their commands
             @Override
             public void mousePressed(java.awt.event.MouseEvent e) {
                 held[0] = false;
@@ -180,7 +180,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
             int count = i + 1;
             javax.swing.JMenuItem item = new javax.swing.JMenuItem((forward ? "Redo " : "Undo ") + labels.get(i)
                     + (count > 1 ? "  (" + count + " steps)" : ""));
-            item.addActionListener(e -> org.helioviewer.jhv.app.SceneUndo.step(forward, count));
+            item.addActionListener(e -> org.helioviewer.jhv.app.SceneUndo.step(forward, count)); // api: undo, redo
             menu.add(item);
         }
         if (labels.isEmpty())
@@ -194,14 +194,14 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         JMenu aspect = new JMenu("Output aspect");
         for (ViewState.RecordingAspect a : ViewState.RecordingAspect.values()) {
             javax.swing.JRadioButtonMenuItem item = new javax.swing.JRadioButtonMenuItem(a.toString(), a == ViewState.getRecordingAspect());
-            item.addActionListener(e -> ViewState.setRecordingAspect(a));
+            item.addActionListener(e -> ViewState.setRecordingAspect(a)); // api: recordingSet.aspect
             aspect.add(item);
         }
         menu.add(aspect);
         JMenu side = new JMenu("Long side");
         for (Integer s : MoviePanel.LONG_SIDE_CHOICES) {
             javax.swing.JRadioButtonMenuItem item = new javax.swing.JRadioButtonMenuItem(s + " px", s == ViewState.getRecordingLongSide());
-            item.addActionListener(e -> ViewState.setRecordingLongSide(s));
+            item.addActionListener(e -> ViewState.setRecordingLongSide(s)); // api: recordingSet.long_side
             side.add(item);
         }
         menu.add(side);
@@ -452,7 +452,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         // size, so the popup sets its aspect and long side. A hold opens it and swallows the click.
         boolean[] held = holdOpens(presentationButton, ToolBar::presentationSettings);
         presentationButton.setToolTipText(presentationButton.getToolTipText() + " (hold for settings)");
-        presentationButton.addActionListener(e -> {
+        presentationButton.addActionListener(e -> { // api: present
             if (held[0]) { // the hold opened the settings; this release is not a click
                 held[0] = false;
                 presentationButton.setSelected(org.helioviewer.jhv.gui.PresentationMode.isActive());
@@ -469,7 +469,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         // Hold either for its whole list, as a browser's Back does, and jump several steps at once.
         JButton undo = toolButton(UNDO);
         boolean[] undoHeld = holdOpens(undo, () -> history(false));
-        undo.addActionListener(e -> {
+        undo.addActionListener(e -> { // api: undo
             if (!undoHeld[0])
                 org.helioviewer.jhv.app.SceneUndo.undo();
             undoHeld[0] = false;
@@ -477,7 +477,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         org.helioviewer.jhv.app.SceneUndo.bind(undo, false);
         JButton redo = toolButton(REDO);
         boolean[] redoHeld = holdOpens(redo, () -> history(true));
-        redo.addActionListener(e -> {
+        redo.addActionListener(e -> { // api: redo
             if (!redoHeld[0])
                 org.helioviewer.jhv.app.SceneUndo.redo();
             redoHeld[0] = false;
@@ -525,11 +525,11 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         ButtonGroup group = new ButtonGroup();
 
         JToggleButton pan = toolToggleButton(PAN);
-        pan.addActionListener(e -> InputController.setMode(Interaction.Mode.PAN));
+        pan.addActionListener(e -> InputController.setMode(Interaction.Mode.PAN)); // api: toolSet.tool
         JToggleButton rotate = toolToggleButton(ROTATE);
-        rotate.addActionListener(e -> InputController.setMode(Interaction.Mode.ROTATE));
+        rotate.addActionListener(e -> InputController.setMode(Interaction.Mode.ROTATE)); // api: toolSet.tool
         JToggleButton axis = toolToggleButton(AXIS);
-        axis.addActionListener(e -> InputController.setMode(Interaction.Mode.AXIS));
+        axis.addActionListener(e -> InputController.setMode(Interaction.Mode.AXIS)); // api: toolSet.tool
 
         group.add(pan);
         group.add(rotate);
@@ -571,19 +571,19 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
 
         trackingButton = toolToggleButton(TRACK);
         trackingButton.setSelected(ViewState.isTracking());
-        trackingButton.addItemListener(e -> ViewState.setTracking(trackingButton.isSelected()));
+        trackingButton.addItemListener(e -> ViewState.setTracking(trackingButton.isSelected())); // api: viewSet.tracking
 
         diffRotationButton = toolToggleButton(DIFFROTATION);
         diffRotationButton.setSelected(ViewState.isDifferentialRotation());
-        diffRotationButton.addItemListener(e -> ViewState.setDifferentialRotation(diffRotationButton.isSelected()));
+        diffRotationButton.addItemListener(e -> ViewState.setDifferentialRotation(diffRotationButton.isSelected())); // api: viewSet.differential_rotation
 
         coronaButton = toolToggleButton(OFFDISK);
         coronaButton.setSelected(ViewState.isShowCorona());
-        coronaButton.addItemListener(e -> ViewState.setShowCorona(coronaButton.isSelected()));
+        coronaButton.addItemListener(e -> ViewState.setShowCorona(coronaButton.isSelected())); // api: viewSet.show_corona
 
         multiviewButton = toolToggleButton(MULTIVIEW);
         multiviewButton.setSelected(ViewState.isMultiview());
-        multiviewButton.addItemListener(e -> {
+        multiviewButton.addItemListener(e -> { // api: viewSet.multiview
             boolean entering = multiviewButton.isSelected() && !ViewState.isMultiview();
             ViewState.setMultiview(multiviewButton.isSelected());
             if (entering) // each view starts filled; not in ViewState, where a session restores its own framing
@@ -602,7 +602,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         JToggleButton timelinesButton = toolToggleButton(TIMELINES);
         timelinesToggle = timelinesButton;
         timelinesButton.setSelected(pluginsShowing());
-        timelinesButton.addItemListener(e -> {
+        timelinesButton.addItemListener(e -> { // api: toggleTimeline
             MainContentPanel panel = MainFrame.getMainContentPanel();
             if (panel != null)
                 panel.setPluginsShowing(timelinesButton.isSelected());
@@ -614,7 +614,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         JToggleButton leftBar = toolToggleButton(SIDEBAR_LEFT);
         leftBarToggle = leftBar;
         leftBar.setSelected(!MainFrame.isSidebarCollapsed());
-        leftBar.addItemListener(e -> {
+        leftBar.addItemListener(e -> { // api: toggleLeftSidebar
             if (!syncingBars)
                 MainFrame.setSidebarCollapsed(!leftBar.isSelected());
         });
@@ -622,7 +622,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
 
         JToggleButton rightBar = toolToggleButton(SIDEBAR_RIGHT);
         rightBarToggle = rightBar;
-        rightBar.addItemListener(e -> {
+        rightBar.addItemListener(e -> { // api: toggleRightSidebar
             if (!syncingBars)
                 RightSidebar.getInstance().setCollapsed(!rightBar.isSelected());
         });
@@ -724,7 +724,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         // More, and by default that is where these three still are.
         JToggleButton refreshButton = toolToggleButton(REFRESH);
         refreshButton.setSelected(ViewState.isRefresh());
-        refreshButton.addItemListener(e -> ViewState.setRefresh(refreshButton.isSelected()));
+        refreshButton.addItemListener(e -> ViewState.setRefresh(refreshButton.isSelected())); // api: viewSet.auto_refresh
         refreshToggle = refreshButton;
         register("refresh", REFRESH, refreshButton);
 
@@ -767,7 +767,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         overflowButton = toolButton(MORE);
         overflowButton.setName("toolbarMore"); // where a tour points when the tool it wants is parked in More
         overflowButton.setFocusPainted(false);
-        overflowButton.addActionListener(e -> showOverflow());
+        overflowButton.addActionListener(e -> showOverflow()); // api: none: opens the overflow menu, whose items are the toolbar's own buttons
         overflowButton.setVisible(false);
         add(overflowButton);
 
@@ -799,7 +799,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         editCorner.setToolTipText("Toolbar Manager: choose which tools are on the toolbar, and in what order");
         editCorner.setName("toolbarEdit"); // tour target
         editCorner.setFocusPainted(false);
-        editCorner.addActionListener(e -> ToolbarEditor.open()); // disabled outright while locked
+        editCorner.addActionListener(e -> ToolbarEditor.open()); // api: toolbarManager // disabled outright while locked
         // Frozen with everything else. The editor is not only about which tools are on the bar: it
         // can take a palette's toggle off it entirely, and a palette whose toggle is gone is a
         // panel you cannot reach. That is a bigger rearrangement than any header arrow makes, so
@@ -945,7 +945,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
             button.setToolTipText(color.toString());
             button.setFocusPainted(false);
             button.setPreferredSize(new Dimension(22, 22));
-            button.addActionListener(e -> Annotations.setBaseColor(color));
+            button.addActionListener(e -> Annotations.setBaseColor(color)); // api: annotationSet.color
             colorGroup.add(button);
             panel.add(button);
         }
@@ -1152,7 +1152,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         slider.setSnapToTicks(true);
         slider.setToolTipText("Annotation thickness");
         slider.setPreferredSize(new Dimension(POPUP_SLIDER_WIDTH, slider.getPreferredSize().height));
-        slider.addChangeListener(e -> Annotations.setThicknessValue(slider.getValue()));
+        slider.addChangeListener(e -> Annotations.setThicknessValue(slider.getValue())); // api: annotationSet.thickness
 
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));

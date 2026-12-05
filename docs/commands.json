@@ -2870,6 +2870,10 @@
         "type": "object",
         "properties": {
           "multiview": {"type": "boolean"},
+          "auto_refresh": {
+            "description": "The toolbar's Refresh: keep the layers' newest data coming in",
+            "type": "boolean"
+          },
           "show_corona": {"type": "boolean"},
           "crop_rsun": {
             "anyOf": [
@@ -2906,6 +2910,10 @@
             "type": "number",
             "minimum": -1
           },
+          "render_3d": {
+            "description": "The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial",
+            "type": "boolean"
+          },
           "tracking": {"type": "boolean"}
         },
         "required": []
@@ -2923,6 +2931,7 @@
         "type": "object",
         "properties": {
           "multiview": {"type": "boolean"},
+          "auto_refresh": {"type": "boolean"},
           "show_corona": {"type": "boolean"},
           "crop_rsun": {"description": "The Crop's outer radius in solar radii, or auto"},
           "surface_model": {"type": "string"},
@@ -2930,6 +2939,7 @@
           "differential_rotation": {"type": "boolean"},
           "projection": {"type": "string"},
           "warp_lambda": {"type": "number"},
+          "render_3d": {"type": "boolean"},
           "tracking": {"type": "boolean"},
           "annotation_mode": {"type": "string"}
         }
@@ -3085,21 +3095,58 @@
         "type": "object",
         "properties": {
           "path": {"type": "string"},
-          "frames": {"type": "integer"}
+          "frames": {"type": "integer"},
+          "recording": {
+            "description": "until_stopped: still recording",
+            "type": "boolean"
+          }
         }
       },
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
         "properties": {
+          "output": {
+            "description": "loop plays the frames forward; swing forward, then back to the first. Default loop",
+            "type": "string",
+            "enum": [
+              "loop",
+              "swing"
+            ]
+          },
           "path": {
             "description": "Where to write the movie",
             "type": "string"
+          },
+          "aspect": {
+            "description": "The output shape; omit for the one in the settings",
+            "type": "string",
+            "enum": [
+              "original",
+              "equirect",
+              "wide",
+              "square",
+              "classic"
+            ]
+          },
+          "repeat": {
+            "description": "once answers when the file is written; until_stopped keeps recording, answers at once, and recordStop ends it and answers with the file. Default once",
+            "type": "string",
+            "enum": [
+              "once",
+              "until_stopped"
+            ]
           },
           "long_side": {
             "description": "Pixels on the long side; omit for the export size in the settings",
             "type": "integer",
             "minimum": 16
+          },
+          "fps": {
+            "maximum": 120,
+            "description": "Frames per second in the file (the playback rate in frames per second while it records); omit for the Play rate",
+            "type": "integer",
+            "minimum": 1
           },
           "bundle_data": {
             "description": "Write the local source files beside the export as <export>.data.zip (a still: its frames and what they depend on; a movie: the layers' files). Omit to follow Bundle source data with export in the Record panel",
@@ -3109,7 +3156,7 @@
         "required": ["path"]
       },
       "name": "exportMovie",
-      "description": "Export one loop of the loaded frames as a movie in the format the settings choose, with its processing record beside it",
+      "description": "Export the loaded frames as a movie in the format the settings choose (recordingSet changes it), with its processing record beside it: one loop, or swing (forward then back), once or until recordStop. None of the person's settings is changed",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false
@@ -3645,6 +3692,614 @@
         "readOnlyHint": true
       },
       "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "frames": {"type": "integer"},
+          "last_frame": {"type": "integer"},
+          "playing": {"type": "boolean"},
+          "clock": {"type": "string"},
+          "speed_unit": {"type": "string"},
+          "speed": {"type": "integer"},
+          "advance_mode": {"type": "string"},
+          "first_frame": {"type": "integer"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "playbackGet",
+      "description": "The playback settings and state: rate, what the rate counts, what happens at the end, the clock, the trimmed range",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "last_frame": {
+            "description": "Trim: the last frame played",
+            "type": "integer",
+            "minimum": 0
+          },
+          "playing": {
+            "description": "Play (true) or pause (false)",
+            "type": "boolean"
+          },
+          "clock": {
+            "description": "fixed ticks at exactly the rate; swingtimer is the older timer, which runs slow",
+            "type": "string",
+            "enum": [
+              "fixed",
+              "swingtimer"
+            ]
+          },
+          "speed_unit": {
+            "description": "What the rate counts: frames, or solar minutes, hours or days of data, per second",
+            "type": "string",
+            "enum": [
+              "frames_per_second",
+              "minutes_per_second",
+              "hours_per_second",
+              "days_per_second"
+            ]
+          },
+          "speed": {
+            "maximum": 120,
+            "description": "The Play rate, in speed_unit",
+            "type": "integer",
+            "minimum": 1
+          },
+          "advance_mode": {
+            "description": "At the end: start again, stop, or play back down to the start and up again",
+            "type": "string",
+            "enum": [
+              "loop",
+              "stop",
+              "swing"
+            ]
+          },
+          "first_frame": {
+            "description": "Trim: the first frame played",
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": []
+      },
+      "name": "playbackSet",
+      "description": "Set playback as the Playback and Recording pane does: the Play rate and what it counts, what happens at the end of the movie (loop, stop, or swing: forward then back), the clock, the trimmed range (as Trim Start and Trim End), and play or pause",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "firstFrame",
+      "description": "Go to the first frame of the movie (its trimmed start), as Home on the canvas",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "lastFrame",
+      "description": "Go to the last frame of the movie (its trimmed end), as End on the canvas",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "live_changes": {"type": "boolean"},
+          "all_intra": {"type": "boolean"},
+          "format": {"type": "string"},
+          "chroma": {"type": "string"},
+          "recording": {"type": "boolean"},
+          "show_frame": {"type": "boolean"},
+          "preset": {"type": "string"},
+          "canvas_at_size": {"type": "boolean"},
+          "mode": {"type": "string"},
+          "depth": {"type": "string"},
+          "include_timelines": {"type": "boolean"},
+          "presets": {"type": "array"},
+          "aspect": {"type": "string"},
+          "long_side": {"type": "integer"},
+          "bundle_data": {"type": "boolean"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "recordingGet",
+      "description": "The recording settings of the Playback and Recording pane",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "live_changes": {
+            "description": "Record live changes: the canvas keys keep working while recording",
+            "type": "boolean"
+          },
+          "all_intra": {
+            "description": "Every frame a keyframe",
+            "type": "boolean"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "h264",
+              "h264hq",
+              "h265",
+              "h265hq",
+              "h265_hlg",
+              "h265_pq",
+              "ffv1",
+              "png",
+              "exr"
+            ]
+          },
+          "chroma": {
+            "description": "One the format carries",
+            "type": "string",
+            "enum": [
+              "yuv420",
+              "yuv444",
+              "rgb"
+            ]
+          },
+          "show_frame": {
+            "description": "Show the output's printable area on the canvas (the Record row's Frame button)",
+            "type": "boolean"
+          },
+          "preset": {
+            "description": "An export preset by name (recordingGet lists them); applied before format, chroma and depth",
+            "type": "string"
+          },
+          "canvas_at_size": {
+            "description": "Draw the canvas itself at the output size (the Output row's Canvas box)",
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "one_loop",
+              "screenshot",
+              "unlimited"
+            ]
+          },
+          "depth": {
+            "description": "Bits per channel in the file; one the format and chroma carry",
+            "type": "string",
+            "enum": [
+              "eight",
+              "ten",
+              "twelve",
+              "sixteen"
+            ]
+          },
+          "include_timelines": {
+            "description": "Include the Timelines strip",
+            "type": "boolean"
+          },
+          "aspect": {
+            "description": "original is the window as it is on screen",
+            "type": "string",
+            "enum": [
+              "original",
+              "equirect",
+              "wide",
+              "square",
+              "classic"
+            ]
+          },
+          "long_side": {
+            "description": "Pixels on the long side (clamped to what the GPU renders); not used with aspect original",
+            "type": "integer",
+            "minimum": 16
+          },
+          "bundle_data": {
+            "description": "Bundle source data with export",
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "name": "recordingSet",
+      "description": "Set the recording as the Playback and Recording pane does, through its own controls: the mode (one_loop records the movie once through, unlimited until recordStop, screenshot one still), output aspect and long side, a preset, the format, colour sampling and depth, and the boxes under them. Kept, like a click in the pane",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "note": {
+            "description": "What it is for, shown as its tooltip",
+            "type": "string"
+          },
+          "name": {"type": "string"}
+        },
+        "required": ["name"]
+      },
+      "name": "exportPresetSave",
+      "description": "Save the current format, colour, depth and keyframe choice as an export preset, as the pane's Preset menu Save does; a name in use is overwritten",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"name": {"type": "string"}},
+        "required": ["name"]
+      },
+      "name": "exportPresetDelete",
+      "description": "Delete a saved export preset, as the pane's Preset menu Delete does; a built-in one you overwrote goes back to its original, and a built-in one cannot be deleted",
+      "annotations": {
+        "destructiveHint": true,
+        "readOnlyHint": false
+      },
+      "x-effect": "destructive"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"},
+          "frames": {"type": "integer"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "recordStop",
+      "description": "Stop the recording in progress, as the Record button does; the movie is written. For an exportMovie with repeat until_stopped, answers with its path and frames once the file is written",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"tool": {
+          "type": "string",
+          "enum": [
+            "pan",
+            "rotate",
+            "axis"
+          ]
+        }},
+        "required": ["tool"]
+      },
+      "name": "toolSet",
+      "description": "Choose the toolbar's pointer tool, as its Pan, Rotate and Axis buttons and the M key do",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "pitch_deg": {
+            "description": "Positive moves the near side up (W)",
+            "type": "number"
+          },
+          "yaw_deg": {
+            "description": "Positive moves the near side right (D)",
+            "type": "number"
+          },
+          "roll_deg": {
+            "description": "Positive is counter-clockwise about the line of sight (Q)",
+            "type": "number"
+          }
+        },
+        "required": []
+      },
+      "name": "cameraTurn",
+      "description": "Turn the scene by angles, as W A S D Q E on the canvas do when held: pitch up, yaw right, roll counter-clockwise are positive. In the 3D views it turns the camera; in Observer Sky pitch and yaw aim the look and roll does nothing",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "up_px": {
+            "description": "Screen pixels up",
+            "type": "number"
+          },
+          "right_px": {
+            "description": "Screen pixels to the right",
+            "type": "number"
+          }
+        },
+        "required": []
+      },
+      "name": "cameraPan",
+      "description": "Move the view across the screen by pixels, as a drag with the Pan tool or Option with W A S D does",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "rectangle",
+              "circle",
+              "cross",
+              "fov",
+              "line",
+              "loop"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "yellow",
+              "cyan",
+              "magenta",
+              "white"
+            ]
+          },
+          "thickness": {
+            "maximum": 8,
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": []
+      },
+      "name": "annotationSet",
+      "description": "Set what Shift-drag draws on the canvas, as the Annotation palette does: the shape, its colour and line thickness",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "visible": {"type": "boolean"},
+          "name": {
+            "description": "The layer's name as the sidebar shows it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "visible"
+        ]
+      },
+      "name": "layerShow",
+      "description": "Show or hide a layer by name, as its checkbox in the sidebar does (image layers, Grid, Viewpoint, Timestamp and the other overlays)",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "white_background": {
+            "description": "Use White Background",
+            "type": "boolean"
+          },
+          "toolbar": {
+            "description": "Show Toolbar",
+            "type": "boolean"
+          },
+          "hdr_canvas": {
+            "description": "HDR Canvas (takes effect at the next start)",
+            "type": "boolean"
+          },
+          "hdr_knee": {
+            "maximum": 1,
+            "description": "Where the knee mappings start, as a fraction of the data range",
+            "type": "number",
+            "minimum": 0
+          },
+          "dither": {
+            "description": "Dither Colour Banding",
+            "type": "boolean"
+          },
+          "hdr_mapping": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "hardknee",
+              "softknee",
+              "beyondrange",
+              "uniform"
+            ]
+          },
+          "hdr_in_range": {
+            "maximum": 1,
+            "description": "How much of the headroom brightens the picture itself (the Colour palette's In range)",
+            "type": "number",
+            "minimum": 0
+          },
+          "toolbar_text": {
+            "description": "Show Toolbar Text",
+            "type": "boolean"
+          },
+          "status_bar": {
+            "description": "Show Status Bar",
+            "type": "boolean"
+          },
+          "auto_reset_view": {
+            "description": "Reset View for New Layers",
+            "type": "boolean"
+          },
+          "show_clipping": {
+            "description": "Show Clipped Pixels",
+            "type": "boolean"
+          },
+          "hdr_brightness": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1
+              },
+              {
+                "type": "string",
+                "enum": ["auto"]
+              }
+            ],
+            "description": "How far over SDR white the brightest data goes, as a factor (1 is off), or auto for the display's maximum"
+          }
+        },
+        "required": []
+      },
+      "name": "displaySet",
+      "description": "Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR brightness, mapping and knee of the View menu and the Colour palette",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {"saved": {
+          "description": "Whether saved values were used, rather than the defaults",
+          "type": "boolean"
+        }}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "restoreScaling",
+      "description": "Put zoom, warp and crop back as the session was last loaded or saved, or to their defaults before any (/ on the canvas)",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
     },
     {
       "outputSchema": {
