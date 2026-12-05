@@ -359,6 +359,12 @@ public class Player {
         }
     }
 
+    /** Like setTime but without the snap to the active layer: a time between its frames is kept. */
+    public static void setTimeExact(JHVTime dateTime) {
+        if (Layers.getActiveImageLayer() != null) // syncTime needs it
+            syncTime(JHVTime.clamp(dateTime, playbackFirstTime, playbackLastTime));
+    }
+
     public static void setFrame(int frame) {
         ImageLayer layer = Layers.getActiveImageLayer();
         if (layer != null) {
@@ -430,8 +436,10 @@ public class Player {
     /**
      * The timestamp of the frame nearest {@code millis}, or {@code millis} itself when no movie is
      * loaded. Dragging an animation key snaps to this, because a key between two frames is a value
-     * the renderer will never be asked for: Layers.setImageLayersNearestFrame snaps every layer to
-     * its nearest existing frame, so the curve is only ever sampled at frame times.
+     * the renderer will never be asked for on the interactive path: Layers.setImageLayersNearestFrame
+     * snaps every layer to its nearest existing frame, so the curve is sampled at frame times only.
+     * The exception is the API's seekTime with exact=true, which puts a time between frames in
+     * getTime(), where the CME tracker reads it.
      */
     public static long snapToFrame(long millis) {
         ImageLayer layer = Layers.getActiveImageLayer();

@@ -2480,14 +2480,20 @@
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
-        "properties": {"time": {
-          "description": "UTC time, for example 2012-08-31T19:30:00",
-          "type": "string"
-        }},
+        "properties": {
+          "exact": {
+            "description": "Keep this time even between the active layer's frames, so the CME tracker and the other layers follow it (default false: snap to the nearest frame)",
+            "type": "boolean"
+          },
+          "time": {
+            "description": "UTC time, for example 2012-08-31T19:30:00",
+            "type": "string"
+          }
+        },
         "required": ["time"]
       },
       "name": "seekTime",
-      "description": "Move the movie to the frame nearest this time",
+      "description": "Move the movie to the frame nearest this time, or to exactly this time with exact",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false
