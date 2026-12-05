@@ -37,6 +37,7 @@ import org.helioviewer.jhv.opengl.BufVertex;
 import org.helioviewer.jhv.opengl.GL;
 import org.helioviewer.jhv.opengl.GLSLLine;
 import org.helioviewer.jhv.opengl.GLSLTexture;
+import org.helioviewer.jhv.opengl.GLSLWarp;
 import org.helioviewer.jhv.opengl.GLText;
 import org.helioviewer.jhv.opengl.GLTexture;
 import org.helioviewer.jhv.time.TimeListener;
@@ -572,10 +573,22 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
         if (markers)
             drawTrackerMarkers(mv, vp, scale);
 
-        renderEvents(vp);
-        List<ActiveEvent> iconEvents = concat(evs, prop);
-        if (icons && !iconEvents.isEmpty()) {
-            renderIcons(mv, iconEvents);
+        // The disk arcs, the tracking reticle and their icons are placed already warped
+        // (ringRho), as HelioradialGrid places its rings, so the overlay shaders must not warp
+        // them a second time. Warped twice, the reticle sat too far out at lambda 1 and left the
+        // screen entirely below it, which is where warp tracking runs.
+        boolean prewarped = mv.isHelioradial();
+        if (prewarped)
+            GLSLWarp.disable();
+        try {
+            renderEvents(vp);
+            List<ActiveEvent> iconEvents = concat(evs, prop);
+            if (icons && !iconEvents.isEmpty()) {
+                renderIcons(mv, iconEvents);
+            }
+        } finally {
+            if (prewarped)
+                GLSLWarp.enable(scale); // the caller left it on; leave it as we found it
         }
     }
 
