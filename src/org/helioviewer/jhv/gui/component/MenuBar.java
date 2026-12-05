@@ -256,7 +256,7 @@ public final class MenuBar extends JMenuBar {
                 org.helioviewer.jhv.app.DisplaySettings.getAutoResetView());
         autoReset.setToolTipText("Frame the scene the way Reset View does when a layer's first frame arrives, "
                 + "instead of leaving it framed for whatever was loaded before");
-        autoReset.addItemListener(e -> org.helioviewer.jhv.app.DisplaySettings.setAutoResetView(autoReset.getState()));
+        autoReset.addItemListener(e -> org.helioviewer.jhv.app.DisplaySettings.setAutoResetView(autoReset.getState())); // api: displaySet.auto_reset_view
         viewMenu.add(autoReset);
 
         viewMenu.addSeparator();
@@ -272,7 +272,7 @@ public final class MenuBar extends JMenuBar {
         viewMenu.add(fitNewMultiviewLayers);
 
         JCheckBoxMenuItem white = new JCheckBoxMenuItem("Use White Background");
-        white.addItemListener(e -> {
+        white.addItemListener(e -> { // api: displaySet.white_background
             Display.whiteBackground = white.getState();
             if (UIGlobals.isTimelineExport()) { // the timelines follow the canvas
                 UIGlobals.timelineColors(Theme.current());
@@ -286,15 +286,15 @@ public final class MenuBar extends JMenuBar {
         viewMenu.addSeparator();
 
         JCheckBoxMenuItem showToolbar = new JCheckBoxMenuItem("Show Toolbar", toolBar.isVisible());
-        showToolbar.addItemListener(e -> toolBar.setToolbarVisible(showToolbar.getState()));
+        showToolbar.addItemListener(e -> toolBar.setToolbarVisible(showToolbar.getState())); // api: displaySet.toolbar
         viewMenu.add(showToolbar);
 
         JCheckBoxMenuItem showToolbarText = new JCheckBoxMenuItem("Show Toolbar Text", toolBar.isTextVisible());
-        showToolbarText.addItemListener(e -> toolBar.setTextVisible(showToolbarText.getState()));
+        showToolbarText.addItemListener(e -> toolBar.setTextVisible(showToolbarText.getState())); // api: displaySet.toolbar_text
         viewMenu.add(showToolbarText);
 
         JCheckBoxMenuItem showStatusBar = new JCheckBoxMenuItem("Show Status Bar", statusPanel.isVisible());
-        showStatusBar.addItemListener(e -> statusPanel.setStatusBarVisible(showStatusBar.getState()));
+        showStatusBar.addItemListener(e -> statusPanel.setStatusBarVisible(showStatusBar.getState())); // api: displaySet.status_bar
         viewMenu.add(showStatusBar);
         // The cursor identifier's switches sit with the footer's own setting (Gilly, 2026-11-07)
         for (String id : new String[]{"identifyUnderCursor", "identifyTooltip", "identifyStars"}) {
@@ -316,7 +316,7 @@ public final class MenuBar extends JMenuBar {
 
         JCheckBoxMenuItem clipping = new JCheckBoxMenuItem("Show Clipped Pixels", Display.showClipping);
         clipping.setToolTipText("Magenta where the display range is exceeded, green where it bottoms out. Flat regions that stay unflagged were already flat in the data.");
-        clipping.addItemListener(e -> {
+        clipping.addItemListener(e -> { // api: displaySet.show_clipping
             Display.setShowClipping(clipping.getState());
             ColourPaletteContent.refresh(); // the Colour palette carries the same switch
             DisplayController.display();
@@ -328,7 +328,7 @@ public final class MenuBar extends JMenuBar {
         dither.setToolTipText("Add one screen level of noise before the colour table, so a smooth gradient is "
                 + "not rounded into steps by the 8-bit display. It cannot touch banding that is already in the "
                 + "data: a stretched 8-bit browse product has lost that detail before it arrives.");
-        dither.addItemListener(e -> {
+        dither.addItemListener(e -> { // api: displaySet.dither
             Display.setDitherEnabled(dither.getState());
             DisplayController.display();
         });
@@ -337,7 +337,7 @@ public final class MenuBar extends JMenuBar {
         JCheckBoxMenuItem hdrCanvas = new JCheckBoxMenuItem("HDR Canvas", HdrGain.canvasEnabled());
         hdrCanvas.setToolTipText("Render image layers into the display's extended range, so the corona can be "
                 + "brighter than the window. Needs an EDR display; takes effect the next time HelioFITS Studio starts.");
-        hdrCanvas.addItemListener(e -> {
+        hdrCanvas.addItemListener(e -> { // api: displaySet.hdr_canvas
             HdrGain.setCanvasEnabled(hdrCanvas.getState()); // also parks the brightness at 1x, or restores it
             DisplayController.display();
         });
@@ -351,7 +351,7 @@ public final class MenuBar extends JMenuBar {
                 {"+2 stops (4x)", "4"}, {"Display maximum", "auto"}};
         for (String[] stop : stops) {
             JRadioButtonMenuItem item = new JRadioButtonMenuItem(stop[0], stop[1].equals(HdrGain.setting()));
-            item.addActionListener(e -> {
+            item.addActionListener(e -> { // api: displaySet.hdr_brightness
                 HdrGain.setSetting(stop[1]);
                 DisplayController.display();
             });
@@ -366,7 +366,7 @@ public final class MenuBar extends JMenuBar {
         ButtonGroup modeGroup = new ButtonGroup();
         for (HdrGain.Mode mode : HdrGain.Mode.values()) {
             JRadioButtonMenuItem item = new JRadioButtonMenuItem(mode.label, mode == HdrGain.mode());
-            item.addActionListener(e -> {
+            item.addActionListener(e -> { // api: displaySet.hdr_mapping
                 HdrGain.setMode(mode);
                 DisplayController.display();
             });
@@ -380,7 +380,7 @@ public final class MenuBar extends JMenuBar {
         ButtonGroup kneeGroup = new ButtonGroup();
         for (double k : new double[]{0.5, 0.75, 0.9}) {
             JRadioButtonMenuItem item = new JRadioButtonMenuItem("top " + Math.round((1 - k) * 100) + "% of the data", Math.abs(k - HdrGain.knee()) < 1e-3);
-            item.addActionListener(e -> {
+            item.addActionListener(e -> { // api: displaySet.hdr_knee
                 HdrGain.setKnee(k);
                 DisplayController.display();
             });

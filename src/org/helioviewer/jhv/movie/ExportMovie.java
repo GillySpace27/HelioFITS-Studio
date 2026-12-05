@@ -93,8 +93,20 @@ public final class ExportMovie {
     /** As above; {@code bundleData} true or false decides "Bundle source data with export" for this one recording, null follows the setting. */
     public static void startSized(@Nullable Commands.OperationContext context, ViewState.RecordingMode mode, int longSide,
                                   @Nullable Boolean bundleData) {
+        startSized(context, mode, longSide, bundleData, null);
+    }
+
+    /** As above; {@code aspect} shapes this one recording, null keeps the person's own. */
+    public static void startSized(@Nullable Commands.OperationContext context, ViewState.RecordingMode mode, int longSide,
+                                  @Nullable Boolean bundleData, @Nullable ViewState.RecordingAspect aspect) {
         ViewState.RecordingData own = ViewState.recordingData();
-        startWith(context, null, null, new ViewState.RecordingData(mode, own.aspect(), longSide > 0 ? longSide : own.longSide()), bundleData);
+        startWith(context, null, null, new ViewState.RecordingData(mode, aspect != null ? aspect : own.aspect(),
+                longSide > 0 ? longSide : own.longSide()), bundleData);
+    }
+
+    /** Frames captured by the recording in progress, or by the last one once it ended. */
+    public static int framesCaptured() {
+        return framesQueued.get();
     }
 
     /**
@@ -204,7 +216,8 @@ public final class ExportMovie {
         int queued = framesQueued.get(), encoded = framesEncoded.get();
         RecordingSession session = recordingSession;
         if (session != null) {
-            int total = session.mode == ViewState.RecordingMode.LOOP ? Player.getMaximumFrameNumber() + 1 : 0;
+            int total = session.mode != ViewState.RecordingMode.LOOP ? 0
+                    : session.swing ? 2 * Player.getMaximumFrameNumber() + 1 : Player.getMaximumFrameNumber() + 1;
             return "Recording movie: frame " + queued + (total > 0 ? " of " + total : "")
                     + (queued - encoded > 1 ? " (" + encoded + " encoded)" : "");
         }
@@ -230,9 +243,9 @@ public final class ExportMovie {
                 : "Gave up waiting " + SETTLE_TIMEOUT_MS + " ms: layer " + wrong.getName() + " never showed the frame for " + t + ".";
     }
 
-    static void playbackFrameReady(boolean last) {
+    static void playbackFrameReady(boolean last, boolean first) {
         if (recordingSession != null)
-            recordingSession.playbackFrameReady(last);
+            recordingSession.playbackFrameReady(last, first);
     }
 
     public static void renderedFrame() {
@@ -322,6 +335,9 @@ public final class ExportMovie {
         private int exrFrameIndex;
         private boolean canvasFramePending;
         private boolean stopAfterFrame;
+        private final boolean swing = ViewState.playbackData().advanceMode() != Player.AdvanceMode.Loop
+                && ViewState.playbackData().advanceMode() != Player.AdvanceMode.Stop; // Swing or SwingDown: a loop goes up and back
+        private boolean turned; // a swing has reached the last frame
         private boolean forceCapture; // the deadline passed or a stop was asked: take the next frame as it is
         // A capture waits for the scene to settle (see unsettled()); this bounds the wait.
         private final EDTTimer deadline = new EDTTimer(SETTLE_TIMEOUT_MS, this::deadlineExpired);
@@ -409,11 +425,14 @@ public final class ExportMovie {
             return true;
         }
 
-        void playbackFrameReady(boolean last) {
+        void playbackFrameReady(boolean last, boolean first) {
             if (mode == ViewState.RecordingMode.LOOP)
                 CMETracker.settle();
-            if (mode == ViewState.RecordingMode.LOOP && last)
+            // One loop ends at the last frame; with Play set to Swing it goes on back down and ends at the first.
+            if (mode == ViewState.RecordingMode.LOOP && (swing ? (first && turned) || (last && first) : last))
                 stopAfterFrame = true;
+            if (swing && last)
+                turned = true;
             if (!mainCanvasVisible)
                 captureFrame();
         }

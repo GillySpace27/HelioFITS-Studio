@@ -33,6 +33,7 @@ import org.helioviewer.jhv.io.PunchClient;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
 import org.helioviewer.jhv.movie.ExportMovie;
+import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.movie.ProcessingRecord;
 import org.helioviewer.jhv.thread.Task;
 import org.helioviewer.jhv.time.JHVTime;
@@ -160,12 +161,23 @@ final class DataCommands {
                         + "\"zoom\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"Zoom by this factor, above 1 closer\"},"
                         + "\"warp_lambda\":{\"type\":\"number\",\"minimum\":-1,\"maximum\":1,\"description\":\"Box-Cox radial lambda of the helioradial projections\"},"
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
-                        + "\"multiview\":{\"type\":\"boolean\"}}"),
+                        + "\"multiview\":{\"type\":\"boolean\"},"
+                        + "\"render_3d\":{\"type\":\"boolean\",\"description\":\"The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial\"},"
+                        + "\"auto_refresh\":{\"type\":\"boolean\",\"description\":\"The toolbar's Refresh: keep the layers' newest data coming in\"},"
+                        + "\"crop_rsun\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":1},{\"type\":\"string\",\"enum\":[\"auto\"]}],"
+                        + "\"description\":\"The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field\"}}"),
                 CommandRegistry.object("{}"), args -> {
+                    Double crop = args.has("crop_rsun") ? cropRsun(args.get("crop_rsun")) : null; // refused before anything changes
                     if (args.has("projection"))
                         ViewState.setProjection(projection(args.getString("projection")));
                     if (args.has("warp_lambda"))
                         ViewState.setWarpLambda(args.getDouble("warp_lambda"));
+                    if (crop != null) { // as the Crop slider: take the crop back from CME tracking first
+                        if (org.helioviewer.jhv.display.CMETracker.getMode() == org.helioviewer.jhv.display.CMETracker.Mode.CROP)
+                            org.helioviewer.jhv.display.CMETracker.stop();
+                        Display.setWarpOuterRadius(crop);
+                        DisplayController.display();
+                    }
                     if (args.has("tracking"))
                         ViewState.setTracking(args.getBoolean("tracking"));
                     if (args.has("show_corona"))
@@ -174,6 +186,10 @@ final class DataCommands {
                         ViewState.setDifferentialRotation(args.getBoolean("differential_rotation"));
                     if (args.has("multiview"))
                         ViewState.setMultiview(args.getBoolean("multiview"));
+                    if (args.has("render_3d") && args.getBoolean("render_3d") != Display.isHelioradial3D())
+                        Commands.toggleRender3D();
+                    if (args.has("auto_refresh"))
+                        ViewState.setRefresh(args.getBoolean("auto_refresh"));
                     if (args.has("zoom")) {
                         double zoom = args.getDouble("zoom");
                         if (!(zoom > 0))
@@ -185,7 +201,9 @@ final class DataCommands {
         CommandRegistry.add(new CommandSpec("viewGet", "The current view", Effect.READ, CommandRegistry.object("{}"),
                 out("{\"projection\":{\"type\":\"string\"},\"warp_lambda\":{\"type\":\"number\"},\"zoom\":{\"type\":\"number\"},"
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
-                        + "\"multiview\":{\"type\":\"boolean\"},\"surface_model\":{\"type\":\"string\"},\"annotation_mode\":{\"type\":\"string\"}}"),
+                        + "\"multiview\":{\"type\":\"boolean\"},\"surface_model\":{\"type\":\"string\"},\"annotation_mode\":{\"type\":\"string\"},"
+                        + "\"render_3d\":{\"type\":\"boolean\"},\"auto_refresh\":{\"type\":\"boolean\"},"
+                        + "\"crop_rsun\":{\"description\":\"The Crop's outer radius in solar radii, or auto\"}}"),
                 args -> {
                     ViewState.ModeData mode = ViewState.modeData();
                     return new JSONObject()
@@ -197,7 +215,10 @@ final class DataCommands {
                             .put("differential_rotation", mode.differentialRotation())
                             .put("multiview", mode.multiview())
                             .put("surface_model", mode.surfaceModel().name())
-                            .put("annotation_mode", mode.annotationMode().name());
+                            .put("annotation_mode", mode.annotationMode().name())
+                            .put("render_3d", Display.isHelioradial3D())
+                            .put("auto_refresh", ViewState.isRefresh())
+                            .put("crop_rsun", Display.getWarpOuterRadius() > 0 ? (Object) Display.getWarpOuterRadius() : "auto");
                 }, () -> true));
         CommandRegistry.add(new CommandSpec("frameGet",
                 "Write one FITS frame's decoded values, as the layer shows them before any colour table, to an hf-decode-dump/1 document and return its path",
@@ -226,12 +247,20 @@ final class DataCommands {
                 out("{\"path\":{\"type\":\"string\"}}"),
                 args -> record(ViewState.RecordingMode.SHOT, args.optInt("long_side", 0), Path.of(args.getString("path")), bundleData(args)), () -> true));
         CommandRegistry.add(new CommandSpec("exportMovie",
-                "Export one loop of the loaded frames as a movie in the format the settings choose, with its processing record beside it", Effect.WRITE,
+                "Export the loaded frames as a movie in the format the settings choose (recordingSet changes it), with its processing record beside it: "
+                        + "one loop, or swing (forward then back), once or until recordStop. None of the person's settings is changed", Effect.WRITE,
                 object("{\"path\":{\"type\":\"string\",\"description\":\"Where to write the movie\"},"
                         + "\"long_side\":{\"type\":\"integer\",\"minimum\":16,\"description\":\"Pixels on the long side; omit for the export size in the settings\"},"
+                        + "\"aspect\":{\"type\":\"string\",\"enum\":" + enumNames(ViewState.RecordingAspect.values())
+                        + ",\"description\":\"The output shape; omit for the one in the settings\"},"
+                        + "\"output\":{\"type\":\"string\",\"enum\":[\"loop\",\"swing\"],\"description\":\"loop plays the frames forward; swing forward, then back to the first. Default loop\"},"
+                        + "\"repeat\":{\"type\":\"string\",\"enum\":[\"once\",\"until_stopped\"],\"description\":\"once answers when the file is written; "
+                        + "until_stopped keeps recording, answers at once, and recordStop ends it and answers with the file. Default once\"},"
+                        + "\"fps\":{\"type\":\"integer\",\"minimum\":" + ViewState.PLAYBACK_SPEED_MIN + ",\"maximum\":" + ViewState.PLAYBACK_SPEED_MAX
+                        + ",\"description\":\"Frames per second in the file (the playback rate in frames per second while it records); omit for the Play rate\"},"
                         + BUNDLE_DATA + "}", "path"),
-                out("{\"path\":{\"type\":\"string\"},\"frames\":{\"type\":\"integer\"}}"),
-                args -> record(ViewState.RecordingMode.LOOP, args.optInt("long_side", 0), Path.of(args.getString("path")), bundleData(args)), () -> true));
+                out("{\"path\":{\"type\":\"string\"},\"frames\":{\"type\":\"integer\"},\"recording\":{\"type\":\"boolean\",\"description\":\"until_stopped: still recording\"}}"),
+                DataCommands::exportMovie, () -> true));
     }
 
     // layers --------------------------------------------------------------------------------------
@@ -531,6 +560,59 @@ final class DataCommands {
     }
 
     private static JSONObject record(ViewState.RecordingMode mode, int longSide, @Nullable Path target, @Nullable Boolean bundleData) {
+        return record(mode, longSide, target, bundleData, null, false);
+    }
+
+    /** The answer of an exportMovie that records until stopped: recordStop hands it back. */
+    private static final java.util.concurrent.atomic.AtomicReference<CompletableFuture<JSONObject>> openRecording = new java.util.concurrent.atomic.AtomicReference<>();
+
+    private static JSONObject exportMovie(JSONObject args) {
+        boolean swing = args.optString("output", "loop").equals("swing");
+        boolean untilStopped = args.optString("repeat", "once").equals("until_stopped");
+        ViewState.RecordingAspect aspect = args.has("aspect")
+                ? ViewState.RecordingAspect.valueOf(args.getString("aspect").toUpperCase(java.util.Locale.ROOT)) : null;
+        ViewState.PlaybackData before = ViewState.playbackData();
+        // ponytail: the movie's advance mode and rate are the player's, so set them for this recording and put them back after
+        ViewState.setPlaybackAdvanceMode(swing ? Player.AdvanceMode.Swing : Player.AdvanceMode.Loop);
+        if (args.has("fps"))
+            ViewState.setPlaybackSpeed(args.getInt("fps"), ViewState.PlaybackSpeedUnit.FRAMES_PER_SECOND);
+        Runnable restore = () -> {
+            ViewState.setPlaybackAdvanceMode(before.advanceMode() == Player.AdvanceMode.SwingDown ? Player.AdvanceMode.Swing : before.advanceMode());
+            ViewState.setPlaybackSpeed(before.speed(), before.speedUnit());
+        };
+        JSONObject answer;
+        try {
+            answer = record(untilStopped ? ViewState.RecordingMode.FREE : ViewState.RecordingMode.LOOP, args.optInt("long_side", 0),
+                    Path.of(args.getString("path")), bundleData(args), aspect, swing || untilStopped);
+        } catch (RuntimeException e) {
+            restore.run();
+            throw e;
+        }
+        CompletableFuture<JSONObject> done = ((Dispatch.Deferred) answer).future;
+        done.whenComplete((r, e) -> java.awt.EventQueue.invokeLater(restore));
+        if (!untilStopped || done.isDone()) // a start that failed answers with its failure
+            return answer;
+        openRecording.set(done);
+        Commands.play(); // an unlimited recording records what plays
+        return new JSONObject().put("path", Path.of(args.getString("path")).toAbsolutePath().toString()).put("recording", true);
+    }
+
+    /** recordStop: end the recording; an exportMovie until_stopped answers with its file, anything else at once. */
+    static JSONObject stopRecording() {
+        CompletableFuture<JSONObject> open = openRecording.getAndSet(null);
+        ExportMovie.shallStop();
+        return open == null ? new JSONObject() : new Dispatch.Deferred(open);
+    }
+
+    private static String enumNames(Enum<?>[] values) {
+        JSONArray a = new JSONArray();
+        for (Enum<?> v : values)
+            a.put(v.name().toLowerCase(java.util.Locale.ROOT));
+        return a.toString();
+    }
+
+    private static JSONObject record(ViewState.RecordingMode mode, int longSide, @Nullable Path target, @Nullable Boolean bundleData,
+                                     @Nullable ViewState.RecordingAspect aspect, boolean countCaptured) {
         ImageLayer active = Layers.getActiveImageLayer();
         if (active == null || !active.hasPixels())
             throw new IllegalStateException("nothing to render: no image layer with frames");
@@ -564,7 +646,9 @@ final class DataCommands {
                         Files.move(archive, org.helioviewer.jhv.movie.ExportBundle.archivePath(out), StandardCopyOption.REPLACE_EXISTING);
                 }
                 JSONObject result = new JSONObject().put("path", out.toString());
-                if (mode != ViewState.RecordingMode.SHOT) {
+                if (countCaptured)
+                    result.put("frames", ExportMovie.framesCaptured());
+                else if (mode != ViewState.RecordingMode.SHOT) {
                     ImageLayer layer = Layers.getActiveImageLayer();
                     if (layer != null && layer.hasPixels())
                         result.put("frames", layer.getView().getMaximumFrameNumber() + 1);
@@ -574,7 +658,7 @@ final class DataCommands {
                 done.completeExceptionally(new IllegalStateException("could not place the export: " + e.getMessage()));
             }
         });
-        ExportMovie.startSized(context, mode, longSide, bundleData);
+        ExportMovie.startSized(context, mode, longSide, bundleData, aspect);
         return new Dispatch.Deferred(done);
     }
 
@@ -582,6 +666,15 @@ final class DataCommands {
 
     private static JSONObject out(String properties) {
         return new JSONObject().put("type", "object").put("properties", new JSONObject(properties));
+    }
+
+    /** viewSet's crop_rsun: a radius above 1 solar radius, or "auto" (0, the whole loaded field). */
+    private static double cropRsun(Object v) {
+        if ("auto".equals(v))
+            return 0;
+        if (v instanceof Number n && n.doubleValue() > 1)
+            return n.doubleValue();
+        throw new IllegalArgumentException("crop_rsun must be a radius above 1 (solar radii) or \"auto\", not " + v);
     }
 
     private static String lower(String name) {

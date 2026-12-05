@@ -60,12 +60,23 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `layerRemove` | destructive | Removes a layer. |
 | `layerReload` | write | Reads a layer's frames again; a FITS library layer queries the cache afresh, so files added since are picked up. A jp2 layer streams and is refused. |
 | `filterSet` | write | Sets a layer's `filter` (`none`, `mgn`, `wow`, `rhef`), a `chain` of further filters applied in series (a list of `{filter, strength}`, strength 0 to 1, at most 3 filters in all; `[]` clears it) and `params`, the image parameters by the names a saved session uses (`gamma`, `clippingMin`, `plane`, ...). |
-| `viewSet` | write | `projection`, `zoom` (a factor), `warp_lambda`, `tracking`, `show_corona`, `differential_rotation`, `multiview`. |
+| `viewSet` | write | `projection`, `zoom` (a factor), `warp_lambda`, `tracking`, `show_corona`, `differential_rotation`, `multiview`, `render_3d` (Render in 3D, T), `auto_refresh` (the toolbar's Refresh), `crop_rsun` (the Projection palette's Crop: an outer radius above 1 solar radius, or `auto` for the whole field; takes the crop back from CME tracking, as the slider does). |
 | `viewGet` | read | The same, as it stands. |
 | `frameGet` | read | Writes one FITS frame's decoded values (before any colour table) as an hf-decode-dump/1 document (`DecodeDump`, the form the sunpy parity test reads) and answers its path. |
 | `previewRender` | read | Renders the scene as an export would, to a PNG in the cache's `Previews` folder, at `long_side` pixels. |
 | `exportStill` | write | Exports the frame on screen as a PNG to `path`, with its processing record beside it. |
-| `exportMovie` | write | Exports one loop of the frames to `path`, in the format the settings choose. |
+| `exportMovie` | write | Exports the frames to `path`, in the format the settings choose: `output` `loop` or `swing` (forward, then back to the first frame), `repeat` `once` (answers with the file) or `until_stopped` (answers at once; `recordStop` ends it and answers with the file), `fps`, `long_side`, `aspect`. The person's playback mode and rate are put back after. |
+| `playbackGet`, `playbackSet` | read, write | The Play row of the Playback and Recording pane: `speed` and `speed_unit`, `advance_mode` (`loop`, `stop`, `swing`), `clock`, the trimmed range `first_frame` to `last_frame`, and `playing`. |
+| `firstFrame`, `lastFrame` | write | Home and End on the canvas. |
+| `recordingGet`, `recordingSet` | read, write | The pane's recording rows, set through its own controls so they show the change and keep it: `mode` (`one_loop`, `unlimited`, `screenshot`), `aspect`, `long_side`, `preset`, `format`, `chroma`, `depth` (a combination the format cannot carry is refused), `all_intra`, `include_timelines`, `bundle_data`, `live_changes`, `canvas_at_size`, `show_frame`. Refused while recording. |
+| `exportPresetSave`, `exportPresetDelete` | write, destructive | The Preset menu's Save and Delete, without their questions; a built-in preset cannot be deleted. |
+| `recordStop` | write | Stops the recording in progress; refused when there is none. |
+| `toolSet` | write | The toolbar's Pan, Rotate and Axis tools. |
+| `cameraTurn`, `cameraPan` | write | W A S D Q E held on the canvas (degrees of pitch, yaw, roll; 3D views and Observer Sky), and a pan by screen pixels. Refused while recording unless Record live changes is on. |
+| `annotationSet` | write | The Annotation palette: the shape Shift-drag draws, its colour and thickness. |
+| `layerShow` | write | Any layer's checkbox in the sidebar, by the name it shows. |
+| `displaySet` | write | The View menu's switches (ticked through the menu items) and the HDR brightness, mapping, knee and in-range. |
+| `restoreScaling` | write | `/` on the canvas: zoom, warp and crop back as last loaded or saved. |
 | `layerAddPunch` | write | Adds a PUNCH layer from the public archive, as New PUNCH Layer does: `level` (`1`, `2`, `3`, `Q`), `product` (`PAM`, `CAM`, `PTM`, ...), `start`, `end`, `version` (`v0m` or `latest`, never a mix), `cadence_s`. The layer keeps its query and gets one shared display range. |
 | `layerOpenFiles` | write | Opens files on this computer as one layer, as Open Image Layer does: `paths`, each a file or a folder whose FITS and JPEG 2000 files are opened in name order. |
 | `cmeList` | read | The CACTus CMEs in the loaded movie's range, as the Track CME palette lists them (`onset`, `speed_km_s`, `width_deg`, `position_angle_deg`); turns CACTus on if it is off and waits up to `wait_s` for the download. `complete` is false when it stopped waiting. |
@@ -81,9 +92,8 @@ stable across runs. Loads and exports answer when they are done: the handler ret
 `Dispatch.DEFERRED_TIMEOUT_S`. Exports go through `ExportMovie.startSized`, so the person's own
 recording size and format are read, never written.
 
-Not built: a filter's own parameters (MGN, WOW and RHEF have none exposed yet), a frame range or
-frame rate on `exportMovie` (the playback range and speed apply; `seekTime` then `trimStart` or
-`trimEnd` sets the range), `frameGet` for a jp2 layer (it decodes FITS files on this computer), and
+Not built: a filter's own parameters (MGN, WOW and RHEF have none exposed yet), a frame range on
+`exportMovie` (the trimmed range applies; `playbackSet` `first_frame` and `last_frame` set it), `frameGet` for a jp2 layer (it decodes FITS files on this computer), and
 SOAR, ASPIICS or synoptic sources (load those from the FITS library).
 
 ### Which dialogs have a command (reconciled 2026-12-04)
@@ -112,8 +122,13 @@ what the dialog starts. This is each one's standing. A row moves when its twin l
 | `show*`, `fold*`, `toggle*Sidebar`, `toggleTimeline`, `interfaceScale*`, `displaySettings`, `present`, `window*`, `newWindow` | not needed: window layout |
 | `taskManager`, `activityWindow`, `timelineManager`, `toolbarManager`, `themeManager`, `keybindingsManager`, `datasetFolders`, `openExportsFolder` | not needed: managers and folders a person browses (`ActivityCommands` reads activity) |
 
-There is no command to pan the view or to centre it on a point; `viewSet` sets `zoom` only. Tracking
+`cameraPan` moves the view by screen pixels; there is no command to centre it on a point. Tracking
 (`cmeTrack`, `cometTrack`) does the radial follow that a pan would otherwise stand in for.
+
+`GuiApiParityCheck` holds the GUI and this list together: every catalogued action, every canvas key
+and every listener on a control in `src/` must reach a command (a `// api: <command>.<argument>`
+marker beside it, or `// api: none: <why>` for one that is not a user action). The controls not yet
+reachable are counted per file in its `BACKLOG`, which it prints on every run.
 
 ## The local API
 

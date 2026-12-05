@@ -117,6 +117,7 @@ public final class CommandRegistry {
         TrackCommands.register();
         IdentifyCommands.register();
         ActivityCommands.register();
+        GuiCommands.register();
         registerIntrospection();
     }
 
