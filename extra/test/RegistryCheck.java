@@ -157,6 +157,15 @@ public final class RegistryCheck {
                 o("{\"layer_id\":1,\"filter\":\"rhef\",\"chain\":[{\"filter\":\"none\"}]}")).error()));
         expect("dispatch: filterSet with a chain strength above 1 is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("filterSet",
                 o("{\"layer_id\":1,\"filter\":\"rhef\",\"chain\":[{\"filter\":\"mgn\",\"strength\":1.5}]}")).error()));
+        // The Projection palette's Crop as viewSet crop_rsun: a radius above 1 or auto, read back by viewGet
+        expect("dispatch: viewSet crop_rsun 1 is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("viewSet", o("{\"crop_rsun\":1}")).error()));
+        expect("dispatch: viewSet crop_rsun \"wide\" is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("viewSet", o("{\"crop_rsun\":\"wide\"}")).error()));
+        Dispatch.Result crop = Dispatch.invoke("viewSet", o("{\"crop_rsun\":6.5}"));
+        Object cropRead = Dispatch.invoke("viewGet", null).value().opt("crop_rsun");
+        expect("dispatch: viewSet crop_rsun 6.5 is read back by viewGet: " + crop.message() + " " + cropRead,
+                crop.ok() && cropRead instanceof Number n && n.doubleValue() == 6.5);
+        Dispatch.invoke("viewSet", o("{\"crop_rsun\":\"auto\"}"));
+        expect("dispatch: viewSet crop_rsun auto is read back as auto", "auto".equals(Dispatch.invoke("viewGet", null).value().opt("crop_rsun")));
         expect("dispatch: layerAdd without its arguments is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAdd", o("{\"source\":\"jp2\"}")).error()));
         expect("dispatch: layerAdd from an unknown source is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAdd",
                 o("{\"source\":\"tape\",\"dataset\":\"x\",\"start\":\"2024-01-01T00:00\",\"end\":\"2024-01-01T01:00\"}")).error()));

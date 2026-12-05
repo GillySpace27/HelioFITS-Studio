@@ -60,7 +60,7 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `layerRemove` | destructive | Removes a layer. |
 | `layerReload` | write | Reads a layer's frames again; a FITS library layer queries the cache afresh, so files added since are picked up. A jp2 layer streams and is refused. |
 | `filterSet` | write | Sets a layer's `filter` (`none`, `mgn`, `wow`, `rhef`), a `chain` of further filters applied in series (a list of `{filter, strength}`, strength 0 to 1, at most 3 filters in all; `[]` clears it) and `params`, the image parameters by the names a saved session uses (`gamma`, `clippingMin`, `plane`, ...). |
-| `viewSet` | write | `projection`, `zoom` (a factor), `warp_lambda`, `tracking`, `show_corona`, `differential_rotation`, `multiview`. |
+| `viewSet` | write | `projection`, `zoom` (a factor), `warp_lambda`, `tracking`, `show_corona`, `differential_rotation`, `multiview`, `crop_rsun` (the Projection palette's Crop: an outer radius above 1 solar radius, or `auto` for the whole field; takes the crop back from CME tracking, as the slider does). |
 | `viewGet` | read | The same, as it stands. |
 | `frameGet` | read | Writes one FITS frame's decoded values (before any colour table) as an hf-decode-dump/1 document (`DecodeDump`, the form the sunpy parity test reads) and answers its path. |
 | `previewRender` | read | Renders the scene as an export would, to a PNG in the cache's `Previews` folder, at `long_side` pixels. |

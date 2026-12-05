@@ -2871,6 +2871,19 @@
         "properties": {
           "multiview": {"type": "boolean"},
           "show_corona": {"type": "boolean"},
+          "crop_rsun": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 1
+              },
+              {
+                "type": "string",
+                "enum": ["auto"]
+              }
+            ],
+            "description": "The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field"
+          },
           "zoom": {
             "description": "Zoom by this factor, above 1 closer",
             "type": "number",
@@ -2911,6 +2924,7 @@
         "properties": {
           "multiview": {"type": "boolean"},
           "show_corona": {"type": "boolean"},
+          "crop_rsun": {"description": "The Crop's outer radius in solar radii, or auto"},
           "surface_model": {"type": "string"},
           "zoom": {"type": "number"},
           "differential_rotation": {"type": "boolean"},

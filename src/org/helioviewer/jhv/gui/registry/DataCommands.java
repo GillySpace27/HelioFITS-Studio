@@ -160,12 +160,21 @@ final class DataCommands {
                         + "\"zoom\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"Zoom by this factor, above 1 closer\"},"
                         + "\"warp_lambda\":{\"type\":\"number\",\"minimum\":-1,\"maximum\":1,\"description\":\"Box-Cox radial lambda of the helioradial projections\"},"
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
-                        + "\"multiview\":{\"type\":\"boolean\"}}"),
+                        + "\"multiview\":{\"type\":\"boolean\"},"
+                        + "\"crop_rsun\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":1},{\"type\":\"string\",\"enum\":[\"auto\"]}],"
+                        + "\"description\":\"The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field\"}}"),
                 CommandRegistry.object("{}"), args -> {
+                    Double crop = args.has("crop_rsun") ? cropRsun(args.get("crop_rsun")) : null; // refused before anything changes
                     if (args.has("projection"))
                         ViewState.setProjection(projection(args.getString("projection")));
                     if (args.has("warp_lambda"))
                         ViewState.setWarpLambda(args.getDouble("warp_lambda"));
+                    if (crop != null) { // as the Crop slider: take the crop back from CME tracking first
+                        if (org.helioviewer.jhv.display.CMETracker.getMode() == org.helioviewer.jhv.display.CMETracker.Mode.CROP)
+                            org.helioviewer.jhv.display.CMETracker.stop();
+                        Display.setWarpOuterRadius(crop);
+                        DisplayController.display();
+                    }
                     if (args.has("tracking"))
                         ViewState.setTracking(args.getBoolean("tracking"));
                     if (args.has("show_corona"))
@@ -185,7 +194,8 @@ final class DataCommands {
         CommandRegistry.add(new CommandSpec("viewGet", "The current view", Effect.READ, CommandRegistry.object("{}"),
                 out("{\"projection\":{\"type\":\"string\"},\"warp_lambda\":{\"type\":\"number\"},\"zoom\":{\"type\":\"number\"},"
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
-                        + "\"multiview\":{\"type\":\"boolean\"},\"surface_model\":{\"type\":\"string\"},\"annotation_mode\":{\"type\":\"string\"}}"),
+                        + "\"multiview\":{\"type\":\"boolean\"},\"surface_model\":{\"type\":\"string\"},\"annotation_mode\":{\"type\":\"string\"},"
+                        + "\"crop_rsun\":{\"description\":\"The Crop's outer radius in solar radii, or auto\"}}"),
                 args -> {
                     ViewState.ModeData mode = ViewState.modeData();
                     return new JSONObject()
@@ -197,7 +207,8 @@ final class DataCommands {
                             .put("differential_rotation", mode.differentialRotation())
                             .put("multiview", mode.multiview())
                             .put("surface_model", mode.surfaceModel().name())
-                            .put("annotation_mode", mode.annotationMode().name());
+                            .put("annotation_mode", mode.annotationMode().name())
+                            .put("crop_rsun", Display.getWarpOuterRadius() > 0 ? (Object) Display.getWarpOuterRadius() : "auto");
                 }, () -> true));
         CommandRegistry.add(new CommandSpec("frameGet",
                 "Write one FITS frame's decoded values, as the layer shows them before any colour table, to an hf-decode-dump/1 document and return its path",
@@ -582,6 +593,15 @@ final class DataCommands {
 
     private static JSONObject out(String properties) {
         return new JSONObject().put("type", "object").put("properties", new JSONObject(properties));
+    }
+
+    /** viewSet's crop_rsun: a radius above 1 solar radius, or "auto" (0, the whole loaded field). */
+    private static double cropRsun(Object v) {
+        if ("auto".equals(v))
+            return 0;
+        if (v instanceof Number n && n.doubleValue() > 1)
+            return n.doubleValue();
+        throw new IllegalArgumentException("crop_rsun must be a radius above 1 (solar radii) or \"auto\", not " + v);
     }
 
     private static String lower(String name) {
