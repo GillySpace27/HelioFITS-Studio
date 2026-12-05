@@ -48,6 +48,10 @@ public final class ActivityCheck {
     }
 
     private static void lights() throws Exception {
+        Set<String> glyphs = new java.util.HashSet<>();
+        for (Activity.Kind k : Activity.Kind.LIGHTS)
+            glyphs.add(k.glyph);
+        expect("every footer light has its own one-character glyph", glyphs.size() == Activity.Kind.LIGHTS.size() && glyphs.stream().allMatch(g -> g.length() == 1 && !g.isBlank()));
         long t = System.nanoTime();
         expect("a light nobody has pulsed is dark", !Activity.lit(Activity.Kind.NET, t));
         Activity.pulse(Activity.Kind.NET);
