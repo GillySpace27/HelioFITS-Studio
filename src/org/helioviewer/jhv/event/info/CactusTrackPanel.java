@@ -187,13 +187,23 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
     // Make the panel self-sufficient: if CACTus isn't an active supplier yet, activate it and
     // request the current movie range, rather than requiring the user to tick it in the SWEK tree
     // first. The download is async; cacheUpdated below refreshes the table when it arrives.
-    private void ensureCactusLoaded() {
+    // Static so the cmeList command (TrackCommands) asks the same way. False when there is no CACTus supplier.
+    public static boolean ensureCactusLoaded() {
         SWEKSupplier cactus = SWEKCatalog.findCactus();
         if (cactus == null)
-            return;
+            return false;
         if (!SWEKDownloader.isSupplierActive(cactus))
             SWEKDownloader.setSupplierActive(cactus, true);
         SWEKDownloader.requestForInterval(Player.getStartTime(), Player.getEndTime());
+        return true;
+    }
+
+    /** The CACTus events in the loaded movie range, earliest onset first: the table's rows. */
+    public static List<RelatedEvents> cactusEvents() {
+        return EventCache.getEvents(Player.getStartTime(), Player.getEndTime()).stream()
+                .filter(re -> representative(re).isCactus())
+                .sorted((a, b) -> Long.compare(representative(a).start, representative(b).start))
+                .toList();
     }
 
     @Override
@@ -228,11 +238,7 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
         model.setRowCount(0);
         rows.clear();
 
-        List<RelatedEvents> events = EventCache.getEvents(Player.getStartTime(), Player.getEndTime());
-        events.stream()
-                .filter(re -> representative(re).isCactus())
-                .sorted((a, b) -> Long.compare(representative(a).start, representative(b).start))
-                .forEach(re -> {
+        cactusEvents().forEach(re -> {
                     SolarEvent evt = representative(re);
                     SolarEvent.CMEParameters cme = evt.getCMEParameters();
                     rows.add(re);
@@ -289,14 +295,27 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
             status.setText("Load a coronagraph movie first: there is no movie to jump to.");
             return;
         }
+        engage(re, mode);
+    }
+
+    /** Track a catalogued CME, as its Track button does. The caller checks Player.isAvailable(). */
+    public static void engage(RelatedEvents re, CMETracker.Mode mode) {
         SolarEvent evt = representative(re);
         SolarEvent.CMEParameters cme = evt.getCMEParameters();
+        engage(cme.speedKmPerSecond(), evt.start, cme.principalAngleDegree(), mode);
+        EventCache.highlight(re);
+    }
+
+    /**
+     * Track a front of constant speed from its onset on a fixed position angle: a catalogued CME's
+     * parameters, or one's own for a CME the catalog missed. The caller checks Player.isAvailable().
+     */
+    public static void engage(double speedKmSec, long onsetMilli, double positionAngleDeg, CMETracker.Mode mode) {
         CMETracker.stop();                            // disengage first: setTime fires listeners synchronously,
         CMETracker.setMode(mode);                     // ...and pick the knob before engaging
-        Player.setTime(new JHVTime(evt.start));       // so a still-registered tracker must not solve with stale params
+        Player.setTime(new JHVTime(onsetMilli));      // so a still-registered tracker must not solve with stale params
         ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
-        CMETracker.track(cme.speedKmPerSecond(), evt.start, cme.principalAngleDegree()); // re-engage with this CME's params
-        EventCache.highlight(re);
+        CMETracker.track(speedKmSec, onsetMilli, positionAngleDeg); // re-engage with this CME's params
     }
 
     private void detailsSelected() {
@@ -308,7 +327,7 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
 
     // The time-earliest member, so its start matches the group's interval start (insertion order can
     // differ after events associate). Used for onset, sorting and the CME parameters.
-    private static SolarEvent representative(RelatedEvents re) {
+    public static SolarEvent representative(RelatedEvents re) {
         return re.getClosestTo(re.getStart());
     }
 

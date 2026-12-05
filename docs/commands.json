@@ -2592,6 +2592,116 @@
     {
       "outputSchema": {
         "type": "object",
+        "properties": {
+          "layer_id": {"type": "integer"},
+          "frames": {"type": "integer"},
+          "name": {"type": "string"},
+          "loading": {"type": "boolean"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "product": {
+            "description": "The product code as the archive lists it, e.g. PAM, CAM, PTM, CTM",
+            "type": "string"
+          },
+          "wait": {
+            "description": "As layerAdd",
+            "type": "string",
+            "enum": [
+              "all",
+              "first",
+              "none"
+            ]
+          },
+          "level": {
+            "description": "Data level; 3 for the science mosaics (PAM, CAM, PTM, CTM)",
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "Q"
+            ]
+          },
+          "start": {
+            "description": "UTC time, ISO 8601 (2024-05-10T12:00 or 2024-05-10T12:00:00.000)",
+            "type": "string"
+          },
+          "end": {
+            "description": "UTC time, ISO 8601 (2024-05-10T12:00 or 2024-05-10T12:00:00.000)",
+            "type": "string"
+          },
+          "cadence_s": {
+            "description": "Wanted spacing in seconds; omit or 0 for every frame",
+            "type": "integer",
+            "minimum": 0
+          },
+          "version": {
+            "description": "Pipeline version, e.g. v0m; omit or 'latest' for the newest present in the range (never a mix)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "product",
+          "start",
+          "end"
+        ]
+      },
+      "name": "layerAddPunch",
+      "description": "Add a PUNCH layer from the public archive, as New PUNCH Layer does: one product and pipeline version over a time range, with one shared display range",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "layer_id": {"type": "integer"},
+          "frames": {"type": "integer"},
+          "name": {"type": "string"},
+          "loading": {"type": "boolean"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "wait": {
+            "description": "As layerAdd",
+            "type": "string",
+            "enum": [
+              "all",
+              "first",
+              "none"
+            ]
+          },
+          "paths": {
+            "minItems": 1,
+            "description": "Files, or folders whose FITS and JPEG 2000 files (not subfolders) are all opened, in name order",
+            "type": "array",
+            "items": {"type": "string"}
+          }
+        },
+        "required": ["paths"]
+      },
+      "name": "layerOpenFiles",
+      "description": "Open image files on this computer as one layer, as Open Image Layer does: FITS, JPEG 2000 or images, named one by one or by folder",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
         "properties": {"layers": {
           "type": "array",
           "items": {"type": "object"}
@@ -2982,6 +3092,189 @@
         "readOnlyHint": false
       },
       "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "cmes": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
+          "complete": {"type": "boolean"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"wait_s": {
+          "maximum": 300,
+          "description": "Longest wait for the catalog download, in seconds (default 30)",
+          "type": "integer",
+          "minimum": 0
+        }},
+        "required": []
+      },
+      "name": "cmeList",
+      "description": "The CACTus CMEs in the loaded movie's time range, as the Track CME palette lists them; turns the CACTus catalog on if it is off",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {"type": "string"},
+          "speed_km_s": {"type": "number"},
+          "position_angle_deg": {"type": "number"},
+          "catalogued": {"type": "boolean"},
+          "onset": {"type": "string"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "mode": {
+            "description": "warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front",
+            "type": "string",
+            "enum": [
+              "warp",
+              "crop"
+            ]
+          },
+          "speed_km_s": {
+            "description": "With position_angle_deg: track this front instead of a catalogued one",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "position_angle_deg": {
+            "maximum": 360,
+            "description": "Counterclockwise from solar north. Alone (no speed): pick the catalogued CME nearest this angle among those within 30 minutes of onset",
+            "type": "number",
+            "minimum": 0
+          },
+          "onset": {
+            "description": "UTC onset; alone, the cmeList CME nearest it (within 30 minutes)",
+            "type": "string"
+          }
+        },
+        "required": ["onset"]
+      },
+      "name": "cmeTrack",
+      "description": "Track a CME: jump to its onset, switch to Helioradial and animate the radial scaling so its front holds still on screen. Name a catalogued CME by its onset (cmeList), or give onset, speed_km_s and position_angle_deg for one the catalog missed",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {"comets": {
+          "type": "array",
+          "items": {"type": "object"}
+        }}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "cometList",
+      "description": "The catalogued comets that cross the loaded field during the loaded movie's time range (JPL), as the Track Comet palette lists them",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {"type": "string"},
+          "designation": {"type": "string"},
+          "message": {"type": "string"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "mode": {
+            "description": "warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front",
+            "type": "string",
+            "enum": [
+              "warp",
+              "crop"
+            ]
+          },
+          "designation": {
+            "description": "As cometList gives it",
+            "type": "string"
+          }
+        },
+        "required": ["designation"]
+      },
+      "name": "cometTrack",
+      "description": "Track a comet along its ephemeris: jump to where it enters the field, switch to Helioradial and animate the radial scaling to follow it",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {"tracking": {"type": "boolean"}}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"restore": {
+          "description": "Default false: leave the view as the last solve left it",
+          "type": "boolean"
+        }},
+        "required": []
+      },
+      "name": "trackStop",
+      "description": "Stop tracking a CME or comet; with restore, put the warp (lambda) and crop back as they were before it started, as the palette's Cancel does",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {"type": "string"},
+          "position_angle_deg": {"type": "number"},
+          "tracking": {"type": "boolean"},
+          "front_rsun": {"type": "number"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "name": "trackGet",
+      "description": "Whether a CME or comet is being tracked, and where its front is now",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "read"
     },
     {
       "outputSchema": {

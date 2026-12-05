@@ -113,6 +113,7 @@ public final class CommandRegistry {
         }
         registerParameterised();
         DataCommands.register();
+        TrackCommands.register();
         IdentifyCommands.register();
         ActivityCommands.register();
         registerIntrospection();

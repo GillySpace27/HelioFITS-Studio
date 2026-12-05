@@ -66,6 +66,14 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `previewRender` | read | Renders the scene as an export would, to a PNG in the cache's `Previews` folder, at `long_side` pixels. |
 | `exportStill` | write | Exports the frame on screen as a PNG to `path`, with its processing record beside it. |
 | `exportMovie` | write | Exports one loop of the frames to `path`, in the format the settings choose. |
+| `layerAddPunch` | write | Adds a PUNCH layer from the public archive, as New PUNCH Layer does: `level` (`1`, `2`, `3`, `Q`), `product` (`PAM`, `CAM`, `PTM`, ...), `start`, `end`, `version` (`v0m` or `latest`, never a mix), `cadence_s`. The layer keeps its query and gets one shared display range. |
+| `layerOpenFiles` | write | Opens files on this computer as one layer, as Open Image Layer does: `paths`, each a file or a folder whose FITS and JPEG 2000 files are opened in name order. |
+| `cmeList` | read | The CACTus CMEs in the loaded movie's range, as the Track CME palette lists them (`onset`, `speed_km_s`, `width_deg`, `position_angle_deg`); turns CACTus on if it is off and waits up to `wait_s` for the download. `complete` is false when it stopped waiting. |
+| `cmeTrack` | write | Tracks a CME as the palette's Track buttons do: jumps to its onset, switches to Helioradial and animates the radial scaling (`mode` `warp`, the Box-Cox lambda, or `crop`, the outer radius) so the front holds still on screen. A catalogued CME by `onset` (nearest within 30 minutes; add `position_angle_deg` to choose among CMEs CACTus lists at one onset), or one's own with `onset`, `speed_km_s` and `position_angle_deg`. |
+| `cometList` | read | The catalogued comets (JPL) that cross the loaded field in the loaded range, as the Track Comet palette lists them. |
+| `cometTrack` | write | Tracks a comet by `designation` along its ephemeris, as the palette does. |
+| `trackStop` | write | Stops tracking; `restore` puts lambda and the crop back as they were, as the palette's Cancel does. |
+| `trackGet` | read | Whether something is tracked, the `mode`, and the front's `front_rsun` and `position_angle_deg`. |
 
 A layer's `layer_id` is a small integer given when a data command first sees the layer; it is not
 stable across runs. Loads and exports answer when they are done: the handler returns a
@@ -74,9 +82,38 @@ stable across runs. Loads and exports answer when they are done: the handler ret
 recording size and format are read, never written.
 
 Not built: a filter's own parameters (MGN, WOW and RHEF have none exposed yet), a frame range or
-frame rate on `exportMovie` (the playback range and speed apply), `frameGet` for a jp2 layer (it
-decodes FITS files on this computer), and SOAR, ASPIICS, synoptic or PUNCH-by-query sources on
-`layerAdd` (load those from the FITS library).
+frame rate on `exportMovie` (the playback range and speed apply; `seekTime` then `trimStart` or
+`trimEnd` sets the range), `frameGet` for a jp2 layer (it decodes FITS files on this computer), and
+SOAR, ASPIICS or synoptic sources (load those from the FITS library).
+
+### Which dialogs have a command (reconciled 2026-12-04)
+
+Every `UI_ONLY` command opens a dialog or a palette and takes no arguments, so a script cannot finish
+what the dialog starts. This is each one's standing. A row moves when its twin lands.
+
+| Dialog or palette | Scriptable twin |
+|---|---|
+| `findCmes` (Track CME) | `cmeList`, `cmeTrack`, `trackStop`, `trackGet` |
+| `findComets` (Track Comet) | `cometList`, `cometTrack`, `trackStop`, `trackGet` |
+| `newPunchLayer` | `layerAddPunch` |
+| `openImageLayer` | `layerOpenFiles` |
+| `newJp2Layer` | `layerAdd` with `source` `jp2` |
+| `openSession` (destructive, no arguments) | `sessionLoad` |
+| `newSoarLayer`, `newAspiicsLayer`, `newSynopticLayer` | none yet; their files load through the FITS library or `layerOpenFiles` |
+| `newPointCloudLayer`, `openModel`, `modelManager` | none yet |
+| `study`, `studySaveView` | none yet |
+| `newFromTemplate`, `saveAsTemplate`, `templates` | none yet; `sessionLoad` opens a saved session |
+| `cacheManager` (import into the FITS library) | none yet; `layerOpenFiles` opens files without importing them |
+| `openExportRecord` | none in Studio; HelioFITS Core's `record show` reads an `.hfrec` |
+| `identifyFindBody` | `identifyLocate` |
+| `savePreferences`, `loadPreferences` | none yet |
+| `sdoCutout`, `openUserManual`, `openChangeLog`, `reportBug`, `sendFeedback`, `checkForUpdates` | not needed: they open a browser page or a form |
+| Tours, `takeTour`, `welcome`, `tipOfTheDay`, `searchControls`, `keyboardShortcuts` | not needed: teaching the interface |
+| `show*`, `fold*`, `toggle*Sidebar`, `toggleTimeline`, `interfaceScale*`, `displaySettings`, `present`, `window*`, `newWindow` | not needed: window layout |
+| `taskManager`, `activityWindow`, `timelineManager`, `toolbarManager`, `themeManager`, `keybindingsManager`, `datasetFolders`, `openExportsFolder` | not needed: managers and folders a person browses (`ActivityCommands` reads activity) |
+
+There is no command to pan the view or to centre it on a point; `viewSet` sets `zoom` only. Tracking
+(`cmeTrack`, `cometTrack`) does the radial follow that a pan would otherwise stand in for.
 
 ## The local API
 

@@ -523,6 +523,12 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Add an image layer for a dataset over a time range and wait for its frames
   - Arguments: `observatory`, `wait`, `start`, `end`, `source`, `cadence_s`, `dataset`
   - `layerAdd`
+* - Add a PUNCH layer from the public archive, as New PUNCH Layer does: one product and pipeline version over a time range, with one shared display range
+  - Arguments: `product`, `wait`, `level`, `start`, `end`, `cadence_s`, `version`
+  - `layerAddPunch`
+* - Open image files on this computer as one layer, as Open Image Layer does: FITS, JPEG 2000 or images, named one by one or by folder
+  - Arguments: `wait`, `paths`
+  - `layerOpenFiles`
 * - The image layers in the scene, with their ids
   - No arguments
   - `layerList`
@@ -556,6 +562,24 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Export one loop of the loaded frames as a movie in the format the settings choose, with its processing record beside it
   - Arguments: `path`, `long_side`, `bundle_data`
   - `exportMovie`
+* - The CACTus CMEs in the loaded movie's time range, as the Track CME palette lists them; turns the CACTus catalog on if it is off
+  - Arguments: `wait_s`
+  - `cmeList`
+* - Track a CME: jump to its onset, switch to Helioradial and animate the radial scaling so its front holds still on screen. Name a catalogued CME by its onset (cmeList), or give onset, speed_km_s and position_angle_deg for one the catalog missed
+  - Arguments: `mode`, `speed_km_s`, `position_angle_deg`, `onset`
+  - `cmeTrack`
+* - The catalogued comets that cross the loaded field during the loaded movie's time range (JPL), as the Track Comet palette lists them
+  - No arguments
+  - `cometList`
+* - Track a comet along its ephemeris: jump to where it enters the field, switch to Helioradial and animate the radial scaling to follow it
+  - Arguments: `mode`, `designation`
+  - `cometTrack`
+* - Stop tracking a CME or comet; with restore, put the warp (lambda) and crop back as they were before it started, as the palette's Cancel does
+  - Arguments: `restore`
+  - `trackStop`
+* - Whether a CME or comet is being tracked, and where its front is now
+  - No arguments
+  - `trackGet`
 * - Name the Sun, Moon and planets at a helioprojective direction, as an observer sees them
   - Arguments: `observer`, `tx_deg`, `ty_deg`, `tolerance_deg`, `time`
   - `identifyAt`

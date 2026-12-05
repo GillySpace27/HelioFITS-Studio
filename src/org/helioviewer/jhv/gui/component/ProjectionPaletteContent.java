@@ -791,8 +791,16 @@ final class ProjectionPaletteContent {
         javax.swing.JRadioButton activeProjection = projectionItems.get(displayedProjection());
         if (activeProjection != null)
             activeProjection.setSelected(true);
-        if (warpLambdaSlider != null)
-            warpLambdaSlider.setValue(warpLambdaToSlider(ViewState.getWarpLambda()));
+        if (warpLambdaSlider != null) {
+            // Following state, not a manual move: unguarded, a projection change that arrived after a
+            // Track button engaged (Helioradial is switched to on engage) stopped the tracking at once (2026-12-04).
+            syncingFromTracker = true;
+            try {
+                warpLambdaSlider.setValue(warpLambdaToSlider(ViewState.getWarpLambda()));
+            } finally {
+                syncingFromTracker = false;
+            }
+        }
         showSliderRows();
         // Enabled state has to be refreshed on every projection change, not just set once when
         // the palette is built: a palette constructed while another projection was selected

@@ -50,6 +50,14 @@ public final class RegistryCheck {
         expect("schema: an object argument is accepted", Schema.validate(so, o("{\"p\":{\"gamma\":0.5}}")).isEmpty());
         expect("schema: a string where an object belongs: " + Schema.validate(so, o("{\"p\":\"x\"}")),
                 Schema.validate(so, o("{\"p\":\"x\"}")).toString().contains("an object"));
+        JSONObject sa = o("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":2},"
+                + "\"v\":{\"type\":\"number\",\"exclusiveMinimum\":0}},\"additionalProperties\":false}");
+        expect("schema: an array argument is accepted: " + Schema.validate(sa, o("{\"a\":[\"x\"]}")), Schema.validate(sa, o("{\"a\":[\"x\"]}")).isEmpty());
+        expect("schema: a string where an array belongs", Schema.validate(sa, o("{\"a\":\"x\"}")).toString().contains("an array"));
+        expect("schema: fewer items than minItems", !Schema.validate(sa, o("{\"a\":[]}")).isEmpty());
+        expect("schema: more items than maxItems", !Schema.validate(sa, o("{\"a\":[1,2,3]}")).isEmpty());
+        expect("schema: exclusiveMinimum refuses the bound itself", !Schema.validate(sa, o("{\"v\":0}")).isEmpty());
+        expect("schema: exclusiveMinimum takes a value above it", Schema.validate(sa, o("{\"v\":0.1}")).isEmpty());
 
         // The real registry (a display is needed from here). The data commands reach Layers, whose
         // null image layer reaches SPICE, so the native is loaded first; in a throwaway home, since
@@ -119,6 +127,14 @@ public final class RegistryCheck {
         data.put("previewRender", CommandSpec.Effect.READ);
         data.put("exportStill", CommandSpec.Effect.WRITE);
         data.put("exportMovie", CommandSpec.Effect.WRITE);
+        data.put("layerAddPunch", CommandSpec.Effect.WRITE);
+        data.put("layerOpenFiles", CommandSpec.Effect.WRITE);
+        data.put("cmeList", CommandSpec.Effect.READ);
+        data.put("cmeTrack", CommandSpec.Effect.WRITE);
+        data.put("cometList", CommandSpec.Effect.READ);
+        data.put("cometTrack", CommandSpec.Effect.WRITE);
+        data.put("trackStop", CommandSpec.Effect.WRITE);
+        data.put("trackGet", CommandSpec.Effect.READ);
         Set<String> wrong = new LinkedHashSet<>();
         for (Map.Entry<String, CommandSpec.Effect> e : data.entrySet()) {
             CommandSpec c = CommandRegistry.get(e.getKey());
@@ -134,6 +150,9 @@ public final class RegistryCheck {
         expect("dispatch: filterSet with an unknown filter is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("filterSet", o("{\"layer_id\":1,\"filter\":\"blur\"}")).error()));
         expect("dispatch: filterSet with a chain over the cap is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("filterSet",
                 o("{\"layer_id\":1,\"filter\":\"rhef\",\"chain\":[{\"filter\":\"mgn\"},{\"filter\":\"wow\"},{\"filter\":\"mgn\"}]}")).error()));
+        Dispatch.Result goodChain = Dispatch.invoke("filterSet", o("{\"layer_id\":99,\"filter\":\"rhef\",\"chain\":[{\"filter\":\"mgn\",\"strength\":0.5}]}"));
+        expect("dispatch: filterSet with a good chain passes the schema and reaches the layer lookup: " + goodChain.message(),
+                "invalid-arguments".equals(goodChain.error()) && goodChain.message().contains("no layer with id 99"));
         expect("dispatch: filterSet with a chain stage of none is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("filterSet",
                 o("{\"layer_id\":1,\"filter\":\"rhef\",\"chain\":[{\"filter\":\"none\"}]}")).error()));
         expect("dispatch: filterSet with a chain strength above 1 is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("filterSet",
@@ -141,6 +160,34 @@ public final class RegistryCheck {
         expect("dispatch: layerAdd without its arguments is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAdd", o("{\"source\":\"jp2\"}")).error()));
         expect("dispatch: layerAdd from an unknown source is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAdd",
                 o("{\"source\":\"tape\",\"dataset\":\"x\",\"start\":\"2024-01-01T00:00\",\"end\":\"2024-01-01T01:00\"}")).error()));
+        // The Track CME and Track Comet palettes, as commands (TrackCommands), and the PUNCH and local-file sources
+        Dispatch.Result noMovie = Dispatch.invoke("cmeTrack", o("{\"onset\":\"2025-09-21T20:00\"}"));
+        expect("dispatch: cmeTrack with no movie loaded is invalid-arguments in words: " + noMovie.message(),
+                "invalid-arguments".equals(noMovie.error()) && noMovie.message().contains("load a coronagraph movie"));
+        expect("dispatch: cmeList with no movie loaded is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeList", null).error()));
+        expect("dispatch: cometList with no movie loaded is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cometList", null).error()));
+        expect("dispatch: cmeTrack without an onset is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeTrack", o("{}")).error()));
+        expect("dispatch: cmeTrack with an unparsable onset is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeTrack", o("{\"onset\":\"soon\"}")).error()));
+        Dispatch.Result half = Dispatch.invoke("cmeTrack", o("{\"onset\":\"2025-09-21T20:00\",\"speed_km_s\":600}"));
+        expect("dispatch: cmeTrack with a speed but no position angle is invalid-arguments: " + half.message(),
+                "invalid-arguments".equals(half.error()) && half.message().contains("with speed_km_s"));
+        expect("dispatch: cmeTrack with a speed of 0 is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeTrack",
+                o("{\"onset\":\"2025-09-21T20:00\",\"speed_km_s\":0,\"position_angle_deg\":225}")).error()));
+        expect("dispatch: cmeTrack with an unknown mode is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cmeTrack",
+                o("{\"onset\":\"2025-09-21T20:00\",\"mode\":\"spin\"}")).error()));
+        expect("dispatch: cometTrack without a designation is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("cometTrack", o("{}")).error()));
+        Dispatch.Result idle = Dispatch.invoke("trackGet", null);
+        expect("dispatch: trackGet with nothing tracked answers tracking false: " + idle.value(), idle.ok() && !idle.value().getBoolean("tracking"));
+        Dispatch.Result stopped = Dispatch.invoke("trackStop", o("{\"restore\":true}"));
+        expect("dispatch: trackStop with nothing tracked is harmless: " + stopped.error(), stopped.ok() && !stopped.value().getBoolean("tracking"));
+        expect("dispatch: layerOpenFiles with no paths is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerOpenFiles", o("{\"paths\":[]}")).error()));
+        Dispatch.Result nofile = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"/no/such/file.fits\"]}"));
+        expect("dispatch: layerOpenFiles on a missing file is invalid-arguments naming it: " + nofile.message(),
+                "invalid-arguments".equals(nofile.error()) && nofile.message().contains("/no/such/file.fits"));
+        expect("dispatch: layerAddPunch at an unknown level is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAddPunch",
+                o("{\"level\":\"9\",\"product\":\"PAM\",\"start\":\"2025-09-21T20:00\",\"end\":\"2025-09-22T20:00\"}")).error()));
+        expect("dispatch: layerAddPunch with end before start is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAddPunch",
+                o("{\"level\":\"3\",\"product\":\"PAM\",\"start\":\"2025-09-22T20:00\",\"end\":\"2025-09-21T20:00\"}")).error()));
         Dispatch.Result view = Dispatch.invoke("viewGet", null);
         expect("dispatch: viewGet answers the projection and lambda: " + view.message() + " " + view.value(),
                 view.ok() && !view.value().optString("projection").isEmpty() && view.value().has("warp_lambda") && view.value().has("zoom"));
