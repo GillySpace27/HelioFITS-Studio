@@ -164,6 +164,30 @@ final class GuiCommands {
                     return new JSONObject();
                 }, () -> true));
 
+        // ---- the Timestamp layer's options, plus a caption line of the caller's own ----
+        CommandRegistry.add(new CommandSpec("timestampSet", "Set the on-canvas timestamp as its layer options do (size, place, clock, the master layer's name) "
+                + "and a caption line of your own under it, e.g. the instruments a composite shows; an empty caption removes it", Effect.WRITE,
+                object("{\"show_name\":{\"type\":\"boolean\",\"description\":\"Append the master layer's name to the time\"},"
+                        + "\"show_clock\":{\"type\":\"boolean\"},\"caption\":{\"type\":\"string\"},"
+                        + "\"scale\":{\"type\":\"integer\",\"description\":\"Text size, as the options' slider\"},"
+                        + "\"offset_x\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1,\"description\":\"0 left, 1 right\"},"
+                        + "\"offset_y\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1,\"description\":\"0 bottom, 1 top\"}}"),
+                out("{}"), args -> {
+                    org.helioviewer.jhv.layers.TimestampLayer ts = org.helioviewer.jhv.layers.Layers.getLayers().stream()
+                            .filter(org.helioviewer.jhv.layers.TimestampLayer.class::isInstance).map(org.helioviewer.jhv.layers.TimestampLayer.class::cast)
+                            .findFirst().orElseThrow(() -> new IllegalArgumentException("no Timestamp layer in this scene"));
+                    JSONObject patch = new JSONObject();
+                    String[][] keys = {{"show_name", "showName"}, {"show_clock", "showClock"}, {"caption", "caption"},
+                            {"scale", "scale"}, {"offset_x", "offsetX"}, {"offset_y", "offsetY"}};
+                    for (String[] k : keys)
+                        if (args.has(k[0]))
+                            patch.put(k[1], args.get(k[0]));
+                    ts.apply(patch);
+                    org.helioviewer.jhv.layers.Layers.fireLayerUpdated(ts);
+                    DisplayController.render(1);
+                    return new JSONObject();
+                }, () -> true));
+
         // ---- the View menu's switches, and the Colour palette's HDR controls ----
         CommandRegistry.add(new CommandSpec("displaySet", "Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR "
                 + "brightness, mapping and knee of the View menu and the Colour palette", Effect.WRITE,

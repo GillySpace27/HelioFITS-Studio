@@ -57,6 +57,7 @@ final class TrackCommands {
                 object("{\"onset\":{\"type\":\"string\",\"description\":\"UTC onset; alone, the cmeList CME nearest it (within 30 minutes)\"},"
                         + "\"speed_km_s\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"With position_angle_deg: track this front instead of a catalogued one\"},"
                         + "\"position_angle_deg\":{\"type\":\"number\",\"minimum\":0,\"maximum\":360,\"description\":\"Counterclockwise from solar north. Alone (no speed): pick the catalogued CME nearest this angle among those within 30 minutes of onset\"},"
+                        + "\"hold_after\":{\"type\":\"string\",\"description\":\"UTC time after onset from which the view stops following: the front then runs on across a still field and off its edge, the marker still on it\"},"
                         + MODE + "}", "onset"),
                 out("{\"onset\":{\"type\":\"string\"},\"speed_km_s\":{\"type\":\"number\"},\"position_angle_deg\":{\"type\":\"number\"},"
                         + "\"mode\":{\"type\":\"string\"},\"catalogued\":{\"type\":\"boolean\"}}"),
@@ -156,6 +157,18 @@ final class TrackCommands {
         if (speed && !angle)
             throw new IllegalArgumentException("give position_angle_deg with speed_km_s; position_angle_deg alone picks among catalogued CMEs");
         requireMovie();
+        Long hold = args.has("hold_after") ? time(args.getString("hold_after")) : null;
+        if (hold != null && hold <= onset)
+            throw new IllegalArgumentException("hold_after must be after the onset");
+        JSONObject out = engageTrack(args, mode, onset, speed, angle);
+        if (hold != null) {
+            CMETracker.setHold(hold);
+            out.put("hold_after", TimeUtils.format(hold));
+        }
+        return out;
+    }
+
+    private static JSONObject engageTrack(JSONObject args, CMETracker.Mode mode, long onset, boolean speed, boolean angle) {
         JSONObject out = new JSONObject().put("mode", mode(mode));
         if (speed) {
             double v = args.getDouble("speed_km_s"), pa = args.getDouble("position_angle_deg");

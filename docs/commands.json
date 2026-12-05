@@ -3230,6 +3230,10 @@
           "onset": {
             "description": "UTC onset; alone, the cmeList CME nearest it (within 30 minutes)",
             "type": "string"
+          },
+          "hold_after": {
+            "description": "UTC time after onset from which the view stops following: the front then runs on across a still field and off its edge, the marker still on it",
+            "type": "string"
           }
         },
         "required": ["onset"]
@@ -4186,6 +4190,48 @@
       },
       "name": "layerShow",
       "description": "Show or hide a layer by name, as its checkbox in the sidebar does (image layers, Grid, Viewpoint, Timestamp and the other overlays)",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "show_name": {
+            "description": "Append the master layer's name to the time",
+            "type": "boolean"
+          },
+          "show_clock": {"type": "boolean"},
+          "caption": {"type": "string"},
+          "scale": {
+            "description": "Text size, as the options' slider",
+            "type": "integer"
+          },
+          "offset_x": {
+            "maximum": 1,
+            "description": "0 left, 1 right",
+            "type": "number",
+            "minimum": 0
+          },
+          "offset_y": {
+            "maximum": 1,
+            "description": "0 bottom, 1 top",
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": []
+      },
+      "name": "timestampSet",
+      "description": "Set the on-canvas timestamp as its layer options do (size, place, clock, the master layer's name) and a caption line of your own under it, e.g. the instruments a composite shows; an empty caption removes it",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false

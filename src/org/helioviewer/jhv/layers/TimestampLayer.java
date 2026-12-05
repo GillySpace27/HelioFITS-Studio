@@ -68,6 +68,7 @@ public final class TimestampLayer extends AbstractLayer {
     // viewport and still does. On for a fresh layer; a session saved before the option has no
     // key and reads it as off, so it draws exactly what it drew.
     private boolean showName = true;
+    private String caption = ""; // a line of the user's own under the timestamp, e.g. the instruments shown
     // The text and dial colour; null is the historical light grey, which then draws exactly as it
     // always has (Colors.LightGrayFloat for the text, Colors.LightGray for the dial) and writes no
     // "color" key, so a session saved without a choice reads the same in an older build.
@@ -98,6 +99,8 @@ public final class TimestampLayer extends AbstractLayer {
         jo.put("offsetY", offsetY);
         jo.put("showClock", showClock);
         jo.put("showName", showName);
+        if (!caption.isEmpty())
+            jo.put("caption", caption);
         jo.put("showVersion", showVersion);
         jo.put("showProjection", showProjection);
         jo.put("showFilter", showFilter);
@@ -105,6 +108,15 @@ public final class TimestampLayer extends AbstractLayer {
         jo.put("showScaling", showScaling);
         if (color != null)
             jo.put("color", toHex(color));
+    }
+
+    /** timestampSet: any of the keys this layer saves, applied over what it has now. */
+    public void apply(JSONObject patch) {
+        JSONObject jo = new JSONObject();
+        serialize(jo);
+        for (String k : patch.keySet())
+            jo.put(k, patch.get(k));
+        deserialize(jo);
     }
 
     private void deserialize(JSONObject jo) {
@@ -122,6 +134,7 @@ public final class TimestampLayer extends AbstractLayer {
         offsetY = Math.clamp(jo.optDouble("offsetY", offsetY), 0, 1);
         showClock = jo.optBoolean("showClock", showClock);
         showName = jo.optBoolean("showName", false);
+        caption = jo.optString("caption", "");
         showVersion = jo.optBoolean("showVersion", showVersion);
         showProjection = jo.optBoolean("showProjection", showProjection);
         showFilter = jo.optBoolean("showFilter", showFilter);
@@ -262,7 +275,7 @@ public final class TimestampLayer extends AbstractLayer {
      * which is the default, it allocates nothing at all.
      */
     private List<String> annotationLines(MapView mv, Viewport vp, Position viewpoint) {
-        if (!(showVersion || showProjection || showScaling || showFilter || showObserver || showCredit))
+        if (!(showVersion || showProjection || showScaling || showFilter || showObserver || showCredit || !caption.isEmpty()))
             return List.of();
 
         List<String> lines = new ArrayList<>(5);
@@ -283,6 +296,8 @@ public final class TimestampLayer extends AbstractLayer {
         }
         if (showCredit)
             lines.add(creditLine());
+        if (!caption.isEmpty())
+            lines.add(caption);
         return lines;
     }
 
