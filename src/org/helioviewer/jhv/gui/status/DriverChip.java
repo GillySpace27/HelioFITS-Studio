@@ -111,7 +111,7 @@ public final class DriverChip extends StatusPanel.StatusPlugin implements Interf
 
         Show() {
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            addMouseListener(new MouseAdapter() {
+            addMouseListener(new MouseAdapter() { // api: none: brings the driving app forward for the person watching; the driver is the script itself
                 @Override
                 public void mouseClicked(MouseEvent e) {
                     if (peer != null)

@@ -530,7 +530,7 @@ public final class WelcomeDialog {
         right.add(settings);
         JButton close = new JButton("Close");
         describe(close, "Close", "Close this window and change nothing: no session is loaded or started");
-        close.addActionListener(e -> dialog.dispose());
+        close.addActionListener(e -> dialog.dispose()); // api: none: closes the Welcome window; a script has no Welcome window to close
         right.add(Box.createHorizontalStrut(8));
         right.add(close);
         row.add(right, BorderLayout.LINE_END);
