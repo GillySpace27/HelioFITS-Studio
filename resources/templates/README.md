@@ -33,3 +33,15 @@ with the PUNCH file list replaced by a query. The thumbnail is a frame of Gilly'
 AIA 193 with LASCO C2 and C3 (Helioviewer source ids 11, 4 and 5) in the Helioradial projection at
 warp lambda -0.5, newest two hours. The thumbnail is a schematic, not a rendering of data: replace
 it with a Save as Template thumbnail from a real scene.
+
+## cme-warp-tracker
+
+One CME followed outward with warp tracking: PUNCH PTM (SDAC, level 3, newest version, 8 min),
+LASCO C2 and C3 (NRL, lz, 12 min, RHEF in the PUNCH colour table, C3 cut at 24 solar radii) and
+AIA 304 (ROB Helioviewer, source 13, 5 min) in Helioradial. Its time rule is `ask`, two days to
+begin with. Tracking is not part of a session, so the description tells the user to Track CME
+and choose Warp; playback is Swing and Record is one loop at 16:9, so the export is one
+forward-and-back pass. Built from coronagraph-ladder with the settings of Gilly's Curly movie for
+Sarah Gibson's AGU talk (2025-09-21 CME), minus its half-disk wedge, which was aimed at that one
+event. The archive PTM is not the f-corona-subtracted product that movie used. The thumbnail is
+a frame of that movie's warp version.
