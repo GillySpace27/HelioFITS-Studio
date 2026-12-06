@@ -131,7 +131,7 @@ final class ImageLayerRenderingPanel extends JPanel {
         // Only a LASCO frame with a published monthly image has one, so the section shows itself
         // once such a frame has been decoded (updateBadges).
         backgroundSection = new LayerSection("Background", "layer_background",
-                FilterRowLayout.rows(backgroundPanel.switchRow(), backgroundPanel.modeRow(), backgroundPanel.fileARow(),
+                FilterRowLayout.rows(backgroundPanel.switchRow(), backgroundPanel.modeRow(), backgroundPanel.buildRow(), backgroundPanel.fileARow(),
                         backgroundPanel.fileBRow(), backgroundPanel.statusRow()), true,
                 () -> backgroundSummary(layer), () -> {
             revertBackground(layer);
