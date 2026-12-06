@@ -23,6 +23,8 @@ import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -45,10 +47,13 @@ import org.helioviewer.jhv.gui.component.Palette;
 import org.helioviewer.jhv.gui.component.SplitButton;
 import org.helioviewer.jhv.gui.component.TerminatedFormatterFactory;
 import org.helioviewer.jhv.image.fourier.FourierFilter;
+import org.helioviewer.jhv.image.fourier.FrameStack;
 import org.helioviewer.jhv.image.fourier.FourierParams;
 import org.helioviewer.jhv.image.fourier.FourierPreview;
 import org.helioviewer.jhv.image.fourier.NoiseGateParams;
 import org.helioviewer.jhv.image.fourier.SequenceParams;
+import org.helioviewer.jhv.image.fourier.TemporalParams;
+import org.helioviewer.jhv.image.fourier.TemporalRank;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
 import org.helioviewer.jhv.thread.AppThread;
@@ -69,14 +74,14 @@ import com.formdev.flatlaf.FlatClientProperties;
  */
 public class SequencePanel implements FilterDetails {
 
-    private static final String OFF = "Off", RADIAL = "Radial velocity", ANGULAR = "Angular velocity", GATE = "Noise gate";
+    private static final String OFF = "Off", RADIAL = "Radial velocity", ANGULAR = "Angular velocity", GATE = "Noise gate", TEMPORAL = "Temporal statistic";
     private static final double DEG_PER_HOUR = 3600 * 180 / Math.PI; // rad/s to deg/hour
 
     private final ImageLayer layer;
     private final JLabel title = new JLabel("Fourier ", JLabel.RIGHT);
     private final JPanel second = new JPanel(new BorderLayout());
     private final JPanel third = new JPanel(new BorderLayout());
-    private final JComboBox<String> kindCombo = new JComboBox<>(new String[]{OFF, RADIAL, ANGULAR, GATE});
+    private final JComboBox<String> kindCombo = new JComboBox<>(new String[]{OFF, RADIAL, ANGULAR, GATE, TEMPORAL});
     private final SplitButton settingsButton = new SplitButton("…");
     private final JButton applyButton = Buttons.flat("Apply");
     private final JButton openButton = Buttons.flat("Off\u2026");
@@ -122,6 +127,15 @@ public class SequencePanel implements FilterDetails {
     private final JComboBox<Integer> nCombo = new JComboBox<>(new Integer[]{8, 16});
     private final JCheckBox residualBox = new JCheckBox("Show the residual (what was removed)");
     private final JCheckBox radialBox = new JCheckBox("Noise level varies with radius", true);
+
+    // temporal statistic settings
+    private static final String PRESET_CUSTOM = "Custom", PRESET_2OF7 = "2 of 7 (DeForest running filter)", PRESET_MIN5 = "Minus 5% over 36 h (DeForest background)";
+    private final JComboBox<String> presetCombo = new JComboBox<>(new String[]{PRESET_CUSTOM, PRESET_2OF7, PRESET_MIN5});
+    private final JComboBox<String> statCombo = new JComboBox<>(new String[]{"Percentile", "k-th lowest"});
+    private final JSpinner valueSpinner = new JSpinner(new SpinnerNumberModel(5.0, 0.5, 100.0, 0.5));
+    private final JComboBox<String> unitCombo = new JComboBox<>(new String[]{"frames", "hours"});
+    private final JSpinner windowSpinner = new JSpinner(new SpinnerNumberModel(36.0, 0.1, 999.0, 1.0));
+    private final JComboBox<String> outputCombo = new JComboBox<>(new String[]{"Replace the frame by it", "Subtract it from the frame"});
 
     public SequencePanel(ImageLayer _layer) {
         layer = _layer;
@@ -185,8 +199,38 @@ public class SequencePanel implements FilterDetails {
         gate.add(residualBox);
         gate.add(caveat);
 
+        // temporal statistic card: per pixel, a low percentile or the k-th lowest over a window of frames around each one
+        presetCombo.setToolTipText("<html>2 of 7: each pixel becomes its second-lowest over the 7 frames around it (removes transients, keeps slow structure).<br>"
+                + "Minus 5% over 36 h: the frame minus its per-pixel 5th percentile over the 36 hours around it (a running background).<br>"
+                + "For a long window that does not fit in memory, use Background, Build from this movie.");
+        statCombo.setToolTipText("Percentile uses the nearest-rank rule: the lowest valid sample whose rank is at or above the percent. k-th lowest counts from the lowest, 1 being the minimum");
+        outputCombo.setToolTipText("Replace: the statistic is the picture. Subtract: the frame minus the statistic, in the frame's own values, centred on mid-grey");
+        presetCombo.addActionListener(e -> {
+            if (syncing)
+                return;
+            if (PRESET_2OF7.equals(presetCombo.getSelectedItem()))
+                loadTemporal(TemporalParams.twoOfSeven());
+            else if (PRESET_MIN5.equals(presetCombo.getSelectedItem()))
+                loadTemporal(TemporalParams.runningPercentile(5, 36));
+        });
+        statCombo.addActionListener(e -> {
+            if (!syncing)
+                valueSpinner.setModel(statCombo.getSelectedIndex() == 0 ? new SpinnerNumberModel(5.0, 0.5, 100.0, 0.5) : new SpinnerNumberModel(2, 1, 999, 1));
+        });
+        unitCombo.addActionListener(e -> {
+            if (!syncing)
+                windowSpinner.setModel(unitCombo.getSelectedIndex() == 0 ? new SpinnerNumberModel(7, 3, 999, 2) : new SpinnerNumberModel(36.0, 0.1, 999.0, 1.0));
+        });
+        JPanel temporal = new JPanel(new GridLayout(0, 1));
+        temporal.add(row("Preset ", presetCombo));
+        temporal.add(row("Statistic ", statCombo));
+        temporal.add(row("Value ", valueSpinner));
+        temporal.add(row("Window ", windowSpinner, unitCombo));
+        temporal.add(row("Output ", outputCombo));
+
         cardPanel.add(velocity, RADIAL);
         cardPanel.add(gate, GATE);
+        cardPanel.add(temporal, TEMPORAL);
         settings.add(cardPanel, BorderLayout.CENTER);
         readout.setBorder(BorderFactory.createEmptyBorder(4, 2, 2, 2));
         settings.add(readout, BorderLayout.PAGE_END);
@@ -263,12 +307,33 @@ public class SequencePanel implements FilterDetails {
         return params == null ? "Off\u2026" : params.describe() + '\u2026';
     }
 
+    /** Put a preset's values in the widgets, as an edit the person then applies. */
+    private void loadTemporal(TemporalParams t) {
+        syncing = true;
+        try {
+            loadTemporalWidgets(t);
+        } finally {
+            syncing = false;
+        }
+        refresh(layer);
+    }
+
+    private void loadTemporalWidgets(TemporalParams t) {
+        boolean percentile = t.spec().statistic() == TemporalRank.Statistic.PERCENTILE;
+        statCombo.setSelectedIndex(percentile ? 0 : 1);
+        valueSpinner.setModel(percentile ? new SpinnerNumberModel(t.spec().value(), 0.5, 100.0, 0.5) : new SpinnerNumberModel((int) t.spec().value(), 1, 999, 1));
+        boolean frames = t.windowFrames() > 0;
+        unitCombo.setSelectedIndex(frames ? 0 : 1);
+        windowSpinner.setModel(frames ? new SpinnerNumberModel(t.windowFrames(), 3, 999, 2) : new SpinnerNumberModel(t.windowSeconds() / 3600, 0.1, 999.0, 1.0));
+        outputCombo.setSelectedIndex(t.output() == TemporalParams.Output.REPLACE ? 0 : 1);
+    }
+
     private void showCard(String kind) {
-        cards.show(cardPanel, GATE.equals(kind) ? GATE : RADIAL);
+        cards.show(cardPanel, GATE.equals(kind) ? GATE : TEMPORAL.equals(kind) ? TEMPORAL : RADIAL);
         boolean angular = ANGULAR.equals(kind);
         periodLabel.setVisible(angular);
         periodField.setVisible(angular);
-        if (!OFF.equals(kind) && !GATE.equals(kind))
+        if (!OFF.equals(kind) && !GATE.equals(kind) && !TEMPORAL.equals(kind))
             setVelocityFormats(angular ? FourierParams.Kind.ANGULAR : FourierParams.Kind.RADIAL);
     }
 
@@ -327,6 +392,16 @@ public class SequencePanel implements FilterDetails {
         if (OFF.equals(kind) || kind == null)
             return null;
         try {
+            if (TEMPORAL.equals(kind)) {
+                boolean percentile = statCombo.getSelectedIndex() == 0;
+                double value = ((Number) valueSpinner.getValue()).doubleValue();
+                TemporalRank.Spec spec = percentile ? TemporalRank.Spec.percentile(value) : TemporalRank.Spec.rank((int) Math.round(value));
+                double window = ((Number) windowSpinner.getValue()).doubleValue();
+                boolean frames = unitCombo.getSelectedIndex() == 0;
+                int odd = (int) Math.round(window) | 1; // an odd number of frames, centred on the one shown
+                return new TemporalParams(spec, frames ? odd : 0, frames ? 0 : window * 3600,
+                        outputCombo.getSelectedIndex() == 0 ? TemporalParams.Output.REPLACE : TemporalParams.Output.SUBTRACT);
+            }
             if (GATE.equals(kind))
                 return new NoiseGateParams((NoiseGateParams.Model) modelCombo.getSelectedItem(), (NoiseGateParams.Gate) gateCombo.getSelectedItem(),
                         gammaSlider.getValue() / 10., percentileSlider.getValue(), (Integer) nCombo.getSelectedItem(), residualBox.isSelected(),
@@ -383,6 +458,13 @@ public class SequencePanel implements FilterDetails {
         return 2L * (layer.getView().getMaximumFrameNumber() + 1) * data.imageBuffer().width * data.imageBuffer().height;
     }
 
+    private static long[] frameMillis(View view) {
+        long[] times = new long[view.getMaximumFrameNumber() + 1];
+        for (int k = 0; k < times.length; k++)
+            times[k] = view.getFrameTime(k).milli;
+        return times;
+    }
+
     // Working set of the job on this layer, in bytes, for the budget check and the readout.
     private long estimateBytes(SequenceParams params) {
         View view = layer.getView();
@@ -391,6 +473,10 @@ public class SequencePanel implements FilterDetails {
         long pixels = data == null ? 1L << 20 : (long) data.imageBuffer().width * data.imageBuffer().height;
         if (params instanceof FourierParams f)
             return 4L * f.nR() * f.nPhi() * Integer.highestOneBit(Math.max(1, frames) * 2 - 1) + 3 * 4 * pixels;
+        if (params instanceof TemporalParams t) {
+            long window = t.windowFrames() > 0 ? t.windowFrames() : Math.max(1, Math.round(t.windowSeconds() / Math.max(1, FrameStack.medianCadence(frameMillis(view)))));
+            return 4L * Math.min(window, frames) * pixels;
+        }
         return 4L * 2 * 288 * 288 * (frames + 32) + 33L << 20;
     }
 
@@ -411,7 +497,13 @@ public class SequencePanel implements FilterDetails {
         if (gap > 2 * dt)
             sb.append(" (largest gap ").append(humanizeSeconds(gap)).append(')');
         View.ImageData data = layer.getImageData();
-        if (data != null && !OFF.equals(kind) && !GATE.equals(kind)) {
+        if (data != null && TEMPORAL.equals(kind) && paramsFromWidgets() instanceof TemporalParams t) {
+            long window = t.windowFrames() > 0 ? t.windowFrames() : Math.max(1, Math.round(t.windowSeconds() / Math.max(1, dt)));
+            long bytes = 4L * window * data.imageBuffer().width * data.imageBuffer().height;
+            sb.append(String.format("<br>about %d frames per window, %.1f GB held while it runs", window, bytes / 1e9));
+            if (bytes > Runtime.getRuntime().maxMemory() / 2)
+                sb.append("<br>too large for memory: use Background, Build from this movie");
+        } else if (data != null && !OFF.equals(kind) && !GATE.equals(kind)) {
             double kmPerPixel = data.metaData().getUnitPerPixelY() * FourierParams.KM_PER_RSUN;
             int nR = Math.min((Integer) nRCombo.getSelectedItem(), Math.min(data.imageBuffer().width, data.imageBuffer().height) / 2);
             int nT = Integer.highestOneBit(frames * 2 - 1);
@@ -668,6 +760,9 @@ public class SequencePanel implements FilterDetails {
             nCombo.setSelectedItem(g.n());
             residualBox.setSelected(g.residual());
             radialBox.setSelected(g.radialBands() > 0);
+        } else if (params instanceof TemporalParams t) {
+            kindCombo.setSelectedItem(TEMPORAL);
+            loadTemporalWidgets(t);
         } else if (params instanceof FourierParams f) {
             boolean angular = f.kind() == FourierParams.Kind.ANGULAR;
             kindCombo.setSelectedItem(angular ? ANGULAR : RADIAL);
