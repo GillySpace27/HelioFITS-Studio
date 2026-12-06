@@ -205,7 +205,7 @@ public final class GuiApiParityCheck {
             Map.entry("org/helioviewer/jhv/layers/filters/LUTPanel.java", 3),
             Map.entry("org/helioviewer/jhv/layers/filters/PlanePanel.java", 1),
             Map.entry("org/helioviewer/jhv/layers/filters/RangeSliderFilterPanel.java", 3),
-            Map.entry("org/helioviewer/jhv/layers/filters/SequencePanel.java", 10),
+            Map.entry("org/helioviewer/jhv/layers/filters/SequencePanel.java", 13), // the temporal statistic card; the same filter is set through the sequence JSON command
             Map.entry("org/helioviewer/jhv/layers/filters/SliderFilterPanel.java", 1),
             Map.entry("org/helioviewer/jhv/layers/fov/FOVTreePane.java", 9),
             Map.entry("org/helioviewer/jhv/layers/selector/CometLayerOptions.java", 8),

@@ -1,0 +1,42 @@
+# Background subtraction for PUNCH and other FITS layers
+
+How Studio carries the running-background recipe used for PUNCH movies (a per-pixel low
+percentile over a long window, taken off each frame; optionally a running 2-of-7 temporal
+filter first). Everything here is visualization of the frames' own values, not a calibrated
+radiance.
+
+## Pieces
+
+| Piece | Where | What it does |
+|---|---|---|
+| Rank and percentile statistic | `TemporalRank` | Nearest-rank percentile or k-th lowest over valid samples. 5% and 2-of-7 are the same code with different arguments. |
+| Delayed difference | Difference panel, "delay" | Running difference against the frame N earlier (1 to 64). Display values, like the other difference modes. |
+| Temporal statistic filter | Filters, Sequence, "Temporal statistic" | Replace each frame by, or subtract from it, the per-pixel statistic over a window of frames (a count or hours). Presets: 2 of 7; minus 5% over 36 h. Held in memory, so a long window needs the next row. |
+| Derived opB plane | Plane chooser | sqrt(Polar_pB^2 + Polar_pBp^2), planes found by OBSLAYR name. |
+| Background file or pair | Background, Source | A FITS file, or two dated files blended in time, taken off in the frame's own values. |
+| Background from this movie | Background, "Build from this movie..." | Builds a set of backgrounds from the layer's own frames, strip by strip so memory stays bounded. |
+
+## Build from this movie
+
+Scope (the default is the first):
+
+- Every N hours, blended in time (default 1 h): a background at each step, each frame takes
+  off the two around its time, as LASCO's interpolated background does. Fast.
+- Every frame (exact): one background per frame from its own window. As slow as the frames are many.
+- One for the whole video: a single background, the same for all frames (a base, not a running, subtraction).
+
+Window (default 36 h, centred) and statistic (percentile, default 5, or k-th lowest) are set in
+the same dialog. The set is a folder of float FITS files with HFB* cards and a `background.json`
+manifest that records the scope, stride, window, statistic and the nearest-rank rule.
+
+## Reproducing from a record
+
+The .hfrec holds an `instrument_correction` step with the mode, the recipe and each file's
+SHA-256 (a set by a hash over its files' hashes), and a pinned `inputs_external` entry per file.
+The background files are not yet bundled inside the record: keep them with it.
+
+## Not done yet
+
+- Bundling the background files into exported records and session archives.
+- A `layerBackgroundBuild` command (the build button has no API equivalent yet).
+- Nothing here has been checked against a real PUNCH file or on a real display.
