@@ -42,7 +42,12 @@ public final class FITSImage {
 
     /** @param background where that background comes from: NRL's monthly images or the user's own files */
     public static URIView.SourceInfo readInfo(File file, int plane, boolean subtractBackground, LascoBackground.Choice background) throws Exception {
-        FITSData data = readData(file, plane, subtractBackground, background);
+        return readInfo(file, plane, subtractBackground, background, "");
+    }
+
+    /** @param derived "" or "opB": see {@link #polarPlanes} */
+    public static URIView.SourceInfo readInfo(File file, int plane, boolean subtractBackground, LascoBackground.Choice background, String derived) throws Exception {
+        FITSData data = readData(file, plane, subtractBackground, background, derived);
         return new URIView.SourceInfo(getHeaderAsXML(data.header()), data.width(), data.height(), null,
                 data.calculateClipSet(), planeLabels(data.header()));
     }
@@ -55,7 +60,7 @@ public final class FITSImage {
     }
 
     public static ImageBuffer decode(File file, ImageFilter filter, ImageProcessingSettings.FITSParameters state, @Nullable ClipSet.Range clipRange) throws Exception {
-        return readData(file, state.plane(), state.subtractBackground(), state.background()).decode(filter, state, clipRange);
+        return readData(file, state.plane(), state.subtractBackground(), state.background(), state.derived()).decode(filter, state, clipRange);
     }
 
     static FITSData readData(File file, int plane) throws Exception { // package-private for FrameBench's stage timing
@@ -67,6 +72,10 @@ public final class FITSImage {
     }
 
     static FITSData readData(File file, int plane, boolean subtractBackground, LascoBackground.Choice background) throws Exception {
+        return readData(file, plane, subtractBackground, background, "");
+    }
+
+    static FITSData readData(File file, int plane, boolean subtractBackground, LascoBackground.Choice background, String derived) throws Exception {
         org.helioviewer.jhv.activity.Activity.event(org.helioviewer.jhv.activity.Activity.Kind.DISK, "fits", "read " + file.getName() + " plane " + plane);
         try (Fits f = new Fits(file)) {
             BasicHDU<?> hdu = findHDU(f);
@@ -82,6 +91,31 @@ public final class FITSImage {
             double bscale = header.getDoubleValue(Standard.BSCALE, 1);
             if (!(pixels instanceof byte[]) && (!Double.isFinite(bzero) || !Double.isFinite(bscale)))
                 throw new Exception("Invalid FITS BZERO/BSCALE");
+
+            int[] polar = ImageProcessingSettings.OPB.equals(derived) ? polarPlanes(header) : null;
+            if (polar != null) {
+                // opB = sqrt(pB^2 + pB'^2), from the two planes the file names, in physical values.
+                // The planes are found by OBSLAYR name and never by position, and a pixel that is
+                // blank, NaN or infinite in either is bad in the result.
+                Object a = readFlatPixels(hdu, axes, polar[0]), b = readFlatPixels(hdu, axes, polar[1]);
+                int count = axes[0] * axes[1];
+                float[] opB = new float[count];
+                for (int i = 0; i < count; i++) {
+                    double x = rawAt(a, i), y = rawAt(b, i);
+                    if (Double.isNaN(x) || Double.isNaN(y) || (hasBlank && (x == blank || y == blank))) {
+                        opB[i] = BAD_PIXEL;
+                        continue;
+                    }
+                    x = bzero + x * bscale;
+                    y = bzero + y * bscale;
+                    double v = Math.sqrt(x * x + y * y);
+                    opB[i] = Double.isFinite(v) ? (float) v : BAD_PIXEL;
+                }
+                pixels = opB;
+                hasBlank = false; // bad pixels already carry the BAD_PIXEL sentinel
+                bzero = 0;
+                bscale = 1;
+            }
 
             // The background comes off here, in DN and before anything is normalized, because that is
             // the only place the numbers still mean what the instrument measured. Doing it later, on
@@ -179,6 +213,22 @@ public final class FITSImage {
             case double[] p -> p[i];
             default -> Double.NaN;
         };
+    }
+
+    /**
+     * The indexes of the planes a PUNCH polarized cube names Polar_pB and Polar_pBp (OBSLAYRn), as
+     * {pB, pBp}, or null when either name is absent. By name, never by position.
+     */
+    @Nullable
+    static int[] polarPlanes(Header header) {
+        List<String> labels = planeLabels(header);
+        int pb = labels.indexOf("Polar_pB"), pbp = labels.indexOf("Polar_pBp");
+        return pb < 0 || pbp < 0 ? null : new int[]{pb, pbp};
+    }
+
+    /** True when the file is a PUNCH polarized cube that has both planes opB is built from. */
+    public static boolean hasPolarPlanes(List<String> planeNames) {
+        return planeNames.contains("Polar_pB") && planeNames.contains("Polar_pBp");
     }
 
     private static BasicHDU<?> findHDU(Fits fits) throws Exception {

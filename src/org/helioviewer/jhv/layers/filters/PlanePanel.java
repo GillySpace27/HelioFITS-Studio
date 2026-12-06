@@ -30,12 +30,18 @@ public final class PlanePanel implements FilterDetails, ImageProcessingSettings.
      * <p>The index rides along rather than being looked up from the label, so a file that names
      * two of its images the same still selects the one that was clicked.
      */
-    public record PlaneOption(int index, String label) {
+    public record PlaneOption(int index, String label, boolean derived) {
+        public PlaneOption(int index, String label) {
+            this(index, label, false);
+        }
+
         @Override
         public String toString() {
-            return (index + 1) + ".  " + label;
+            return derived ? label : (index + 1) + ".  " + label;
         }
     }
+
+    private static final String OPB_LABEL = "opB = sqrt(pB^2 + pB'^2)  (derived)";
 
     private final ImageProcessingSettings state;
     private final Runnable onPlaneChanged;
@@ -48,12 +54,17 @@ public final class PlanePanel implements FilterDetails, ImageProcessingSettings.
     public PlanePanel(ImageProcessingSettings _state, Runnable _onPlaneChanged) {
         state = _state;
         onPlaneChanged = _onPlaneChanged;
-        combo.setToolTipText("Which image inside the file this layer shows; changing it reads the frames again");
+        combo.setToolTipText("<html>Which image inside the file this layer shows; changing it reads the frames again.<br>"
+                + "opB is derived here from the file's pB and pB' images. The PUNCH team's v0m guidance: use it where artifacts dominate,<br>"
+                + "and pB or pB' where noise dominates.");
         combo.addActionListener(e -> {
-            if (syncing || !(combo.getSelectedItem() instanceof PlaneOption option)
-                    || option.index() == state.fitsParameters().plane())
+            if (syncing || !(combo.getSelectedItem() instanceof PlaneOption option))
+                return;
+            boolean wantsOpB = option.derived();
+            if (option.index() == state.fitsParameters().plane() && wantsOpB == !state.fitsParameters().derived().isEmpty())
                 return;
             state.setPlane(option.index());
+            state.setDerived(wantsOpB ? ImageProcessingSettings.OPB : "");
             onPlaneChanged.run(); // the clip set is sampled per image, so the frames must be re-read
         });
         filler.setOpaque(false);
@@ -80,12 +91,17 @@ public final class PlanePanel implements FilterDetails, ImageProcessingSettings.
                 combo.removeAllItems();
                 for (int i = 0; i < planes.size(); i++)
                     combo.addItem(new PlaneOption(i, planes.get(i)));
+                if (org.helioviewer.jhv.view.uri.FITSImage.hasPolarPlanes(planes))
+                    combo.addItem(new PlaneOption(planes.indexOf("Polar_pB"), OPB_LABEL, true));
             }
             // A file with one image still offers it, so the row reads the same everywhere; there
             // is simply nothing else in the list to pick.
             combo.setEnabled(planes.size() > 1);
             int plane = state.fitsParameters().plane();
-            if (plane < combo.getItemCount())
+            boolean opB = !state.fitsParameters().derived().isEmpty() && combo.getItemCount() > planes.size();
+            if (opB)
+                combo.setSelectedIndex(combo.getItemCount() - 1);
+            else if (plane < combo.getItemCount())
                 combo.setSelectedIndex(plane);
         } finally {
             syncing = false;
