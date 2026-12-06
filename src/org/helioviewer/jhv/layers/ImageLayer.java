@@ -366,6 +366,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
             return;
         view.clearCache();
         imageData = prevImageData = baseImageData = null;
+        reference.clear();
         DisplayController.render(1);
     }
 
@@ -758,6 +759,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         view.abolish();
 
         imageData = prevImageData = baseImageData = null;
+        reference.clear();
     }
 
     @Override
@@ -930,8 +932,19 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
             GLSLImageShader.drawImage();
     }
 
+    private final DifferenceReference reference = new DifferenceReference();
+
     private View.ImageData comparisonImageData() {
-        return displaySettings.getDifferenceMode() == DifferenceMode.Base ? baseImageData : prevImageData;
+        DifferenceMode mode = displaySettings.getDifferenceMode();
+        if (mode == DifferenceMode.Base)
+            return baseImageData;
+        int delay = displaySettings.getDifferenceDelay();
+        if (mode == DifferenceMode.Running && delay > 1 && imageData != null) {
+            int back = Math.max(view.getCurrentFrameNumber() - delay, 0);
+            View.ImageData earlier = reference.at(view.getFrameTime(back).milli);
+            return earlier == null ? imageData : earlier; // grey until delay frames have played
+        }
+        return prevImageData;
     }
 
     @Override
@@ -1010,6 +1023,10 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         }
 
         imageData = newImageData;
+        if (displaySettings.getDifferenceMode() == DifferenceMode.Running && displaySettings.getDifferenceDelay() > 1)
+            reference.shown(newMilli, newImageData, displaySettings.getDifferenceDelay() + 1);
+        else
+            reference.clear();
         // A categorical map is unreadable without its legend, so show it unless told otherwise.
         displaySettings.setShowColorbarDefault(newImageData.metaData().isIndexedSurfaceMap());
     }
@@ -1076,6 +1093,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
             retained.add(prevImageData.imageBuffer());
         if (baseImageData != null)
             retained.add(baseImageData.imageBuffer());
+        reference.collect(retained);
     }
 
     @Nonnull

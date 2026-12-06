@@ -89,6 +89,10 @@ public final class ExportReplayCheck {
         expect("a note says what was done", notes.size() == 1 && notes.get(0).contains("first output frame"));
 
         expect("a base difference needs frame 0 too", ExportReplay.framesNeeded("Base", false, 4, 9).equals(java.util.Set.of(0, 4)));
+        expect("framesNeeded: running with delay 5 reads 5 back, never below 0", ExportReplay.framesNeeded("Running", 5, false, 7, 20).equals(java.util.Set.of(2, 7))
+                && ExportReplay.framesNeeded("Running", 5, false, 3, 20).equals(java.util.Set.of(0, 3)));
+        expect("framesNeeded: delay is ignored by Base and None", ExportReplay.framesNeeded("Base", 5, false, 7, 20).equals(java.util.Set.of(0, 7))
+                && ExportReplay.framesNeeded("None", 5, false, 7, 20).equals(java.util.Set.of(7)));
         expect("a sequence filter needs every frame", ExportReplay.framesNeeded("None", true, 2, 3).size() == 4);
 
         Path dir = Files.createTempDirectory("replaycheck");
