@@ -454,10 +454,88 @@ public final class ProcessingRecord {
                         list.put(external("other", name + " (" + simple + ")", null, null, false, "Not pinned by content: a model file or a live feed can differ between runs."));
                 }
         for (Object o : layers)
-            if (o instanceof JSONObject l && l.optBoolean("enabled", true) && hasStep(l, "instrument_correction"))
-                list.put(external("background", l.optString("name") + ": NRL monthly background", null, null, false,
-                        "Fetched when the frame was decoded; the array used is not hashed in this record."));
+            if (o instanceof JSONObject l && l.optBoolean("enabled", true) && hasStep(l, "instrument_correction")) {
+                JSONArray own = ownBackgroundFiles(l);
+                if (own == null)
+                    list.put(external("background", l.optString("name") + ": NRL monthly background", null, null, false,
+                            "Fetched when the frame was decoded; the array used is not hashed in this record."));
+                else
+                    for (Object f : own) {
+                        JSONObject file = (JSONObject) f;
+                        String sha = file.isNull("sha256") ? null : file.getString("sha256");
+                        list.put(external("background", l.optString("name") + ": " + file.getString("name"), null, sha, sha != null,
+                                sha == null ? "The background file could not be read when the record was made." : "Pinned by SHA-256; the file is not inside this record."));
+                    }
+            }
         return list;
+    }
+
+    /**
+     * The background step for a frame that is not LASCO: a file, a dated pair or a set built from the movie, taken off in
+     * the frame's own values. Each file is pinned by its SHA-256 (a set by the hash of its files' hashes), so a replay can
+     * say whether it has the same one; the files are not inside the record. Null when nothing is taken off.
+     */
+    @Nullable
+    private static JSONObject backgroundStep(JSONObject p, @Nullable JSONObject fitsRequest) {
+        String mode = p.optString("backgroundMode");
+        if (!p.optBoolean("subtractBackground") || fitsRequest != null && "LASCO".equals(fitsRequest.optString("archive")))
+            return null;
+        if (!List.of("LOCAL_FILE", "LOCAL_PAIR", "MOVIE_SERIES").contains(mode) || p.optString("backgroundFileA").isEmpty())
+            return null;
+        JSONArray files = new JSONArray();
+        JSONObject params = new JSONObject().put("background", "taken off in the frame's own values").put("mode", mode).put("files", files);
+        if ("MOVIE_SERIES".equals(mode)) {
+            File manifest = new File(p.getString("backgroundFileA"));
+            List<String> hashes = new ArrayList<>();
+            try {
+                JSONObject json = new JSONObject(Files.readString(manifest.toPath(), StandardCharsets.UTF_8));
+                params.put("recipe", json.optJSONObject("recipe") == null ? JSONObject.NULL : json.getJSONObject("recipe"));
+                hashes.add(fileSha256(manifest));
+                for (Object e : json.getJSONArray("entries"))
+                    hashes.add(fileSha256(new File(manifest.getParentFile(), ((JSONObject) e).getString("file"))));
+                files.put(new JSONObject().put("name", manifest.getName()).put("sha256", setHash(hashes)));
+            } catch (IOException | RuntimeException e) {
+                files.put(new JSONObject().put("name", manifest.getName()).put("sha256", JSONObject.NULL));
+            }
+        } else {
+            for (String key : new String[]{"backgroundFileA", "backgroundFileB"}) {
+                String path = p.optString(key);
+                if (path.isEmpty())
+                    continue;
+                String sha = null;
+                try {
+                    sha = fileSha256(new File(path));
+                } catch (IOException | RuntimeException ignored) {
+                    // moved or unreadable: recorded as not pinned
+                }
+                files.put(new JSONObject().put("name", new File(path).getName()).put("sha256", sha == null ? JSONObject.NULL : sha));
+            }
+        }
+        return step("instrument_correction", "decode", params).put("automatic", false).put("implementation", "hfstudio-java")
+                .put("caveat", "Subtracted from BZERO + raw x BSCALE in the frame's own units, with no exposure normalization; a pair is blended by"
+                        + " DATE-OBS and a set by the two centres around the frame's time. The background files are pinned by hash and are not inside this record.");
+    }
+
+    private static String fileSha256(File file) throws IOException {
+        try (java.io.InputStream in = Files.newInputStream(file.toPath())) {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[1 << 16];
+            for (int n; (n = in.read(buf)) > 0; )
+                md.update(buf, 0, n);
+            return HexFormat.of().formatHex(md.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The files of a layer's own-background step, or null when its correction is NRL's. */
+    @Nullable
+    private static JSONArray ownBackgroundFiles(JSONObject layer) {
+        for (Object s : layer.optJSONArray("steps") == null ? new JSONArray() : layer.getJSONArray("steps"))
+            if (s instanceof JSONObject so && "instrument_correction".equals(so.optString("op")) && so.optJSONObject("params") != null
+                    && so.getJSONObject("params").optJSONArray("files") != null)
+                return so.getJSONObject("params").getJSONArray("files");
+        return null;
     }
 
     private static boolean hasStep(JSONObject layer, String op) {
@@ -670,6 +748,9 @@ public final class ProcessingRecord {
                         .put("automatic", true).put("implementation", "hfstudio-java")
                         .put("caveat", "Applied by the decoder to frames whose header is SOHO LASCO (FITSImage.subtractBackground); a frame whose"
                                 + " background could not be fetched is shown uncorrected. Result in DN per second."));
+            JSONObject own = backgroundStep(p, fr);
+            if (own != null)
+                steps.put(own);
             if (data.has("lascoPointing"))
                 steps.put(step("pointing", "decode", new JSONObject().put("lascoPointing", "lent from a header probe")
                         .put("lascoPointingComplete", data.opt("lascoPointingComplete") == null ? JSONObject.NULL : data.opt("lascoPointingComplete")))

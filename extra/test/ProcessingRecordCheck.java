@@ -454,6 +454,26 @@ public final class ProcessingRecordCheck {
         expect("FITS layer steps in code order: " + ops(a), ops(a).equals(List.of("select_plane", "clip", "stretch", "image_filter",
                 "geometric_mask", "levels", "radial_gain", "difference", "sharpen", "rhef_upsilon", "colormap", "channel_mask", "opacity_blend")));
         expect("a layer that does not decode FITS has no clip or stretch: " + ops(b), !ops(b).contains("clip") && !ops(b).contains("stretch"));
+        // a background of the user's own, or built from the movie, on a layer that is not LASCO: a pinned step and external input
+        Path bgFile = Files.createTempFile("bg", ".fits");
+        Files.writeString(bgFile, "x");
+        JSONObject ownScene = scene(0.45, false);
+        ownScene.getJSONObject("org.helioviewer.jhv.state").getJSONArray("imageLayers").getJSONObject(0).getJSONObject("data")
+                .getJSONObject("imageParams").put("subtractBackground", true).put("backgroundMode", "LOCAL_FILE").put("backgroundFileA", bgFile.toString());
+        JSONObject ownRecord = ProcessingRecord.build(Provenance.session(ownScene, HOME, Instant.parse("2026-10-23T00:00:00Z"), u -> null), live(), null,
+                still, "frame0001.png", "a".repeat(64), HOME, ProcessingRecordCheck::identify, "00000000-0000-4000-8000-000000000002");
+        JSONObject ownLayer = ownRecord.getJSONArray("layers").getJSONObject(0);
+        String xSha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest("x".getBytes()));
+        JSONObject ownStep = stepOf(ownLayer, "instrument_correction");
+        expect("an own background is a step that names the file and its hash", ownStep.getJSONObject("params").getJSONArray("files").getJSONObject(0)
+                .getString("sha256").equals(xSha) && !ownStep.optBoolean("automatic", true));
+        boolean pinned = false;
+        for (Object e : ownRecord.getJSONArray("inputs_external"))
+            if (e instanceof JSONObject j && "background".equals(j.optString("kind")) && xSha.equals(j.optString("sha256")) && j.getBoolean("pinned"))
+                pinned = true;
+        expect("and a pinned external input", pinned);
+        expect("a layer with the default choice has no such step", !ops(r.getJSONArray("layers").getJSONObject(0)).contains("instrument_correction"));
+
         JSONObject clip = stepOf(a, "clip");
         expect("clip carries the bounds actually used",
                 clip.getJSONObject("resolved").getDouble("low") == 12.5 && clip.getJSONObject("resolved").getDouble("high") == 3400.25);

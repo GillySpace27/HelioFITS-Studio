@@ -197,7 +197,7 @@ public final class GuiApiParityCheck {
             Map.entry("org/helioviewer/jhv/gui/time/TimeField.java", 2),
             Map.entry("org/helioviewer/jhv/gui/time/TimeSelectorPanel.java", 7),
             Map.entry("org/helioviewer/jhv/io/DataSourcesTree.java", 1),
-            Map.entry("org/helioviewer/jhv/layers/filters/BackgroundPanel.java", 5),
+            Map.entry("org/helioviewer/jhv/layers/filters/BackgroundPanel.java", 7), // the movie-background build button and its statistic spinner: no layerBackgroundBuild command yet
             Map.entry("org/helioviewer/jhv/layers/filters/ChannelMixerPanel.java", 3),
             Map.entry("org/helioviewer/jhv/layers/filters/ContrastPanel.java", 1),
             Map.entry("org/helioviewer/jhv/layers/filters/DifferencePanel.java", 2), // the Running delay spinner joins the mode radios: no command sets a difference mode yet
