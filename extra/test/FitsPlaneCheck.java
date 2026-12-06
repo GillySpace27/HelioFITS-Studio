@@ -147,7 +147,8 @@ public final class FitsPlaneCheck {
         state.setPlanes(List.of("Polar_B", "Polar_pB", "Polar_pBp"));
         expect("a cube shows the chooser", row.isVisible());
         expect("a cube fills the chooser with its layer names",
-                combo.getItemCount() == 3 && "3.  Polar_pBp".equals(combo.getItemAt(2).toString()));
+                combo.getItemCount() == 4 && "3.  Polar_pBp".equals(combo.getItemAt(2).toString()));
+        expect("a PUNCH polarized cube also offers the derived opB, last", combo.getItemAt(3).derived() && combo.getItemAt(3).toString().startsWith("opB"));
         expect("and starts on the plane the layer is showing", combo.getSelectedIndex() == 0);
 
         state.setPlane(1); // as the dialog does

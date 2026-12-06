@@ -659,7 +659,10 @@ public final class ProcessingRecord {
         boolean rhef = "RHEF".equals(filter) || chain.stages().stream().anyMatch(s -> s.type() == ImageFilter.Type.RHEF && s.strength() > 0);
         JSONArray steps = new JSONArray();
         if (fits) {
-            steps.put(step("select_plane", "decode", params(p, "plane", "planes")));
+            JSONObject selectPlane = step("select_plane", "decode", params(p, "plane", "planes", "derived"));
+            if ("opB".equals(p.optString("derived")))
+                selectPlane.put("caveat", "opB = sqrt(Polar_pB^2 + Polar_pBp^2), planes found by OBSLAYR name");
+            steps.put(selectPlane);
             JSONObject fr = data.optJSONObject("fitsRequest");
             if (fr != null && "LASCO".equals(fr.optString("archive")))
                 steps.put(step("instrument_correction", "decode", new JSONObject().put("OFFSET", "subtracted").put("EXPTIME", "divided")
@@ -823,7 +826,7 @@ public final class ProcessingRecord {
             case "innerMask", "outerMask", "slitLeft", "slitRight", "sectorCenter", "sectorWidth" -> "geometric_mask";
             case "clippingMode", "clippingMin", "clippingMax" -> "clip";
             case "scalingMode", "gamma", "beta", "alpha" -> "stretch";
-            case "plane", "planes" -> "select_plane";
+            case "plane", "planes", "derived" -> "select_plane";
             case "filter", "filterChain" -> "image_filter";
             case "sequence" -> "sequence_filter";
             default -> "";

@@ -61,7 +61,14 @@ public final class ImageProcessingSettings {
             double alpha,
             int plane,
             boolean subtractBackground,
-            LascoBackground.Choice background) {
+            LascoBackground.Choice background,
+            String derived) { // "" or "opB": a channel built from the cube's planes instead of one plane
+
+        public FITSParameters(ClippingMode clippingMode, double clippingMin, double clippingMax, ScalingMode scalingMode,
+                              double gamma, double beta, double alpha, int plane, boolean subtractBackground,
+                              LascoBackground.Choice background) {
+            this(clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, background, "");
+        }
 
         @Nullable
         public ClipSet.Range clipRange(@Nullable ClipSet clipSet) {
@@ -101,6 +108,7 @@ public final class ImageProcessingSettings {
     private int plane; // which image of a datacube this layer shows; 0 unless the file is one
     // Take a LASCO frame's NRL monthly background off before anything else; ignored for every
     // other product. In the parameters, so a frame decoded either way is cached under its own key.
+    private String derived = ""; // see FITSParameters
     private boolean subtractBackground = LascoBackground.subtractByDefault();
     private LascoBackground.Choice background = LascoBackground.Choice.DEFAULT; // which background, when it is on
     private List<String> planes = List.of(); // that cube's layer names, empty unless the file is one
@@ -153,7 +161,7 @@ public final class ImageProcessingSettings {
     }
 
     private FITSParameters createFITSParameters() {
-        return new FITSParameters(clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, background);
+        return new FITSParameters(clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, background, derived);
     }
 
     public void serialize(JSONObject jo) {
@@ -166,6 +174,8 @@ public final class ImageProcessingSettings {
         jo.put("beta", current.beta());
         jo.put("alpha", current.alpha());
         jo.put("plane", current.plane());
+        if (!current.derived().isEmpty())
+            jo.put("derived", current.derived());
         jo.put("subtractBackground", current.subtractBackground());
         jo.put("backgroundMode", current.background().mode().name());
         if (!current.background().fileA().isEmpty())
@@ -191,6 +201,8 @@ public final class ImageProcessingSettings {
         beta = Math.clamp(jo.optDouble("beta", beta), BETA_MIN, BETA_MAX);
         alpha = Math.clamp(jo.optDouble("alpha", alpha), ALPHA_MIN, ALPHA_MAX);
         plane = Math.max(0, jo.optInt("plane", plane));
+        String readDerived = jo.optString("derived", "");
+        derived = readDerived.equals(org.helioviewer.jhv.image.ImageProcessingSettings.OPB) ? readDerived : "";
         subtractBackground = jo.optBoolean("subtractBackground", subtractBackground);
         background = new LascoBackground.Choice(
                 readEnum(LascoBackground.Mode.class, jo.optString("backgroundMode", background.mode().name()), background.mode()),
@@ -270,6 +282,18 @@ public final class ImageProcessingSettings {
         planes = List.copyOf(newPlanes);
         plane = planes.size() < 2 ? 0 : Math.clamp(plane, 0, planes.size() - 1);
         notifyFITSListeners();
+    }
+
+    public static final String OPB = "opB";
+
+    /** A derived channel in place of one plane: "" or {@link #OPB}, which is sqrt(pB^2 + pB'^2) of a PUNCH polarized cube. */
+    public void setDerived(String value) {
+        String v = OPB.equals(value) ? OPB : "";
+        if (derived.equals(v))
+            return;
+        derived = v;
+        notifyFITSListeners();
+        onChange.run();
     }
 
     /** Which image of a datacube to show. A value past the file's last plane decodes plane 0. */

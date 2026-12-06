@@ -492,6 +492,9 @@ final class DataCommands {
             throw new IllegalStateException("frameGet dumps the frame through one filter; this layer chains " + (layer.getFilterChain().size() + 1)
                     + ". Set filter with an empty chain first");
         ImageProcessingSettings.FITSParameters p = layer.getProcessingSettings().fitsParameters();
+        if (!p.derived().isEmpty())
+            throw new IllegalStateException("frameGet dumps one plane of the file; this layer shows a derived channel (" + p.derived()
+                    + "). Choose a plane under Image first");
         String time = TimeUtils.format(view.getFrameTime(frame).milli);
         Path outDir = Path.of(Directories.CACHE.getPath(), "Dumps");
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
