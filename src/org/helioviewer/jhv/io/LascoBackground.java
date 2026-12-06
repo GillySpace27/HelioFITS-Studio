@@ -56,7 +56,8 @@ public final class LascoBackground {
 
     /** Where a layer's background comes from. The NRL modes need the network; the local ones read the user's files. */
     public enum Mode {
-        INTERPOLATED("Auto: NRL, interpolated"), NEAREST("Auto: NRL, nearest"), LOCAL_FILE("Local file"), LOCAL_PAIR("Local pair");
+        INTERPOLATED("Auto: NRL, interpolated"), NEAREST("Auto: NRL, nearest"), LOCAL_FILE("Local file"), LOCAL_PAIR("Local pair"),
+        MOVIE_SERIES("Built from this movie"); // appended: the order is stored by name, never by index
 
         private final String label;
 
@@ -65,7 +66,7 @@ public final class LascoBackground {
         }
 
         public boolean local() {
-            return this == LOCAL_FILE || this == LOCAL_PAIR;
+            return this == LOCAL_FILE || this == LOCAL_PAIR || this == MOVIE_SERIES;
         }
 
         @Override
@@ -159,6 +160,7 @@ public final class LascoBackground {
                 case NEAREST -> wrap(LascoBackground.perSecond(detector, filter, polar, milli, width * height, true));
                 case LOCAL_FILE -> LocalBackground.single(this, choice.fileA());
                 case LOCAL_PAIR -> LocalBackground.pair(this, choice.fileA(), choice.fileB());
+                case MOVIE_SERIES -> throw new Refused("A background built from a movie is taken off in the frames' own values, not LASCO's DN per second");
             };
         }
 

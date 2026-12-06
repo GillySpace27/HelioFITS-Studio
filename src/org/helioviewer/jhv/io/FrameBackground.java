@@ -25,7 +25,7 @@ import nom.tam.image.compression.hdu.CompressedImageHDU;
  */
 public final class FrameBackground {
 
-    private record Loaded(float[] values, int width, int height, long milli, String bunit) {}
+    record Loaded(float[] values, int width, int height, long milli, String bunit) {}
 
     private static final int MAX_CACHED = 8;
     private static final Map<String, Loaded> cache = new LinkedHashMap<>(8, .75f, true) {
@@ -44,6 +44,8 @@ public final class FrameBackground {
      */
     public static LascoBackground.Result resolve(Header frame, int width, int height, LascoBackground.Choice choice) {
         String bunit = text(frame, "BUNIT");
+        if (choice.mode() == LascoBackground.Mode.MOVIE_SERIES)
+            return series(frame, width, height, choice.fileA(), bunit);
         if (choice.mode() == LascoBackground.Mode.LOCAL_FILE) {
             Loaded a = load(choice.fileA(), width, height);
             return new LascoBackground.Result(a.values(), unitNote(bunit, a));
@@ -64,9 +66,23 @@ public final class FrameBackground {
         return new LascoBackground.Result(LascoBackground.mix(first.values(), second.values(), w), note);
     }
 
+    private static LascoBackground.Result series(Header frame, int width, int height, String manifest, String bunit) {
+        MovieBackground.Series s = MovieBackground.readManifest(manifest);
+        long t = LocalBackground.date(frame);
+        int after = 0;
+        while (after < s.milli().length && s.milli()[after] < t)
+            after++;
+        int before = Math.max(0, after - 1);
+        after = Math.min(after, s.milli().length - 1);
+        Loaded a = load(s.file(before).getPath(), width, height), b = load(s.file(after).getPath(), width, height);
+        double w = before == after ? 0 : LascoBackground.weight(s.milli()[before], s.milli()[after], t);
+        String unit = unitNote(bunit, a);
+        return new LascoBackground.Result(before == after ? a.values() : LascoBackground.mix(a.values(), b.values(), w), unit);
+    }
+
     /** "name", or "earlier and later" for a pair, for the status row. */
     public static String describe(LascoBackground.Choice choice) {
-        if (choice.mode() == LascoBackground.Mode.LOCAL_FILE)
+        if (choice.mode() != LascoBackground.Mode.LOCAL_PAIR)
             return new File(choice.fileA()).getName();
         return new File(choice.fileA()).getName() + " and " + new File(choice.fileB()).getName();
     }
@@ -102,7 +118,7 @@ public final class FrameBackground {
         return loaded;
     }
 
-    private static Loaded read(File file) {
+    static Loaded read(File file) {
         try (Fits fits = new Fits(file)) {
             for (BasicHDU<?> hdu : fits.read()) {
                 ImageHDU image = hdu instanceof CompressedImageHDU c ? c.asImageHDU()
