@@ -12,7 +12,7 @@ import org.json.JSONObject;
  * re-download (see ImageLayer.setSequence). Two kinds exist: the velocity filters and the noise
  * gate. The JSON carries a type discriminator so a session restores the right one.
  */
-public sealed interface SequenceParams permits FourierParams, NoiseGateParams {
+public sealed interface SequenceParams permits FourierParams, NoiseGateParams, TemporalParams {
 
     String type();
 
@@ -32,6 +32,7 @@ public sealed interface SequenceParams permits FourierParams, NoiseGateParams {
         SequenceParams p = switch (type) {
             case FourierParams.TYPE -> FourierParams.fromJson(jo);
             case NoiseGateParams.TYPE -> NoiseGateParams.fromJson(jo);
+            case TemporalParams.TYPE -> TemporalParams.fromJson(jo);
             default -> null;
         };
         if (p == null)

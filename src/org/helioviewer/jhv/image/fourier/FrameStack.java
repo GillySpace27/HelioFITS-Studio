@@ -154,6 +154,24 @@ public final class FrameStack {
         return buffer;
     }
 
+    /**
+     * Values on one linear scale for the whole movie: lo maps to the smallest positive half, hi to 1,
+     * NaN to 0, so frames packed with the same lo and hi share a scale and do not strobe.
+     */
+    public static ImageBuffer packLinear(Frame f, float[] values, float lo, float hi) {
+        short[] half = new short[values.length];
+        float inv = 1f / (hi - lo);
+        ParallelRange.run(half.length, (from, to) -> {
+            for (int i = from; i < to; i++) {
+                float v = values[i];
+                half[i] = Float.isNaN(v) ? 0 : Float.floatToFloat16(Math.clamp((v - lo) * inv, 1e-6f, 1f));
+            }
+        });
+        ImageBuffer buffer = ImageBuffer.fromShorts(f.width, f.height, ImageBuffer.Format.Gray16F, half, ImageFilter.of(ImageFilter.Type.None, f.decoded.region(), f.meta));
+        buffer.setPhysicalScale(new ImageBuffer.PhysicalScale(lo, hi, y -> y, "Y = t", y -> y));
+        return buffer;
+    }
+
     /** A signed fluctuation on the symmetric scale: mid-grey is zero, plus or minus amplitude is white or black. */
     public static ImageBuffer packSigned(Frame f, float[] values, double amplitude) {
         return packSigned(f, f.width, f.height, values, amplitude);
