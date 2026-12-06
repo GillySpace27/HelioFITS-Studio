@@ -75,6 +75,7 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `cameraTurn`, `cameraPan` | write | W A S D Q E held on the canvas (degrees of pitch, yaw, roll; 3D views and Observer Sky), and a pan by screen pixels. Refused while recording unless Record live changes is on. |
 | `annotationSet` | write | The Annotation palette: the shape Shift-drag draws, its colour and thickness. |
 | `layerShow` | write | Any layer's checkbox in the sidebar, by the name it shows. |
+| `layerMaster` | write | An image layer's master radio in the sidebar, by `layer_id`: the movie and its export step by that layer. Answers with its `layerList` entry. |
 | `displaySet` | write | The View menu's switches (ticked through the menu items) and the HDR brightness, mapping, knee and in-range. |
 | `restoreScaling` | write | `/` on the canvas: zoom, warp and crop back as last loaded or saved. |
 | `layerAddPunch` | write | Adds a PUNCH layer from the public archive, as New PUNCH Layer does: `level` (`1`, `2`, `3`, `Q`), `product` (`PAM`, `CAM`, `PTM`, ...), `start`, `end`, `version` (`v0m` or `latest`, never a mix), `cadence_s`. The layer keeps its query and gets one shared display range. |

@@ -535,6 +535,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Remove an image layer from the scene
   - Arguments: `layer_id`
   - `layerRemove`
+* - Make an image layer the master (active) one, as its radio in the sidebar does: the movie and its export step by the master's frames
+  - Arguments: `layer_id`
+  - `layerMaster`
 * - Read a layer's frames again; a FITS library layer queries the cache afresh, so files added since are picked up
   - Arguments: `wait`, `layer_id`
   - `layerReload`
