@@ -10,6 +10,7 @@ import javax.annotation.Nullable;
 import org.helioviewer.jhv.image.ImageBuffer;
 import org.helioviewer.jhv.image.ImageFilter;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
+import org.helioviewer.jhv.io.FrameBackground;
 import org.helioviewer.jhv.io.LascoBackground;
 import org.helioviewer.jhv.view.ClipSet;
 
@@ -152,6 +153,23 @@ public final class FITSImage {
                 }
             }
 
+            // Any other FITS frame can have a background of the user's own file or dated pair taken off,
+            // in the frame's physical values. Only an explicit local choice does anything here: the
+            // default is the NRL choice, which means nothing for a frame that is not LASCO.
+            if (request == null && subtractBackground && !(pixels instanceof byte[]) && background.mode().local() && !background.fileA().isEmpty()) {
+                try {
+                    LascoBackground.Result result = FrameBackground.resolve(header, axes[1], axes[0], background);
+                    pixels = subtractPlain(pixels, axes[0] * axes[1], hasBlank, blank, bzero, bscale, result.perSecond());
+                    hasBlank = false; // blank pixels already carry the BAD_PIXEL sentinel
+                    bzero = 0;
+                    bscale = 1;
+                    subtracted = true;
+                    note = result.note();
+                } catch (LascoBackground.Refused e) {
+                    note = e.getMessage(); // shown as served; the cache key changes with the choice
+                }
+            }
+
             float min = header.getFloatValue("HV_DMIN", Float.MAX_VALUE);
             float max = header.getFloatValue("HV_DMAX", Float.MAX_VALUE);
             ClipSet.Range headerRange = min == Float.MAX_VALUE || max == Float.MAX_VALUE ? null : new ClipSet.Range(min, max);
@@ -196,6 +214,20 @@ public final class FITSImage {
                 continue;
             }
             out[i] = (float) lascoPerSecond(raw, bzero, bscale, offset, exposure, background[i]);
+        }
+        return out;
+    }
+
+    /** Frame minus background in the frame's physical values; a blank or NaN pixel in either is the bad-pixel sentinel. */
+    static float[] subtractPlain(Object pixels, int count, boolean hasBlank, long blank, double bzero, double bscale, float[] background) {
+        float[] out = new float[count];
+        for (int i = 0; i < count; i++) {
+            double raw = rawAt(pixels, i);
+            if (Double.isNaN(raw) || (hasBlank && raw == blank) || Float.isNaN(background[i])) {
+                out[i] = BAD_PIXEL;
+                continue;
+            }
+            out[i] = (float) (bzero + raw * bscale - background[i]);
         }
         return out;
     }
