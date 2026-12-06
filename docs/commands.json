@@ -2757,6 +2757,31 @@
     {
       "outputSchema": {
         "type": "object",
+        "properties": {"layer": {
+          "description": "The layer as layerList shows it",
+          "type": "object"
+        }}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"layer_id": {
+          "description": "From layerAdd or layerList",
+          "type": "integer"
+        }},
+        "required": ["layer_id"]
+      },
+      "name": "layerMaster",
+      "description": "Make an image layer the master (active) one, as its radio in the sidebar does: the movie and its export step by the master's frames",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
         "properties": {
           "layer_id": {"type": "integer"},
           "frames": {"type": "integer"},

@@ -293,7 +293,7 @@ public final class LayersPanel extends JPanel {
                     Layers.fireLayerUpdated(layer); // the Grid palette mirrors this checkbox
                     DisplayController.render(1);
                 } else if (v.col == MASTER_COL && layer instanceof ImageLayer il) {
-                    Layers.setActiveImageLayer(il);
+                    Layers.setActiveImageLayer(il); // api: layerMaster
                     grid.repaint(); // the previous master's radio has to clear too
                 } else if (v.col == MASTER_COL
                         && layer instanceof org.helioviewer.jhv.layers.TimelineSource ts && ts.canDriveTimeline()) {

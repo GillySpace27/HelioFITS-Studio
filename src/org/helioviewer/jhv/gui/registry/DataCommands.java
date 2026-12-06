@@ -127,6 +127,16 @@ final class DataCommands {
                     Layers.remove(layer(args));
                     return new JSONObject();
                 }, () -> true));
+        CommandRegistry.add(new CommandSpec("layerMaster",
+                "Make an image layer the master (active) one, as its radio in the sidebar does: the movie and its export step by the master's frames", Effect.WRITE,
+                object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList\"}}", "layer_id"),
+                out("{\"layer\":{\"type\":\"object\",\"description\":\"The layer as layerList shows it\"}}"), args -> {
+                    ImageLayer layer = layer(args), before = Layers.getActiveImageLayer();
+                    Layers.setActiveImageLayer(layer);
+                    Layers.fireLayerUpdated(before); // both rows' radios repaint
+                    Layers.fireLayerUpdated(layer);
+                    return new JSONObject().put("layer", describe(layer));
+                }, () -> true));
         CommandRegistry.add(new CommandSpec("layerReload",
                 "Read a layer's frames again; a FITS library layer queries the cache afresh, so files added since are picked up", Effect.WRITE,
                 object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList\"},"
