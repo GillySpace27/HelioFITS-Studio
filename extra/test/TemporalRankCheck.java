@@ -26,7 +26,7 @@ public final class TemporalRankCheck {
         float[] valid = new float[v.length];
         int n = 0;
         for (float x : v)
-            if (x == x)
+            if (!Float.isNaN(x))
                 valid[n++] = x;
         if (n == 0)
             return Float.NaN;

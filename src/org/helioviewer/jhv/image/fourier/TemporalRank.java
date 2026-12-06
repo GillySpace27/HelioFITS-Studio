@@ -53,7 +53,7 @@ public final class TemporalRank {
         int valid = 0;
         for (int i = 0; i < n; i++) {
             float v = values[i];
-            if (v == v)
+            if (!Float.isNaN(v))
                 values[valid++] = v;
         }
         int idx = index(spec, valid);
