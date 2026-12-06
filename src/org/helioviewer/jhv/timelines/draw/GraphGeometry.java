@@ -30,6 +30,12 @@ public final class GraphGeometry {
     private final java.util.Map<TimelineLayer, Rectangle> reservedAreas = new java.util.LinkedHashMap<>();
     private int reservedTotal;
     private final ArrayList<LayerLayout> layerLayouts = new ArrayList<>();
+    // Every stacked panel, in layer order: time series (also in layerLayouts) and row layers
+    // (coverage, events, intervals), which have no y axis. Dragging, equalizing and the separators
+    // work on this list so every active layer is treated the same.
+    private final ArrayList<TimelineLayer> stripLayers = new ArrayList<>();
+    private final ArrayList<Rectangle> stripRects = new ArrayList<>();
+    private final java.util.Map<TimelineLayer, Rectangle> rowStrips = new java.util.LinkedHashMap<>();
     private final ArrayList<TimelineLayer> propagatedLayers = new ArrayList<>();
     private final List<LayerLayout> exposedLayerLayouts = Collections.unmodifiableList(layerLayouts);
     private final List<TimelineLayer> exposedPropagatedLayers = Collections.unmodifiableList(propagatedLayers);
@@ -49,7 +55,11 @@ public final class GraphGeometry {
     public void layout(List<TimelineLayer> layers) {
         layerLayouts.clear();
         propagatedLayers.clear();
+        stripLayers.clear();
+        stripRects.clear();
+        rowStrips.clear();
 
+        ArrayList<TimelineLayer> panels = new ArrayList<>();
         ArrayList<AxisLayer> axisLayers = new ArrayList<>();
         automationLanes = 0;
         for (TimelineLayer layer : layers) {
@@ -61,9 +71,12 @@ public final class GraphGeometry {
                 YAxis yAxis = layer.getYAxis();
                 if (yAxis != null)
                     axisLayers.add(new AxisLayer(layer, yAxis));
+                if (yAxis != null || layer.stackable())
+                    panels.add(layer);
             }
         }
         int yAxisCount = axisLayers.size();
+        int panelCount = panels.size();
 
         int height = size.height - (DrawConstants.GRAPH_TOP_SPACE + DrawConstants.GRAPH_BOTTOM_SPACE
                 + DrawConstants.GRAPH_BOTTOM_AXIS_SPACE * (propagatedLayers.size() + 1));
@@ -79,7 +92,7 @@ public final class GraphGeometry {
         reservedAreas.clear();
         int reservedY = top;
         for (TimelineLayer layer : layers) {
-            int reserve = layer.isEnabled() ? layer.reservedTop() : 0;
+            int reserve = layer.isEnabled() && !(stacked && layer.stackable()) ? layer.reservedTop() : 0; // stacked: it has a panel instead
             if (reserve > 0) {
                 reservedAreas.put(layer, new Rectangle(DrawConstants.GRAPH_LEFT_SPACE, reservedY, 1, reserve));
                 reservedY += reserve;
@@ -89,20 +102,20 @@ public final class GraphGeometry {
         top = reservedY;
         height -= reservedTotal;
 
-        if (stacked && yAxisCount > 0) {
-            int totalSeparatorHeight = STACKED_SEPARATOR * (yAxisCount - 1);
-            int availableForStrips = Math.max(yAxisCount, height - totalSeparatorHeight);
+        if (stacked && panelCount > 0) {
+            int totalSeparatorHeight = STACKED_SEPARATOR * (panelCount - 1);
+            int availableForStrips = Math.max(panelCount, height - totalSeparatorHeight);
             double weightSum = 0;
-            for (AxisLayer axisLayer : axisLayers)
-                weightSum += axisLayer.layer.getStackWeight();
-            int[] stripHeights = new int[yAxisCount];
+            for (TimelineLayer panel : panels)
+                weightSum += panel.getStackWeight();
+            int[] stripHeights = new int[panelCount];
             int used = 0;
-            for (int i = 0; i < yAxisCount; i++) {
-                stripHeights[i] = Math.max(1, (int) (availableForStrips * axisLayers.get(i).layer.getStackWeight() / weightSum));
+            for (int i = 0; i < panelCount; i++) {
+                stripHeights[i] = Math.max(1, (int) (availableForStrips * panels.get(i).getStackWeight() / weightSum));
                 used += stripHeights[i];
             }
-            stripHeights[yAxisCount - 1] = Math.max(1, stripHeights[yAxisCount - 1] + availableForStrips - used); // rounding
-            if (availableForStrips >= MIN_STRIP_HEIGHT * yAxisCount)
+            stripHeights[panelCount - 1] = Math.max(1, stripHeights[panelCount - 1] + availableForStrips - used); // rounding
+            if (availableForStrips >= MIN_STRIP_HEIGHT * panelCount)
                 enforceMinimum(stripHeights, availableForStrips);
             fitTotal(stripHeights, availableForStrips);
 
@@ -114,11 +127,18 @@ public final class GraphGeometry {
             int y = top;
             int axisIndex = -1;
             int strip = 0;
-            for (AxisLayer axisLayer : axisLayers) {
+            for (TimelineLayer panel : panels) {
                 Rectangle layerArea = new Rectangle(area.x, y, area.width, stripHeights[strip]);
-                layerLayouts.add(new LayerLayout(axisLayer.layer, axisLayer.yAxis, layerArea, axisIndex));
+                YAxis yAxis = panel.getYAxis();
+                if (yAxis != null) {
+                    layerLayouts.add(new LayerLayout(panel, yAxis, layerArea, axisIndex));
+                    axisIndex++;
+                } else {
+                    rowStrips.put(panel, layerArea);
+                }
+                stripLayers.add(panel);
+                stripRects.add(layerArea);
                 y += stripHeights[strip++] + STACKED_SEPARATOR;
-                axisIndex++;
             }
         } else {
             int rightAxisCount = Math.max(0, yAxisCount - 1);
@@ -138,6 +158,9 @@ public final class GraphGeometry {
     /** The rows reserved above the plot for a layer (see {@link TimelineLayer#reservedTop}), or null. */
     @Nullable
     public Rectangle reservedArea(TimelineLayer layer) {
+        Rectangle strip = rowStrips.get(layer);
+        if (strip != null)
+            return new Rectangle(strip);
         Rectangle r = reservedAreas.get(layer);
         return r == null ? null : new Rectangle(r.x, r.y, area.width, r.height);
     }
@@ -146,17 +169,28 @@ public final class GraphGeometry {
         return stacked;
     }
 
+    /** The panel of a layer without a y axis (coverage, events, intervals) in stacked mode, or null. */
+    @Nullable
+    public Rectangle rowStrip(TimelineLayer layer) {
+        return rowStrips.get(layer);
+    }
+
+    /** Every stacked panel's area, top to bottom. */
+    public List<Rectangle> stripAreas() {
+        return Collections.unmodifiableList(stripRects);
+    }
+
     public int minimumHeight() {
         int band = automationLanes == 0 ? 0 : AutomationTimelineLayer.bandHeight(automationLanes);
-        if (!stacked || layerLayouts.isEmpty())
+        if (!stacked || stripLayers.isEmpty())
             return band + reservedTotal == 0 ? MINIMUM_HEIGHT : Math.max(MINIMUM_HEIGHT, DrawConstants.GRAPH_TOP_SPACE
                     + DrawConstants.GRAPH_BOTTOM_SPACE + DrawConstants.GRAPH_BOTTOM_AXIS_SPACE * (propagatedLayers.size() + 1)
                     + band + reservedTotal + MIN_SHARED_HEIGHT);
 
         return DrawConstants.GRAPH_TOP_SPACE + DrawConstants.GRAPH_BOTTOM_SPACE
                 + DrawConstants.GRAPH_BOTTOM_AXIS_SPACE * (propagatedLayers.size() + 1)
-                + MINIMUM_STACKED_LAYER_HEIGHT * layerLayouts.size()
-                + STACKED_SEPARATOR * (layerLayouts.size() - 1) + band + reservedTotal;
+                + MINIMUM_STACKED_LAYER_HEIGHT * stripLayers.size()
+                + STACKED_SEPARATOR * (stripLayers.size() - 1) + band + reservedTotal;
     }
 
     public List<LayerLayout> getLayerLayouts() {
@@ -299,8 +333,8 @@ public final class GraphGeometry {
     public int separatorAt(Point p) {
         if (!stacked || p.x < area.x || p.x > graphRight())
             return -1;
-        for (int i = 0; i + 1 < layerLayouts.size(); i++) {
-            Rectangle r = layerLayouts.get(i).area;
+        for (int i = 0; i + 1 < stripRects.size(); i++) {
+            Rectangle r = stripRects.get(i);
             int gapTop = r.y + r.height;
             if (p.y >= gapTop - 3 && p.y <= gapTop + STACKED_SEPARATOR + 3)
                 return i;
@@ -313,23 +347,23 @@ public final class GraphGeometry {
      * as much, and neither goes below a usable height. Weights stay proportional to pixel heights.
      */
     public void resizeStrips(int i, int dy) {
-        if (i < 0 || i + 1 >= layerLayouts.size())
+        if (i < 0 || i + 1 >= stripLayers.size())
             return;
-        LayerLayout a = layerLayouts.get(i);
-        LayerLayout b = layerLayouts.get(i + 1);
-        int ha = a.area.height;
-        int hb = b.area.height;
+        TimelineLayer a = stripLayers.get(i);
+        TimelineLayer b = stripLayers.get(i + 1);
+        int ha = stripRects.get(i).height;
+        int hb = stripRects.get(i + 1).height;
         dy = Math.clamp(dy, MIN_STRIP_HEIGHT - ha, hb - MIN_STRIP_HEIGHT);
         if (dy == 0)
             return;
-        a.layer.setStackWeight(a.layer.getStackWeight() * (ha + dy) / ha);
-        b.layer.setStackWeight(b.layer.getStackWeight() * (hb - dy) / hb);
+        a.setStackWeight(a.getStackWeight() * (ha + dy) / ha);
+        b.setStackWeight(b.getStackWeight() * (hb - dy) / hb);
     }
 
     /** Back to equal heights. */
     public void equalizeStrips() {
-        for (LayerLayout layout : layerLayouts)
-            layout.layer.setStackWeight(1);
+        for (TimelineLayer layer : stripLayers)
+            layer.setStackWeight(1);
     }
 
     public YAxisHit yAxisHit(Point p) {
