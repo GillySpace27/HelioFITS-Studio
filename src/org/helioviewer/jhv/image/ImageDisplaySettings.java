@@ -12,6 +12,7 @@ public final class ImageDisplaySettings {
         None, Running, Base
     }
 
+    public static final int MAX_DIFFERENCE_DELAY = 64;
     public static final int MIN_DCROTA = -15;
     public static final int MAX_DCROTA = 15;
     public static final int MIN_DCRVAL = -180;
@@ -50,6 +51,7 @@ public final class ImageDisplaySettings {
     private double upsilonLow = .6;
     private double upsilonHigh = .4;
     private DifferenceMode differenceMode = DifferenceMode.None;
+    private int differenceDelay = 1; // Running only: the frame this many back in playback order is subtracted
 
     private LUT lut = LUT.gray();
     private boolean invertLUT;
@@ -188,6 +190,15 @@ public final class ImageDisplaySettings {
         return differenceMode;
     }
 
+    /** Frames back that Running subtracts; 1 is the previous frame. */
+    public int getDifferenceDelay() {
+        return differenceDelay;
+    }
+
+    public void setDifferenceDelay(int delay) {
+        differenceDelay = Math.clamp(delay, 1, MAX_DIFFERENCE_DELAY);
+    }
+
     public double getSharpen() {
         return sharpen;
     }
@@ -295,6 +306,7 @@ public final class ImageDisplaySettings {
         try {
             differenceMode = DifferenceMode.valueOf(mode);
         } catch (Exception ignore) {}
+        setDifferenceDelay(jo.optInt("differenceDelay", 1));
         JSONObject colorObject = jo.optJSONObject("color");
         if (colorObject != null) {
             red = colorObject.optBoolean("red", getRed()) ? 1 : 0;
@@ -330,6 +342,8 @@ public final class ImageDisplaySettings {
         jo.put("upsilonLow", upsilonLow);
         jo.put("upsilonHigh", upsilonHigh);
         jo.put("differenceMode", differenceMode);
+        if (differenceDelay > 1)
+            jo.put("differenceDelay", differenceDelay); // absent at 1, so an unchanged session is what it was
 
         JSONObject colorObject = new JSONObject();
         colorObject.put("red", getRed());

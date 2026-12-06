@@ -37,6 +37,10 @@ public final class ExportBundleCheck {
         expect("framesNeeded: a running difference adds the previous frame, never below 0",
                 ExportBundle.framesNeeded("Running", false, 5, 9).equals(Set.of(4, 5)) && ExportBundle.framesNeeded("Running", false, 0, 9).equals(Set.of(0)));
         expect("framesNeeded: a base difference adds the first frame", ExportBundle.framesNeeded("Base", false, 5, 9).equals(Set.of(0, 5)));
+        expect("framesNeeded: running with delay 5 reads 5 back, never below 0", ExportBundle.framesNeeded("Running", 5, false, 7, 20).equals(java.util.Set.of(2, 7))
+                && ExportBundle.framesNeeded("Running", 5, false, 3, 20).equals(java.util.Set.of(0, 3)));
+        expect("framesNeeded: delay is ignored by Base and None", ExportBundle.framesNeeded("Base", 5, false, 7, 20).equals(java.util.Set.of(0, 7))
+                && ExportBundle.framesNeeded("None", 5, false, 7, 20).equals(java.util.Set.of(7)));
         expect("framesNeeded: a sequence filter needs every frame", ExportBundle.framesNeeded("None", true, 5, 3).equals(Set.of(0, 1, 2, 3, 5)));
         expect("archivePath: the export's full file name plus .data.zip", ExportBundle.archivePath(Path.of("/x/clip.mp4")).equals(Path.of("/x/clip.mp4.data.zip")));
 

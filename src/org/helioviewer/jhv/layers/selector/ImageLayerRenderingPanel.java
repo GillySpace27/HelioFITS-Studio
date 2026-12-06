@@ -240,7 +240,7 @@ final class ImageLayerRenderingPanel extends JPanel {
         ImageDisplaySettings s = layer.getDisplaySettings();
         StringJoiner joiner = new StringJoiner(" · ");
         if (s.getDifferenceMode() != DEFAULTS.getDifferenceMode())
-            joiner.add(s.getDifferenceMode() + " diff");
+            joiner.add(s.getDifferenceMode() + " diff" + (s.getDifferenceMode() == ImageDisplaySettings.DifferenceMode.Running && s.getDifferenceDelay() > 1 ? ", " + s.getDifferenceDelay() + " frames back" : ""));
         if (s.getBrightOffset() != DEFAULTS.getBrightOffset() || s.getBrightScale() != DEFAULTS.getBrightScale())
             joiner.add("Levels " + percent(s.getBrightOffset()) + "–" + percent(s.getBrightOffset() + s.getBrightScale()));
         if (s.getSharpen() != DEFAULTS.getSharpen())
@@ -277,6 +277,7 @@ final class ImageLayerRenderingPanel extends JPanel {
         Layers.applyToSelectedLayers(layer, il -> {
             ImageDisplaySettings s = il.getDisplaySettings();
             s.setDifferenceMode(DEFAULTS.getDifferenceMode());
+            s.setDifferenceDelay(DEFAULTS.getDifferenceDelay());
             s.setBrightness(DEFAULTS.getBrightOffset(), DEFAULTS.getBrightScale());
             s.setSharpen(DEFAULTS.getSharpen());
             s.setEnhanced(DEFAULTS.getEnhanced());

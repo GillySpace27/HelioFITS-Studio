@@ -200,7 +200,7 @@ public final class GuiApiParityCheck {
             Map.entry("org/helioviewer/jhv/layers/filters/BackgroundPanel.java", 5),
             Map.entry("org/helioviewer/jhv/layers/filters/ChannelMixerPanel.java", 3),
             Map.entry("org/helioviewer/jhv/layers/filters/ContrastPanel.java", 1),
-            Map.entry("org/helioviewer/jhv/layers/filters/DifferencePanel.java", 1),
+            Map.entry("org/helioviewer/jhv/layers/filters/DifferencePanel.java", 2), // the Running delay spinner joins the mode radios: no command sets a difference mode yet
             Map.entry("org/helioviewer/jhv/layers/filters/ImageFilterPanel.java", 13),
             Map.entry("org/helioviewer/jhv/layers/filters/LUTPanel.java", 3),
             Map.entry("org/helioviewer/jhv/layers/filters/PlanePanel.java", 1),

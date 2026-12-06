@@ -735,10 +735,13 @@ public final class ProcessingRecord {
         steps.put(step("geometric_mask", "gpu", params(p, "innerMask", "outerMask", "slitLeft", "slitRight", "sectorCenter", "sectorWidth")));
         steps.put(step("levels", "gpu", params(p, "brightOffset", "brightScale")));
         steps.put(step("radial_gain", "gpu", params(p, "enhanced")));
-        JSONObject diff = step("difference", "gpu", params(p, "differenceMode"));
+        JSONObject diff = step("difference", "gpu", params(p, "differenceMode", "differenceDelay"));
         String dm = p.optString("differenceMode", "None");
         if ("Running".equals(dm))
             diff.put("reference", new JSONObject().put("kind", "running").put("source_index", JSONObject.NULL).put("layer_id", JSONObject.NULL));
+        if ("Running".equals(dm) && p.optInt("differenceDelay", 1) > 1)
+            diff.put("caveat", "Running reads the frame " + p.optInt("differenceDelay", 1)
+                    + " back in playback order; display values, not physical.");
         else if ("Base".equals(dm))
             diff.put("reference", new JSONObject().put("kind", "base").put("source_index", 0).put("layer_id", JSONObject.NULL))
                     .put("caveat", "Base is the layer's first frame (ImageLayer: the frame at the view's first time).");
@@ -814,7 +817,7 @@ public final class ProcessingRecord {
             case "enhanced" -> "radial_gain";
             case "upsilonLow", "upsilonHigh" -> "rhef_upsilon";
             case "brightOffset", "brightScale" -> "levels";
-            case "differenceMode" -> "difference";
+            case "differenceMode", "differenceDelay" -> "difference";
             case "lut", "invert" -> "colormap";
             case "color" -> "channel_mask";
             case "innerMask", "outerMask", "slitLeft", "slitRight", "sectorCenter", "sectorWidth" -> "geometric_mask";

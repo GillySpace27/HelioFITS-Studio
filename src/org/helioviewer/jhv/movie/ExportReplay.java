@@ -233,7 +233,7 @@ public final class ExportReplay {
                 continue; // loads whole: no uri list, no map for this layer, or nothing shown at the first frame
             JSONObject params = data.optJSONObject("imageParams");
             Set<Integer> keep = framesNeeded(params == null ? "None" : params.optString("differenceMode", "None"),
-                    data.optJSONObject("sequence") != null, column.getInt(0), uris.length() - 1);
+                    params == null ? 1 : params.optInt("differenceDelay", 1), data.optJSONObject("sequence") != null, column.getInt(0), uris.length() - 1);
             JSONArray kept = new JSONArray();
             for (int i : keep)
                 kept.put(uris.get(i));
@@ -260,10 +260,15 @@ public final class ExportReplay {
 
     /** The source indexes one output frame needs: the one shown, what its difference reads, and every one for a sequence filter. */
     static Set<Integer> framesNeeded(String differenceMode, boolean sequenceFilter, int current, int max) {
+        return framesNeeded(differenceMode, 1, sequenceFilter, current, max);
+    }
+
+    /** As above, with Running reading the frame delay back in playback order. */
+    static Set<Integer> framesNeeded(String differenceMode, int delay, boolean sequenceFilter, int current, int max) {
         Set<Integer> frames = new TreeSet<>();
         frames.add(current);
         if ("Running".equals(differenceMode))
-            frames.add(Math.max(current - 1, 0));
+            frames.add(Math.max(current - Math.max(delay, 1), 0));
         else if ("Base".equals(differenceMode))
             frames.add(0);
         if (sequenceFilter)
