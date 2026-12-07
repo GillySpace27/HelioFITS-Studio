@@ -43,8 +43,9 @@ public final class ExportReadiness {
 
     public ExportReadiness(String property, long defaultMs, long _start) {
         Long asked = Long.getLong(property);
-        fixedOnly = asked != null;
-        settle = fixedOnly ? asked : defaultMs;
+        // A study queued from the window keeps its fixed wait: only a batch run (-export, -study) is judged.
+        fixedOnly = asked != null || !org.helioviewer.jhv.io.CommandLine.isExportMode();
+        settle = asked != null ? asked : defaultMs;
         start = _start;
     }
 
