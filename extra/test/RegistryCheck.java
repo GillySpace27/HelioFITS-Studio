@@ -64,6 +64,7 @@ public final class RegistryCheck {
         // the cache folders it wants and anything a view change writes must not land in the real one.
         System.setProperty("user.home", Files.createTempDirectory("hfs-registry").toString());
         org.helioviewer.jhv.app.Platform.init();
+        org.helioviewer.jhv.io.Directories.createPersistentDirs(); // SPICE and Settings write there; Windows does not make parents for them
         org.helioviewer.jhv.io.Directories.createCacheDirs();
         org.helioviewer.jhv.app.AppInit.loadSpice();
         Set<String> actionIds = new LinkedHashSet<>();
