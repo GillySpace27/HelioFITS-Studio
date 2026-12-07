@@ -19,6 +19,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import org.helioviewer.jhv.app.Commands;
+import org.helioviewer.jhv.app.ExportReadiness;
 import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.time.JHVTime;
@@ -49,7 +50,6 @@ public final class StudyRunner {
         }
     }
 
-    private static final long DEFAULT_SETTLE_MS = 3000; // as CliExport: the image is drawn once, decoding goes on a moment longer
     private static final long VIEW_SETTLE_MS = 800; // a view change alone redraws from what is already decoded
 
     private final boolean confirmed;
@@ -158,10 +158,17 @@ public final class StudyRunner {
             advance();
             return;
         }
-        long settle = firstSettle ? Long.getLong("jhv.exportSettleMs", DEFAULT_SETTLE_MS) : Long.getLong("jhv.studySettleMs", VIEW_SETTLE_MS);
+        long now = System.currentTimeMillis();
+        ExportReadiness ready = firstSettle ? new ExportReadiness("jhv.exportSettleMs", ExportReadiness.DEFAULT_SETTLE_MS, now)
+                : new ExportReadiness("jhv.studySettleMs", VIEW_SETTLE_MS, now);
         firstSettle = false;
-        Timer t = new Timer((int) settle, e -> shoot(st, resolved, png, print, time));
-        t.setRepeats(false);
+        Timer t = new Timer(100, null);
+        t.addActionListener(e -> { // api: none: the timer that waits for the picture, not a user action
+            if (cancelled || ready.due(System.currentTimeMillis())) {
+                t.stop();
+                shoot(st, resolved, png, print, time);
+            }
+        });
         t.start();
     }
 

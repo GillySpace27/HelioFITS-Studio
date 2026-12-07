@@ -55,8 +55,10 @@ it with the values used, and the session under `native.studio_session`, from whi
 scene (`extra/test/hfrecord_roundtrip.py`, run by `launch.yml`). The PNG also carries a copy of the
 record in its own `hfrecord` tEXt chunk (`output.sha256` null, no `output.file_name`, `native_ref`
 `png:tEXt:hfstudio` in place of the session) and the suite provenance chunk `HelioSoftware-Provenance`
-(plus `RHEF` and `Disclaimer` when a layer has RHEF on). It is written when the scene has an image and 3 s have passed (`-Djhv.exportSettleMs=N`
-changes that); after 180 s without an image it exits 4.
+(plus `RHEF` and `Disclaimer` when a layer has RHEF on). A scene of local files is written as soon as every image layer
+shows its finished picture. Anything that cannot be judged (a server stream, an archive query, `-request`,
+`-dataset`, more than one `-load`, a sequence filter, events, other 3D or overlay layers) is written after 3 s.
+`-Djhv.exportSettleMs=N` replaces both with a fixed wait of N ms. After 180 s with no result it exits 4.
 
 The first slice needs a display (use `xvfb-run -a` on a server); the window is not hidden. Movie export
 is not part of it. Always give it a throwaway home when testing: `JAVA_TOOL_OPTIONS="-Duser.home=$(mktemp -d)"`.

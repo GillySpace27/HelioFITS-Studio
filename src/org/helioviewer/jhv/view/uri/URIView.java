@@ -208,6 +208,12 @@ public final class URIView extends BaseView {
         return hasFITS() && key.filter() == ImageFilter.Type.None && key.chain() == FilterChain.EMPTY && StreamStore.isStreaming(key.uri().file());
     }
 
+    @Override
+    public boolean isCurrentDecode(@Nullable ImageData shown) {
+        DecodedImage image = shown == null ? null : cached(decodeKey());
+        return image != null && image.imageBuffer() == shown.imageBuffer();
+    }
+
     @Nullable
     private DecodedImage cached(DecodeKey key) {
         return streamed(key) ? StreamStore.windowGet(key) : ImageBufferCache.get(key);

@@ -297,6 +297,11 @@ public class ViewpointLayer extends AbstractLayer {
         return options.isDownloading();
     }
 
+    /** Whether what this layer draws is complete: no ephemeris on the way and no orbit plot, whose worker cannot be asked. */
+    public boolean isStill() {
+        return !options.isHeliospheric() && !isDownloading();
+    }
+
     @Override
     public void init() {
         orbits.init();

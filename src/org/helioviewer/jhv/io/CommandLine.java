@@ -180,9 +180,11 @@ public class CommandLine {
 
     public static void load() {
         // -load
+        List<java.util.concurrent.CompletableFuture<?>> layers = new ArrayList<>();
         for (URI uri : getURIOptionValues("-load")) {
-            Commands.loadImage(uri);
+            layers.add(Commands.loadImage(uri));
         }
+        loads.set(java.util.concurrent.CompletableFuture.allOf(layers.toArray(java.util.concurrent.CompletableFuture[]::new)));
         // -dataset [-start] [-end]: one range for every dataset on the line
         List<String> start = getOptionValues("-start"), end = getOptionValues("-end");
         for (String dataset : getOptionValues("-dataset"))
@@ -193,6 +195,19 @@ public class CommandLine {
                         datasetFailed.set(true);
                         return null;
                     });
+    }
+
+    private static final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<Void>> loads =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
+    /**
+     * Whether every -load on this line has its layer. Never true with -request or -dataset, whose
+     * layers cannot be counted here, nor with several -load, whose layer order depends on which lands first.
+     */
+    public static boolean loadsIssued() {
+        java.util.concurrent.CompletableFuture<Void> f = loads.get();
+        return f != null && f.isDone() && getOptionValues("-load").size() <= 1
+                && getOptionValues("-request").isEmpty() && getOptionValues("-dataset").isEmpty();
     }
 
     // Set when a -dataset could not be loaded, so an -export waiting for an image ends with
