@@ -1,13 +1,11 @@
 package org.helioviewer.jhv.app;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
@@ -19,7 +17,7 @@ import java.util.stream.Stream;
 
 import org.helioviewer.jhv.astronomy.Spice;
 import org.helioviewer.jhv.io.Directories;
-import org.helioviewer.jhv.io.FileUtils;
+import org.helioviewer.jhv.io.ExtractedFiles;
 import org.helioviewer.jhv.io.samp.SampClient;
 import org.helioviewer.jhv.metadata.AIAResponse;
 import org.helioviewer.jhv.metadata.DetectorMask;
@@ -65,9 +63,9 @@ public final class AppInit {
      */
     private static void unpackOpenJpeg(String resourceDir) {
         String libraryName = System.mapLibraryName("openjp2");
-        try (InputStream in = FileUtils.getResource(resourceDir + libraryName)) {
+        try {
             Path path = Path.of(Directories.libCacheDir, libraryName);
-            Files.copy(in, path, StandardCopyOption.REPLACE_EXISTING);
+            ExtractedFiles.extract(resourceDir + libraryName, path);
             System.setProperty("jhv.openjpeg", path.toString());
         } catch (Exception e) {
             Log.info("This build carries no OpenJPEG; falling back to a system-installed one");
@@ -77,20 +75,16 @@ public final class AppInit {
     @SuppressWarnings("restricted")
     private static void loadLib(String name, String resourceDir) throws Exception {
         String libraryName = System.mapLibraryName(name);
-        try (InputStream in = FileUtils.getResource(resourceDir + libraryName)) {
-            Path libraryPath = Path.of(Directories.libCacheDir, libraryName);
-            Files.copy(in, libraryPath, StandardCopyOption.REPLACE_EXISTING);
-            System.load(libraryPath.toString());
-        }
+        Path libraryPath = Path.of(Directories.libCacheDir, libraryName);
+        ExtractedFiles.extract(resourceDir + libraryName, libraryPath);
+        System.load(libraryPath.toString());
     }
 
     private static void loadLibs(String resourceDir) throws Exception {
         unpackOpenJpeg(resourceDir);
 
         Path ffmpegPath = Path.of(Directories.libCacheDir, "ffmpeg");
-        try (InputStream in = FileUtils.getResource(resourceDir + "ffmpeg")) {
-            Files.copy(in, ffmpegPath, StandardCopyOption.REPLACE_EXISTING);
-        }
+        ExtractedFiles.extract(resourceDir + "ffmpeg", ffmpegPath);
         if (Files.getFileAttributeView(ffmpegPath, PosixFileAttributeView.class) != null) {
             Files.setPosixFilePermissions(ffmpegPath,
                     Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
@@ -122,9 +116,9 @@ public final class AppInit {
 
         List<String> builtinKernels = Stream.concat(kernels.stream(), optionalKernels.stream())
                 .parallel().map(k -> { // order does not matter
-            try (InputStream in = FileUtils.getResource("/kernels/" + k)) {
+            try {
                 Path kp = Path.of(Directories.dataCacheDir, k);
-                Files.copy(in, kp, StandardCopyOption.REPLACE_EXISTING);
+                ExtractedFiles.extract("/kernels/" + k, kp);
                 return kp.toString();
             } catch (Exception e) {
                 if (optionalKernels.contains(k))

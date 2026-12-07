@@ -2,14 +2,12 @@ package org.helioviewer.jhv.opengl.angle;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
 import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.io.Directories;
-import org.helioviewer.jhv.io.FileUtils;
+import org.helioviewer.jhv.io.ExtractedFiles;
 
 import org.lwjgl.system.Configuration;
 
@@ -68,9 +66,9 @@ final class AngleLibraries {
         }
 
         String resourcePath = Platform.getResourceDir() + fileName;
-        try (InputStream in = FileUtils.getResource(resourcePath)) {
+        try {
             Path extractedPath = Path.of(Directories.libCacheDir, fileName);
-            Files.copy(in, extractedPath, StandardCopyOption.REPLACE_EXISTING);
+            ExtractedFiles.extract(resourcePath, extractedPath);
             return extractedPath;
         } catch (IOException e) {
             throw new RuntimeException("Failed to resolve native library " + fileName + " from " + resourcePath, e);
