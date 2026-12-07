@@ -89,6 +89,7 @@ public class HFStudio {
         Log.init();
         // Create transient cache directories after logging is available. On Windows this may need an ASCII-safe path.
         Directories.createCacheDirs();
+        org.helioviewer.jhv.io.ExtractedFiles.useForFlatLaf(); // before anything builds the look and feel
         // Information log message
         Log.info("HelioFITS Studio started with command-line options: " + String.join(" ", args));
         if (Directories.migrationNote != null)
