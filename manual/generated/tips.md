@@ -76,3 +76,5 @@ The Tip of the Day collection (Help > Tip of the Day...), all on one page.
 
 **IMAP solar wind timelines.** The New Timeline Layer list has an IMAP (NASA SPDF) group that needs no HAPI server: hourly merged field, speed, density and temperature, SWAPI 1-minute plasma, and MAG 1-minute means (zoom in to 14 days or less). The predefined list has an IMAP solar wind stack.
 
+**The shortcuts list.** Help > Keyboard Shortcuts... lists every shortcut in force, with a search box: Cmd-/ on a Mac, Ctrl-/ elsewhere. To run a command by name instead, use Search Controls (Cmd-K or Ctrl-K). Both keys can be changed in Settings > Keybindings.
+

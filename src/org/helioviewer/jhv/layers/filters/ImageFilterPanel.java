@@ -261,6 +261,9 @@ public final class ImageFilterPanel implements FilterDetails {
         JLabel label = new JLabel(formatLabel(slider.getValue() / 10.), JLabel.RIGHT);
         slider.readout(label);
         label.setToolTipText("<html><body>pixel⋅R<sup>v");
+        slider.setToolTipText("<html>Brightens the picture outside the solar limb: the display gain there is multiplied by r<sup>v</sup>,<br>"
+                + "where r is the apparent distance from disk center in solar radii and v is this value.<br>"
+                + "The disk is unchanged and 0 is off. Display only: the loaded data are not changed.");
         slider.addChangeListener(e -> {
             double value = slider.getValue() / 10.;
             Layers.applyToSelected(layer, s -> s.setEnhanced(value));
