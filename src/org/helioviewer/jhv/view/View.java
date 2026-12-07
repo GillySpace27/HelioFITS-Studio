@@ -37,6 +37,14 @@ public interface View {
         return showsFrame(shown, t);
     }
 
+    /**
+     * True only when {@code shown} is known to be this view's decode of the current frame under the
+     * current settings, so nothing better is on the way. A view that cannot tell answers false.
+     */
+    default boolean isCurrentDecode(@Nullable ImageData shown) {
+        return false;
+    }
+
     interface DataHandler {
         void handleData(ImageData imageData);
     }
