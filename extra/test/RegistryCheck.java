@@ -202,7 +202,7 @@ public final class RegistryCheck {
         expect("dispatch: layerOpenFiles with no paths is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerOpenFiles", o("{\"paths\":[]}")).error()));
         Dispatch.Result nofile = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"/no/such/file.fits\"]}"));
         expect("dispatch: layerOpenFiles on a missing file is invalid-arguments naming it: " + nofile.message(),
-                "invalid-arguments".equals(nofile.error()) && nofile.message().contains("/no/such/file.fits"));
+                "invalid-arguments".equals(nofile.error()) && nofile.message().replace('\\', '/').contains("/no/such/file.fits")); // Windows names it with backslashes
         // A file of several images: the API names the image or is refused at once with the choices, never the dialog.
         java.io.File cube = java.nio.file.Files.createTempDirectory("registrycube").resolve("cube.fits").toFile();
         nom.tam.fits.ImageHDU hdu = (nom.tam.fits.ImageHDU) nom.tam.fits.Fits.makeHDU(new float[2][3][4]);
@@ -212,10 +212,10 @@ public final class RegistryCheck {
             fits.addHDU(hdu);
             fits.write(out);
         }
-        Dispatch.Result several = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"" + cube + "\"]}"));
+        Dispatch.Result several = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"" + cube.toString().replace('\\', '/') + "\"]}"));
         expect("dispatch: layerOpenFiles on a multi-image file without image is invalid-arguments listing the choices: " + several.message(),
                 "invalid-arguments".equals(several.error()) && several.message().contains("1. Polar_tB") && several.message().contains("2. Polar_pB"));
-        Dispatch.Result nomatch = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"" + cube + "\"],\"image\":\"nope\"}"));
+        Dispatch.Result nomatch = Dispatch.invoke("layerOpenFiles", o("{\"paths\":[\"" + cube.toString().replace('\\', '/') + "\"],\"image\":\"nope\"}"));
         expect("dispatch: layerOpenFiles with an image that matches nothing is invalid-arguments listing the choices: " + nomatch.message(),
                 "invalid-arguments".equals(nomatch.error()) && nomatch.message().contains("'nope'") && nomatch.message().contains("2. Polar_pB"));
         expect("dispatch: layerAddPunch at an unknown level is invalid-arguments", "invalid-arguments".equals(Dispatch.invoke("layerAddPunch",
