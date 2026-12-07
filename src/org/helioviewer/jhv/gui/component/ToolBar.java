@@ -345,7 +345,19 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         if (spoken == null || spoken.isEmpty())
             comp.getAccessibleContext().setAccessibleName(text.text());
         built.put(id, new Tool(id, text.text(), text.icon(), text.tip(), comp));
+        // The toolbar toggles' commands have names of their own; the rest share the toolbar id.
+        var command = org.helioviewer.jhv.gui.ActionCatalog.get(switch (id) {
+            case "track" -> "toggleTracking";
+            case "diffRotation" -> "toggleDiffRotation";
+            case "corona" -> "toggleCorona";
+            case "multiview" -> "toggleMultiview";
+            default -> id;
+        });
+        if (command != null)
+            shortcutTips.add(ShortcutTip.follow(comp, command.action()));
     }
+
+    private final java.util.List<Runnable> shortcutTips = new java.util.ArrayList<>();
 
 
     /** Every control that exists, in the order the bar was built, for the editor to list. */
@@ -421,6 +433,8 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
     private void createNewToolBar() {
         current = this;
         built.clear();
+        shortcutTips.forEach(Runnable::run);
+        shortcutTips.clear();
         projectionControls.clearProjectionItems();
         if (Platform.isMacOS()) {
             // The window has full-window content and a transparent title bar, so the traffic

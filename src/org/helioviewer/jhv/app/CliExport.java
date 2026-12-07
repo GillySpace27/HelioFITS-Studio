@@ -18,8 +18,8 @@ import org.helioviewer.jhv.layers.Layers;
  */
 public final class CliExport {
 
-    private static final int POLL_MS = 500;
-    private static final long DEFAULT_SETTLE_MS = 3000; // the image is drawn once; decoding continues a moment after the layer exists
+    private static final int POLL_MS = 100;
+    private static final long SETTLE_FROM_MS = 500; // the fixed wait never starts earlier than this after the run
     private static final long TIMEOUT_MS = 180_000;
 
     private static final java.util.concurrent.atomic.AtomicBoolean stateFailed = new java.util.concurrent.atomic.AtomicBoolean();
@@ -36,8 +36,7 @@ public final class CliExport {
                 stateFailed.set(true);
         });
         long t0 = System.currentTimeMillis();
-        long settle = Long.getLong("jhv.exportSettleMs", DEFAULT_SETTLE_MS);
-        long[] ready = {0};
+        ExportReadiness[] ready = {null};
         Timer timer = new Timer(POLL_MS, null);
         timer.addActionListener(e -> {
             long now = System.currentTimeMillis();
@@ -48,9 +47,9 @@ public final class CliExport {
             else if (now - t0 > TIMEOUT_MS)
                 end(timer, CommandLine.Exit.EXPORT_FAILED, "Timed out waiting for an image.");
             else if (Layers.getActiveImageLayer() != null && (!waitForState || stateLoaded.get())) {
-                if (ready[0] == 0)
-                    ready[0] = now;
-                else if (now - ready[0] >= settle) {
+                if (ready[0] == null)
+                    ready[0] = new ExportReadiness("jhv.exportSettleMs", ExportReadiness.DEFAULT_SETTLE_MS, Math.max(now, t0 + SETTLE_FROM_MS));
+                if (ready[0].due(now)) {
                     timer.stop();
                     if (CommandLine.isStudyMode())
                         study();

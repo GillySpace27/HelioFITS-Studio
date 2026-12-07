@@ -1042,6 +1042,21 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     }
 
     /**
+     * Whether a layer of local files is finished for time t: nothing loading, the source identities an
+     * export records worked out, and, when visible, the pixels decoded under the current settings.
+     * False for anything that cannot say (a server stream, an archive query, a sequence filter).
+     */
+    public boolean isExportReady(JHVTime t) {
+        if (held || !viewLoaded || isLoadingView() || isDownloading() || !isLocal() || fitsRequest != null
+                || !failedUris.isEmpty() || sourceUris == null || sequenceParams != null) // a movie-wide filter keeps the fixed wait
+            return false;
+        for (URI uri : sourceUris) // null for a remote address too
+            if (org.helioviewer.jhv.io.SourceIdentity.lookup(uri, 0) == null)
+                return false;
+        return isVisibleIdx() == -1 || isSettled(t, false) && view.isCurrentDecode(imageData);
+    }
+
+    /**
      * The data value under a point given in sun-centred solar radii, as text, or null when this
      * layer has nothing to say there.
      *

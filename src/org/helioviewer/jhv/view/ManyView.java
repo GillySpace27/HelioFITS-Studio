@@ -162,6 +162,11 @@ public class ManyView implements View {
             map.indexedValue(Math.floorMod(targetFrame + step * i, frames)).view.prefetch(clipRange);
     }
 
+    @Override
+    public boolean isCurrentDecode(@Nullable ImageData shown) {
+        return frameMap.indexedValue(targetFrame).view.isCurrentDecode(shown);
+    }
+
     private static final int PREFETCH_AHEAD = 16;
     // Which way the playhead last moved: forward, backward on a swing or a reverse scrub. EDT only.
     private int lastDecoded = -1;
