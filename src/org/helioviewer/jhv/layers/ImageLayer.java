@@ -1048,7 +1048,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
      */
     public boolean isExportReady(JHVTime t) {
         if (held || !viewLoaded || isLoadingView() || isDownloading() || !isLocal() || fitsRequest != null
-                || !failedUris.isEmpty() || sourceUris == null)
+                || !failedUris.isEmpty() || sourceUris == null || sequenceParams != null) // a movie-wide filter keeps the fixed wait
             return false;
         for (URI uri : sourceUris) // null for a remote address too
             if (org.helioviewer.jhv.io.SourceIdentity.lookup(uri, 0) == null)

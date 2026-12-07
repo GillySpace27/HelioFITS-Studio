@@ -206,7 +206,7 @@ public class CommandLine {
      */
     public static boolean loadsIssued() {
         java.util.concurrent.CompletableFuture<Void> f = loads.get();
-        return f != null && f.isDone() && getOptionValues("-load").size() <= 1
+        return f != null && f.isDone() && !f.isCompletedExceptionally() && getOptionValues("-load").size() <= 1
                 && getOptionValues("-request").isEmpty() && getOptionValues("-dataset").isEmpty();
     }
 
