@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import org.helioviewer.jhv.app.state.ViewState;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -35,6 +36,7 @@ public final class StudyRunnerCheck {
     public static void main(String[] args) {
         try {
             pure();
+            sizes();
             scratch();
             endToEnd();
         } catch (Throwable t) {
@@ -136,6 +138,57 @@ public final class StudyRunnerCheck {
         String cmd = StudyRunner.commandLine(study, jobPath);
         expect("commandLine is the headless invocation, quoted", cmd.startsWith("./run.sh -state /data/Figure1.jhv -study '" + jobPath + "' -out ")
                 && cmd.contains("Figure1_"));
+    }
+
+    /** Row size, else stills size, else the Recording setting; stale dimensions are redone; too large is refused. */
+    private static void sizes() throws Exception {
+        JSONObject row = new JSONObject("{\"size\":[640,480]}"), none = new JSONObject();
+        JSONObject stills = new JSONObject("{\"size\":[2048,1024]}");
+        ViewState.Size setting = new ViewState.Size(256, 256, true), onScreen = new ViewState.Size(900, 700, false);
+        expect("a row size wins over the stills size", is(StudyRunner.stillSize(row, stills, setting, 16384), 640, 480));
+        expect("without one the stills size applies", is(StudyRunner.stillSize(none, stills, setting, 16384), 2048, 1024));
+        expect("without either the Recording setting applies", is(StudyRunner.stillSize(none, new JSONObject(), setting, 16384), 256, 256)
+                && is(StudyRunner.stillSize(none, null, setting, 16384), 256, 256));
+        expect("an On screen setting asks for no particular size", StudyRunner.stillSize(none, null, onScreen, 16384) == null);
+        expect("the maximum itself is allowed", is(StudyRunner.stillSize(new JSONObject("{\"size\":[8192,1]}"), null, setting, 8192), 8192, 1));
+        expect("a side above the maximum is refused by name", refused("{\"size\":[100,8193]}", 8192, "100x8193", "8192"));
+        expect("a zero side is refused", refused("{\"size\":[0,100]}", 8192, "size"));
+        expect("a size that is not two whole numbers is refused", refused("{\"size\":[100]}", 8192, "size")
+                && refused("{\"size\":\"big\"}", 8192, "size") && refused("{\"size\":[10.5,10]}", 8192, "size"));
+
+        Path dir = Files.createTempDirectory("hfs-study-size");
+        Path png = dir.resolve("a.png");
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(31, 17, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png.toFile());
+        int[] d = StudyRunner.pngSize(png);
+        expect("the PNG header gives width and height", d != null && d[0] == 31 && d[1] == 17);
+        Files.write(dir.resolve("b.png"), new byte[]{1, 2, 3});
+        expect("a file that is no PNG has no size", StudyRunner.pngSize(dir.resolve("b.png")) == null);
+        StudyRunner.Output o = StudyRunner.describe(png, StudyRunner.plan(Study.fromJson(job())).get(0), false);
+        JSONObject side = StudyRunner.sidecarJson(StudyRunner.plan(Study.fromJson(job())).get(0), none, "abc", 1L, "p", o);
+        expect("the sidecar records the PNG's width and height", side.optInt("width") == 31 && side.optInt("height") == 17);
+        JSONObject listed = StudyRunner.manifest(Study.fromJson(job()), "abc", List.of(o)).getJSONArray("outputs").getJSONObject(0);
+        expect("so does the manifest", listed.optInt("width") == 31 && listed.optInt("height") == 17);
+        Files.writeString(StudyRunner.sidecar(png), side.toString(2), StandardCharsets.UTF_8);
+        expect("an unchanged file of the asked size is skipped",
+                StudyRunner.skip(Overwrite.SKIP_IF_UNCHANGED, png, "p", new ViewState.Size(31, 17, true)));
+        expect("an unchanged file of another size is made again",
+                !StudyRunner.skip(Overwrite.SKIP_IF_UNCHANGED, png, "p", new ViewState.Size(32, 17, true)));
+    }
+
+    private static boolean is(ViewState.Size s, int w, int h) {
+        return s != null && s.width() == w && s.height() == h && s.internal();
+    }
+
+    private static boolean refused(String row, int max, String... words) {
+        try {
+            StudyRunner.stillSize(new JSONObject(row), null, null, max);
+            return false;
+        } catch (IllegalArgumentException e) {
+            for (String w : words)
+                if (!e.getMessage().toLowerCase(java.util.Locale.ROOT).contains(w))
+                    return false;
+            return true;
+        }
     }
 
     private static void endToEnd() throws Exception {

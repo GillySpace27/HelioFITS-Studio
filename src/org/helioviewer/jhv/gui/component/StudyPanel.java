@@ -188,6 +188,7 @@ public final class StudyPanel extends JDialog {
         paste.addActionListener(e -> pasteRows());
         export.setToolTipText("Export every enabled row without an error");
         export.addActionListener(e -> exportSet());
+        getRootPane().setDefaultButton(export);
         JCheckBox preview = new JCheckBox("Preview the selected row", previewOn());
         preview.addActionListener(e -> {
             Settings.setProperty(PREVIEW_KEY, Boolean.toString(preview.isSelected()));
