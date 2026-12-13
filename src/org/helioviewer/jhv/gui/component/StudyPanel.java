@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -97,6 +98,13 @@ public final class StudyPanel extends JDialog {
         return a;
     }
 
+    /** Something outside the panel changed the session's study: show it. */
+    public static void studyChanged() {
+        StudyPanel p = PANEL.get();
+        if (p != null && p.isVisible())
+            p.refresh();
+    }
+
     public static StudyPanel open() {
         return open(true);
     }
@@ -133,6 +141,9 @@ public final class StudyPanel extends JDialog {
         return m;
     }
 
+    /** The long sides the resolution sweep offers as checkboxes; others go in the custom field. */
+    private static final int[] SWEEP_SIDES = {256, 512, 1024, 2048, 4096, 8192, 16384};
+
     private final JTable table = new JTable();
     private final JLabel countLine = new JLabel(" ");
     // Output strip: what Export set makes. Movies pin a copy of the Record settings (MovieBlock), never the live ones.
@@ -141,6 +152,8 @@ public final class StudyPanel extends JDialog {
     private final JLabel movieSummary = new JLabel(" ");
     private final JButton useRecord = new JButton("Use Current Record Settings");
     private final JButton editRecord = new JButton("Edit...");
+    private final JCheckBox[] sideBoxes = new JCheckBox[SWEEP_SIDES.length];
+    private final javax.swing.JTextField customSide = new javax.swing.JTextField(7);
     @javax.annotation.Nullable
     private JSONObject stillsAside; // the stills block while Stills is off, so a custom size comes back
     private final JLabel reasonLine = new JLabel(" ");
@@ -225,9 +238,30 @@ public final class StudyPanel extends JDialog {
         editRecord.addActionListener(e -> Palette.open("Playback and Recording"));
         for (JComponent c : new JComponent[]{stillsBox, moviesBox, movieSummary, useRecord, editRecord})
             output.add(c);
+        JPanel sweep = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        sweep.add(new JLabel("Resolution sweep:"));
+        String sweepTip = "<html>One picture per row at each checked long side, in the aspect of the row's size, else the stills size,<br>"
+                + "else the Recording setting. 8192 and above need a lot of memory: 16384 square is about 1.6 GB per frame at 16 bit RGB.</html>";
+        for (int i = 0; i < SWEEP_SIDES.length; i++) {
+            sideBoxes[i] = new JCheckBox(Integer.toString(SWEEP_SIDES[i]));
+            sideBoxes[i].setToolTipText(sweepTip);
+            sideBoxes[i].addActionListener(e -> setSweepSides()); // api: studyResolutionSweep.long_sides
+            sweep.add(sideBoxes[i]);
+        }
+        customSide.setToolTipText(sweepTip);
+        customSide.addActionListener(e -> setSweepSides()); // api: studyResolutionSweep.long_sides
+        customSide.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                if (!customSide.getText().equals(customText(org.helioviewer.jhv.study.Sweep.longSides(model.study()))))
+                    setSweepSides();
+            }
+        });
+        sweep.add(new JLabel("Custom:"));
+        sweep.add(customSide);
         JPanel south = new JPanel();
         south.setLayout(new BoxLayout(south, BoxLayout.Y_AXIS));
-        for (JComponent c : new JComponent[]{countLine, reasonLine, output, buttons, preview}) {
+        for (JComponent c : new JComponent[]{countLine, reasonLine, output, sweep, buttons, preview}) {
             c.setAlignmentX(LEFT_ALIGNMENT);
             south.add(c);
         }
@@ -347,6 +381,39 @@ public final class StudyPanel extends JDialog {
         moviesBox.setSelected(m != null);
         useRecord.setEnabled(m != null);
         movieSummary.setText(m == null ? "" : movieText(m));
+        boolean free = stills && org.helioviewer.jhv.study.Sweep.resolutionBlocker(s) == null;
+        List<Integer> sides = org.helioviewer.jhv.study.Sweep.longSides(s);
+        for (int i = 0; i < SWEEP_SIDES.length; i++) {
+            sideBoxes[i].setSelected(sides.contains(SWEEP_SIDES[i]));
+            sideBoxes[i].setEnabled(free);
+        }
+        customSide.setText(customText(sides));
+        customSide.setEnabled(free);
+    }
+
+    /** The checked boxes and the custom field become the study's resolution sweep. */
+    private void setSweepSides() {
+        TreeSet<Integer> sides = new TreeSet<>();
+        for (int i = 0; i < SWEEP_SIDES.length; i++)
+            if (sideBoxes[i].isSelected())
+                sides.add(SWEEP_SIDES[i]);
+        for (String s : customSide.getText().split("[,\\s]+")) {
+            if (s.isEmpty())
+                continue;
+            if (!s.matches("[1-9]\\d{0,5}")) {
+                reasonLine.setText("A custom long side is a whole number of pixels, not \"" + s + "\".");
+                return;
+            }
+            sides.add(Integer.valueOf(s));
+        }
+        org.helioviewer.jhv.study.Sweep.setLongSides(model.study(), sides); // the controls are disabled when it would throw
+        outputChanged();
+    }
+
+    /** The long sides without a checkbox, as the custom field shows them. */
+    private static String customText(List<Integer> sides) {
+        return sides.stream().filter(s -> java.util.Arrays.stream(SWEEP_SIDES).noneMatch(b -> b == s))
+                .map(String::valueOf).collect(java.util.stream.Collectors.joining(", "));
     }
 
     private static String movieText(org.helioviewer.jhv.study.MovieBlock m) {
@@ -361,10 +428,23 @@ public final class StudyPanel extends JDialog {
         int r = selectedRow();
         countLine.setText(model.countLine(1));
         if (model.study().sweep() != null)
-            countLine.setText(countLine.getText() + "; with the sweep " + org.helioviewer.jhv.study.Sweep.count(model.study()) + " files");
+            countLine.setText(countLine.getText() + "; with the sweep " + org.helioviewer.jhv.study.Sweep.count(model.exportStudy()) + " files");
         String why = model.firstReason(r);
         if (why == null)
             why = model.firstReason(-1);
+        String blocked = org.helioviewer.jhv.study.Sweep.resolutionBlocker(model.study());
+        if (blocked != null)
+            countLine.setText(countLine.getText() + "; no resolution sweep: " + blocked);
+        else if (stillsBox.isSelected() && !org.helioviewer.jhv.study.Sweep.longSides(model.study()).isEmpty()) {
+            try { // the rows Export set would write, at the sizes it would ask for
+                org.helioviewer.jhv.app.state.ViewState.RecordingData own = org.helioviewer.jhv.app.state.ViewState.recordingData();
+                long bytes = org.helioviewer.jhv.study.Sweep.estimateBytes(model.exportStudy(), own.aspect(), own.size());
+                countLine.setText(countLine.getText() + ", about " + org.helioviewer.jhv.gui.ExportSessionWithData.humanBytes(bytes) + " (estimate)");
+            } catch (IllegalArgumentException e) {
+                if (why == null)
+                    why = e.getMessage();
+            }
+        }
         reasonLine.setText(why == null ? " " : why);
         update.setEnabled(r >= 0);
         apply.setEnabled(r >= 0);

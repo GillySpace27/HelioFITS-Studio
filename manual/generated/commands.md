@@ -616,6 +616,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Go to the last frame of the movie (its trimmed end), as End on the canvas
   - No arguments
   - `lastFrame`
+* - Set the current study's resolution sweep, as the Study Manager's Resolution sweep row does: one picture per row at each long side; [] removes it
+  - Arguments: `long_sides`
+  - `studyResolutionSweep`
 * - The recording settings of the Playback and Recording pane
   - No arguments
   - `recordingGet`
