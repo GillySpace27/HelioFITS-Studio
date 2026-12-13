@@ -82,6 +82,15 @@ public final class ExportMovie {
     }
 
     /**
+     * One screenshot at exactly {@code exact} pixels, any aspect, or at the person's own size when null:
+     * a parameter study's still. Nothing is written to their recording settings, the mode included.
+     */
+    public static void startShot(@Nullable Commands.OperationContext context, @Nullable ViewState.Size exact) {
+        ViewState.RecordingData own = ViewState.recordingData();
+        startWith(context, null, null, new ViewState.RecordingData(ViewState.RecordingMode.SHOT, own.aspect(), own.longSide()), null, exact);
+    }
+
+    /**
      * One recording in {@code mode} at {@code longSide} pixels on its long side (the person's own
      * aspect and encoding), for a script or the local API: nothing is written to the person's
      * recording settings. A long side of 0 or less keeps their size too.
@@ -101,7 +110,7 @@ public final class ExportMovie {
                                   @Nullable Boolean bundleData, @Nullable ViewState.RecordingAspect aspect) {
         ViewState.RecordingData own = ViewState.recordingData();
         startWith(context, null, null, new ViewState.RecordingData(mode, aspect != null ? aspect : own.aspect(),
-                longSide > 0 ? longSide : own.longSide()), bundleData);
+                longSide > 0 ? longSide : own.longSide()), bundleData, null);
     }
 
     /** Frames captured by the recording in progress, or by the last one once it ended. */
@@ -153,11 +162,12 @@ public final class ExportMovie {
 
     private static void startWith(@Nullable Commands.OperationContext context, @Nullable Commands.RecordStartInput input,
                                   @Nullable ExportPreset once, @Nullable ViewState.RecordingData override) {
-        startWith(context, input, once, override, null);
+        startWith(context, input, once, override, null, null);
     }
 
     private static void startWith(@Nullable Commands.OperationContext context, @Nullable Commands.RecordStartInput input,
-                                  @Nullable ExportPreset once, @Nullable ViewState.RecordingData override, @Nullable Boolean bundleData) {
+                                  @Nullable ExportPreset once, @Nullable ViewState.RecordingData override, @Nullable Boolean bundleData,
+                                  @Nullable ViewState.Size exact) {
         if (isRecording()) {
             if (context != null)
                 Commands.notifyRecordingFinished(context, false, "Recording already in progress.", null);
@@ -174,7 +184,7 @@ public final class ExportMovie {
             framesQueued.set(0);
             framesEncoded.set(0);
             stopAsked.set(false);
-            recordingSession = new RecordingSession(context, data, fps, encodingFor(once), bundleData);
+            recordingSession = new RecordingSession(context, data, fps, encodingFor(once), bundleData, exact);
             notifyStatusChanged();
             recordingSession.start();
         } catch (Exception e) {
@@ -343,7 +353,8 @@ public final class ExportMovie {
         private final EDTTimer deadline = new EDTTimer(SETTLE_TIMEOUT_MS, this::deadlineExpired);
 
         RecordingSession(@Nullable Commands.OperationContext _operationContext,
-                         ViewState.RecordingData recordingData, int fps, Encoding encoding, @Nullable Boolean bundleData) {
+                         ViewState.RecordingData recordingData, int fps, Encoding encoding, @Nullable Boolean bundleData,
+                         @Nullable ViewState.Size exact) {
             operationContext = _operationContext;
             provenance = takeProvenance();
             bundle = ExportBundle.plan(recordingData.mode() == ViewState.RecordingMode.SHOT, bundleData);
@@ -353,7 +364,7 @@ public final class ExportMovie {
             if (mode == ViewState.RecordingMode.LOOP && !Player.hasActiveImage())
                 throw new IllegalStateException("Loop recording requires an active image.");
 
-            ViewState.Size size = recordingData.size();
+            ViewState.Size size = exact != null ? exact : recordingData.size();
             width = mode == ViewState.RecordingMode.SHOT ?
                     size.width() : size.width() / MACROBLOCK * MACROBLOCK;
 

@@ -1,5 +1,6 @@
 package org.helioviewer.jhv.study;
 
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -21,6 +22,9 @@ import javax.swing.Timer;
 import org.helioviewer.jhv.app.Commands;
 import org.helioviewer.jhv.app.ExportReadiness;
 import org.helioviewer.jhv.app.Log;
+import org.helioviewer.jhv.app.state.ViewState;
+import org.helioviewer.jhv.movie.ExportMovie;
+import org.helioviewer.jhv.opengl.GL;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.time.JHVTime;
 import org.json.JSONArray;
@@ -42,7 +46,12 @@ public final class StudyRunner {
     /** One picture to make: a row, an optional master-layer time (WP7), and extra name fields (a swept column). */
     public record Step(Variant variant, int index, @Nullable Long timeMilli, Map<String, String> extraFields) {}
 
-    public record Output(String name, String variant, String sha256, long bytes, boolean skipped) {}
+    /** {@code width} and {@code height} are the PNG's own, 0 for a movie. */
+    public record Output(String name, String variant, String sha256, long bytes, boolean skipped, int width, int height) {
+        public Output(String name, String variant, String sha256, long bytes, boolean skipped) {
+            this(name, variant, sha256, bytes, skipped, 0, 0);
+        }
+    }
 
     public record Result(Path folder, List<Output> outputs, boolean cancelled, @Nullable String error) {
         public boolean ok() {
@@ -148,12 +157,20 @@ public final class StudyRunner {
         JSONObject resolved = st.variant().resolve(sceneView);
         String name = baseName(study, st, resolved, steps.size(), Player.getTime().milli);
         Path png = folder.resolve(name + ".png");
+        ViewState.Size size;
+        try {
+            size = stillSize(resolved, study.output().stills(), ViewState.recordingData().size(),
+                    GL.maxTextureSize > 0 ? GL.maxTextureSize : 16384);
+        } catch (IllegalArgumentException e) {
+            finish("Variant \"" + st.variant().name() + "\": " + e.getMessage());
+            return;
+        }
         if (st.timeMilli() != null)
             Commands.seekTime(new JHVTime(st.timeMilli()));
         Commands.setView(resolved);
         long time = Player.getTime().milli;
         String print = fingerprint(sceneSha, resolved, time);
-        if (skip(study.output().overwrite(), png, print)) {
+        if (skip(study.output().overwrite(), png, print, size)) {
             outputs.add(describe(png, st, true));
             advance();
             return;
@@ -166,13 +183,13 @@ public final class StudyRunner {
         t.addActionListener(e -> { // api: none: the timer that waits for the picture, not a user action
             if (cancelled || ready.due(System.currentTimeMillis())) {
                 t.stop();
-                shoot(st, resolved, png, print, time);
+                shoot(st, resolved, png, print, time, size);
             }
         });
         t.start();
     }
 
-    private void shoot(Step st, JSONObject resolved, Path png, String print, long time) {
+    private void shoot(Step st, JSONObject resolved, Path png, String print, long time, @Nullable ViewState.Size size) {
         if (cancelled) {
             finish(null);
             return;
@@ -189,13 +206,18 @@ public final class StudyRunner {
                         if (!"none".equals(study.output().record()))
                             Files.writeString(sidecar(png), sidecarJson(st, resolved, sceneSha, time, print, o).toString(2) + "\n", StandardCharsets.UTF_8);
                         outputs.add(o);
+                        if (!sized(o.width(), o.height(), size)) {
+                            finish("Variant \"" + st.variant().name() + "\": asked for " + size.width() + "x" + size.height()
+                                    + " but the picture is " + o.width() + "x" + o.height() + ".");
+                            return;
+                        }
                     } catch (IOException | RuntimeException ex) {
                         finish("Could not write " + png.getFileName() + ": " + ex.getMessage());
                         return;
                     }
                     advance();
                 }));
-        Commands.recordStart(context, new Commands.RecordStartInput("SHOT", null, null, null, null));
+        ExportMovie.startShot(context, size); // api: export.png, at this row's size, with no setting written
     }
 
     private void advance() {
@@ -325,6 +347,54 @@ public final class StudyRunner {
         return sha256(sceneSha + "\n" + canon(resolved) + "\n" + timeMilli);
     }
 
+    /**
+     * The size one still is asked at: the row's "size", else the stills block's, else the Recording
+     * setting. Null for an On screen setting, which asks for no particular number of pixels.
+     *
+     * @throws IllegalArgumentException a size that is not two positive whole numbers, or a side above {@code max}
+     */
+    @Nullable
+    static ViewState.Size stillSize(JSONObject row, @Nullable JSONObject stills, @Nullable ViewState.Size setting, int max) {
+        Object v = row.opt("size");
+        if ((v == null || v == JSONObject.NULL) && stills != null)
+            v = stills.opt("size");
+        if (v == null || v == JSONObject.NULL)
+            return setting != null && setting.internal() ? setting : null;
+        if (!(v instanceof JSONArray a && a.length() == 2 && a.get(0) instanceof Number w && a.get(1) instanceof Number h
+                && w.doubleValue() == w.intValue() && h.doubleValue() == h.intValue() && w.intValue() > 0 && h.intValue() > 0))
+            throw new IllegalArgumentException("Size " + v + " is not [width, height] in whole pixels.");
+        if (w.intValue() > max || h.intValue() > max)
+            throw new IllegalArgumentException("Size " + w.intValue() + "x" + h.intValue() + " is above the maximum of " + max + " pixels per side.");
+        return new ViewState.Size(w.intValue(), h.intValue(), true);
+    }
+
+    /** Width and height from a PNG's header, or null when the file cannot be read as a PNG. */
+    @Nullable
+    static int[] pngSize(Path png) {
+        try (DataInputStream in = new DataInputStream(Files.newInputStream(png))) {
+            if (in.readLong() != 0x89504E470D0A1A0AL)
+                return null;
+            in.readInt(); // the IHDR chunk's length
+            return in.readInt() == 0x49484452 ? new int[]{in.readInt(), in.readInt()} : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static boolean sized(int width, int height, @Nullable ViewState.Size want) {
+        return want == null || (width == want.width() && height == want.height());
+    }
+
+    /** As below, and skip-if-unchanged also redoes a picture that is not {@code want}'s size. */
+    static boolean skip(Overwrite policy, Path png, String print, @Nullable ViewState.Size want) {
+        if (policy == Overwrite.SKIP_IF_UNCHANGED && want != null) {
+            int[] d = pngSize(png);
+            if (d == null || !sized(d[0], d[1], want))
+                return false;
+        }
+        return skip(policy, png, print);
+    }
+
     static boolean skip(Overwrite policy, Path png, String print) {
         if (!Files.exists(png))
             return false;
@@ -368,6 +438,8 @@ public final class StudyRunner {
         jo.put("hfrec", 1);
         jo.put("file", o.name());
         jo.put("sha256", o.sha256());
+        if (o.width() > 0)
+            jo.put("width", o.width()).put("height", o.height());
         jo.put("study", s);
         return jo;
     }
@@ -378,17 +450,23 @@ public final class StudyRunner {
         jo.put("job", study.toJson());
         jo.put("sceneSha256", sceneSha);
         JSONArray a = new JSONArray();
-        for (Output o : outputs)
-            a.put(new JSONObject().put("name", o.name()).put("sha256", o.sha256()).put("bytes", o.bytes())
+        for (Output o : outputs) {
+            JSONObject e = new JSONObject().put("name", o.name()).put("sha256", o.sha256()).put("bytes", o.bytes())
                     .put("variant", o.variant()).put("skipped", o.skipped())
-                    .put("kind", o.name().endsWith(".png") ? "still" : "movie"));
+                    .put("kind", o.name().endsWith(".png") ? "still" : "movie");
+            if (o.width() > 0)
+                e.put("width", o.width()).put("height", o.height());
+            a.put(e);
+        }
         jo.put("outputs", a);
         return jo;
     }
 
     static Output describe(Path png, Step st, boolean skipped) {
         try {
-            return new Output(png.getFileName().toString(), st.variant().name(), StudyIO.sha256(png), Files.size(png), skipped);
+            int[] d = pngSize(png);
+            return new Output(png.getFileName().toString(), st.variant().name(), StudyIO.sha256(png), Files.size(png), skipped,
+                    d == null ? 0 : d[0], d == null ? 0 : d[1]);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
