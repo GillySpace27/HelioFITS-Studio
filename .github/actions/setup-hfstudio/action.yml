@@ -39,7 +39,7 @@ runs:
     - name: Install ant (macOS)
       if: runner.os == 'macOS'
       shell: bash
-      run: brew install ant
+      run: command -v ant || brew install --ignore-dependencies ant # the runner has ant; an upgrade pulls an arm64-only openjdk on Intel
 
     - name: Install Pillow (Windows)
       if: inputs.pillow == 'true' && runner.os == 'Windows'
