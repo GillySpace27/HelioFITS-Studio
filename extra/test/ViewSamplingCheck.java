@@ -81,6 +81,15 @@ public class ViewSamplingCheck {
         View.ImageData eight = p.await();
         expect("the 1 x 8 frame is, " + size(eight), eight.imageBuffer().height == 8 && p.view.isSettled(eight, p.time));
 
+        ImageProcessingSettings filtered = settings(4);
+        filtered.setFilter(org.helioviewer.jhv.image.ImageFilter.Type.MGN);
+        p = new Probe(floats, filtered);
+        p.ask(null); // no clip range yet: the decoder's empty frame, which the filter still runs over
+        View.ImageData empty = p.await();
+        expect("with a filter and no clip range the frame is the filter's output, reduced, " + size(empty) + " " + empty.imageBuffer().format,
+                empty.imageBuffer().width == 16 && empty.imageBuffer().format == org.helioviewer.jhv.image.ImageBuffer.Format.Gray16F);
+        expect("and it is settled, so an export does not wait out its timeout", p.view.isSettled(empty, p.time));
+
         System.exit(failures == 0 ? 0 : 1);
     }
 
@@ -109,9 +118,12 @@ public class ViewSamplingCheck {
         }
 
         void ask() throws Exception {
+            ask(settings.fitsParameters().clipRange(view.getClipSet())); // as ImageLayer.decode asks
+        }
+
+        void ask(@javax.annotation.Nullable ClipSet.Range range) throws Exception {
             shown.set(null);
             Position viewpoint = view.getMetaData(new JHVTime(0)).getViewpoint();
-            ClipSet.Range range = settings.fitsParameters().clipRange(view.getClipSet()); // as ImageLayer.decode asks
             EventQueue.invokeAndWait(() -> view.decode(viewpoint, 1, 1, range));
         }
 

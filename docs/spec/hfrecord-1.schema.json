@@ -713,7 +713,7 @@
               ]
             },
             "factor": {
-              "description": "The block factor of the frame on screen at export start; 1 is the full grid.",
+              "description": "The block factor of the first captured frame (Auto picks it from the output's size); 1 is the full grid.",
               "type": [
                 "integer",
                 "null"
