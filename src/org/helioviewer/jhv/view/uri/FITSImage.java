@@ -50,7 +50,7 @@ public final class FITSImage {
     public static URIView.SourceInfo readInfo(File file, int plane, boolean subtractBackground, LascoBackground.Choice background, String derived) throws Exception {
         FITSData data = readData(file, plane, subtractBackground, background, derived);
         return new URIView.SourceInfo(getHeaderAsXML(data.header()), data.width(), data.height(), null,
-                data.calculateClipSet(), planeLabels(data.header()));
+                data.calculateClipSet(), planeLabels(data.header()), data.pixels() instanceof byte[]);
     }
 
     /** The names of the images the file holds, header only; empty for a single image. */

@@ -115,7 +115,8 @@ layer pixels per screen pixel, so a picture at exactly 1:1 is not softened. The 
 what the layer stores after the stretch, not the data's own units as the blocks do. Turn it off to
 see the blocks' leftovers sampled by nearest pixel.
 
-A per-frame filter such as MGN or RHEF runs on the full grid first, and its output is averaged.
+A per-frame filter such as MGN or RHEF runs on the full grid first, and its output is averaged; there
+a missing pixel counts as 0, the value the filter's output gives it, rather than being left out.
 JPEG 2000 layers keep the server's own resolution levels and are not averaged; neither are
 categorical maps; the footprint applies to JPEG 2000 layers too, but never to a categorical map.
 A session saved before these choices existed opens with Nearest sample and the footprint off, so it

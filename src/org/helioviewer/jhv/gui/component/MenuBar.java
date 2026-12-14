@@ -331,6 +331,7 @@ public final class MenuBar extends JMenuBar {
             org.helioviewer.jhv.display.PixelDensity.setShown(density.getState());
             DisplayController.display();
         });
+        DENSITY_ITEM.set(density);
         viewMenu.add(density);
 
         JCheckBoxMenuItem dither = new JCheckBoxMenuItem("Dither Colour Banding", Display.isDitherEnabled());
@@ -735,6 +736,15 @@ public final class MenuBar extends JMenuBar {
 
 
     private static JCheckBoxMenuItem clippingItem;
+    private static final java.util.concurrent.atomic.AtomicReference<JCheckBoxMenuItem> DENSITY_ITEM = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** A study row applied to the scene changed the pixel-density setting; make the menu say so too. */
+    static void syncDensityItem() {
+        boolean shown = org.helioviewer.jhv.display.PixelDensity.shown();
+        JCheckBoxMenuItem item = DENSITY_ITEM.get();
+        if (item != null && item.getState() != shown)
+            item.setState(shown);
+    }
 
     /** The palette changed Display.showClipping; make the menu say so too. */
     static void syncClippingItem() {

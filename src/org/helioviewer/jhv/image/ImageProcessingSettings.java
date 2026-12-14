@@ -113,6 +113,9 @@ public final class ImageProcessingSettings {
     private volatile int blockFactor = AUTO_FACTOR; // AUTO_FACTOR or one of BlockMean.FACTORS
     // With Block mean: what the blocks leave over, and every warp, goes through the footprint filter (plan E)
     private volatile boolean footprint = true;
+    // Not saved: whether the layer's colour table is categorical now, so its values are indices that
+    // are never averaged. ImageLayer keeps it current; the decoder reads it (URIView.resolveBlockFactor).
+    private volatile boolean categorical;
 
     private ImageFilter.Type filter = ImageFilter.Type.None;
     private volatile FilterChain chain = FilterChain.EMPTY;
@@ -225,6 +228,17 @@ public final class ImageProcessingSettings {
      */
     public float footprintWidth() {
         return sampling == Sampling.BlockMean && footprint ? FOOTPRINT_WIDTH : 0;
+    }
+
+    public boolean categorical() {
+        return categorical;
+    }
+
+    /** True when it changed: the layer then decodes again, at the factor this allows. */
+    public boolean setCategorical(boolean value) {
+        boolean was = categorical;
+        categorical = value;
+        return was != value;
     }
 
     public void setSampling(Sampling value) {

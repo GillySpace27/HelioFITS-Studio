@@ -713,7 +713,7 @@
               ]
             },
             "factor": {
-              "description": "The block factor of the frame on screen at export start; 1 is the full grid.",
+              "description": "The block factor of the first captured frame (Auto picks it from the output's size); 1 is the full grid.",
               "type": [
                 "integer",
                 "null"
@@ -728,7 +728,7 @@
               ]
             },
             "footprint": {
-              "description": "The footprint filter (DeForest 2004) under block_mean: false when off, else what the shader ran. Absent: the record predates the filter, and none ran.",
+              "description": "The footprint filter (DeForest 2004): false when off, under nearest (where it never runs) or for a categorical layer, else what the shader ran. Absent: the record predates the filter, and none ran.",
               "oneOf": [
                 {
                   "const": false

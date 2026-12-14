@@ -149,8 +149,8 @@ public final class Compare {
         return S.mode == Mode.Difference && hides(layer);
     }
 
-    /** What layer A's draw takes in Difference mode: B's frame for the difference texture, and the shader's coefficients. */
-    public record DifferenceDraw(View.ImageData subtrahend, float[] coefficients) {}
+    /** What layer A's draw takes in Difference mode: B's frame for the difference texture, the shader's coefficients, and B's footprint width (plan E). */
+    public record DifferenceDraw(View.ImageData subtrahend, float[] coefficients, float footprint) {}
 
     /** For layer A while Difference is on and the verdict lets it be drawn; null for every other layer and case. */
     @Nullable
@@ -159,7 +159,7 @@ public final class Compare {
             return null;
         View.ImageData b = S.b.getImageData();
         CompareDifference.Verdict v = differenceVerdict();
-        return b == null || v == null || !v.drawn() ? null : new DifferenceDraw(b, v.coefficients());
+        return b == null || v == null || !v.drawn() ? null : new DifferenceDraw(b, v.coefficients(), S.b.footprintWidth());
     }
 
     /** The verdict on A minus B for the frames on screen now; null unless Difference is chosen with two layers. */
