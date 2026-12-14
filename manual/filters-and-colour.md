@@ -88,6 +88,40 @@ scale would freeze one moment's brightness and contrast.
 The legend for a hand-drawn synoptic chart, its labels taken from the analyst's own colour table.
 ```
 
+## Pixel sampling
+
+When a FITS layer has more pixels than the screen has room for, the **Pixels** row in the layer's
+Display section says how they are shown. **Block mean**, the default for a new layer, averages
+whole blocks of the layer's own pixels (2 x 2, 4 x 4 and so on up to 16 x 16) in the data's own
+units, before clipping and the stretch, and draws the averages. Nothing is interpolated: each
+block is an exact square of the file's grid. A missing or masked pixel is left out of its block's
+mean, and a block with fewer than half its pixels present is shown as missing. **Nearest sample**
+shows one pixel of each block and skips the rest, which is how every layer was drawn before.
+
+The block size is **Auto** or fixed. Auto takes the largest size that is never coarser than a
+pixel of the screen, or of the picture being exported, so an export at 4096 pixels averages less
+than the window does. The label after the size says which block the frame on screen was made with.
+
+Whole blocks leave something over: the screen may want 3 source pixels per screen pixel, between
+the 2 x 2 and 4 x 4 blocks, and a warped view (Helioradial, the latitude maps) wants a different
+amount at every point. **Footprint**, on by default under Block mean, takes care of that part. Each
+screen pixel becomes a Gaussian-weighted mean of the layer's pixels around it, the Gaussian shaped
+by how the view maps the layer at that point: stretched along the direction the view squeezes,
+rotated with it. This is the resampling of DeForest (2004, *Solar Physics* 219, 3), as the
+`reproject` Python package implements it in its adaptive mode; on the rotated and stretched grids
+it was tested on, an export matches `reproject` to within the rounding of the export file. Where the view magnifies the
+layer, its pixels are still drawn whole; the footprint fades in as the view goes from 1 to 1.25
+layer pixels per screen pixel, so a picture at exactly 1:1 is not softened. The footprint averages
+what the layer stores after the stretch, not the data's own units as the blocks do. Turn it off to
+see the blocks' leftovers sampled by nearest pixel.
+
+A per-frame filter such as MGN or RHEF runs on the full grid first, and its output is averaged.
+JPEG 2000 layers keep the server's own resolution levels and are not averaged; neither are
+categorical maps; the footprint applies to JPEG 2000 layers too, but never to a categorical map.
+A session saved before these choices existed opens with Nearest sample and the footprint off, so it
+looks as it did, and every export's processing record names the choice, the block size used and
+whether the footprint ran.
+
 ## Deep colour and HDR
 
 On macOS the canvas renders into a 10-bit surface, four times the levels per channel of the old 8-bit

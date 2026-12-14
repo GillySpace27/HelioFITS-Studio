@@ -81,6 +81,39 @@ public final class ImageProcessingSettings {
 
     }
 
+    /**
+     * How a layer with more source pixels than output pixels is drawn (plan D): Block mean averages
+     * exact f x f blocks of the source grid before the stretch (BlockMean); Nearest takes one sample
+     * per output pixel, as every layer did before. A layer saved without the key predates the choice
+     * and reads as Nearest, so an old session or processing record draws as it was made.
+     */
+    public enum Sampling {
+        BlockMean("Block mean"), Nearest("Nearest sample");
+
+        private final String label;
+
+        Sampling(String _label) {
+            label = _label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    public static final int AUTO_FACTOR = 0;
+    /**
+     * The footprint filter's Gaussian width in output pixels (plan E): reproject's kernel_width
+     * default for its adaptive (DeForest 2004) resampler, which the shader follows.
+     */
+    public static final float FOOTPRINT_WIDTH = 1.3f;
+
+    private volatile Sampling sampling = Sampling.BlockMean;
+    private volatile int blockFactor = AUTO_FACTOR; // AUTO_FACTOR or one of BlockMean.FACTORS
+    // With Block mean: what the blocks leave over, and every warp, goes through the footprint filter (plan E)
+    private volatile boolean footprint = true;
+
     private ImageFilter.Type filter = ImageFilter.Type.None;
     private volatile FilterChain chain = FilterChain.EMPTY;
 
@@ -164,7 +197,55 @@ public final class ImageProcessingSettings {
         return new FITSParameters(clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, background, derived);
     }
 
+    public Sampling sampling() {
+        return sampling;
+    }
+
+    /** AUTO_FACTOR, or the fixed factor the layer asks for. */
+    public int blockFactor() {
+        return blockFactor;
+    }
+
+    /** Whether the footprint filter is asked for; it acts only under Block mean (footprintWidth). */
+    public boolean footprint() {
+        return footprint;
+    }
+
+    public void setFootprint(boolean value) {
+        if (footprint == value)
+            return;
+        footprint = value;
+        onChange.run();
+    }
+
+    /**
+     * The kernel width the shader is given: FOOTPRINT_WIDTH when Block mean and the footprint are
+     * both on, 0 (the nearest texel) otherwise. A categorical layer is never averaged; the caller
+     * knows that, not these settings.
+     */
+    public float footprintWidth() {
+        return sampling == Sampling.BlockMean && footprint ? FOOTPRINT_WIDTH : 0;
+    }
+
+    public void setSampling(Sampling value) {
+        if (sampling == value)
+            return;
+        sampling = value;
+        onChange.run();
+    }
+
+    public void setBlockFactor(int value) {
+        int f = java.util.Arrays.stream(BlockMean.FACTORS).anyMatch(x -> x == value) ? value : AUTO_FACTOR;
+        if (blockFactor == f)
+            return;
+        blockFactor = f;
+        onChange.run();
+    }
+
     public void serialize(JSONObject jo) {
+        jo.put("pixelSampling", sampling.name());
+        jo.put("blockFactor", blockFactor);
+        jo.put("pixelFootprint", footprint);
         FITSParameters current = fitsParameters();
         jo.put("clippingMode", current.clippingMode().name());
         jo.put("clippingMin", current.clippingMin());
@@ -193,6 +274,14 @@ public final class ImageProcessingSettings {
             return;
 
         FITSParameters old = fitsParameters();
+        Sampling oldSampling = sampling;
+        int oldFactor = blockFactor;
+        boolean oldFootprint = footprint;
+        // absent keeps the current choice, so a partial set (filterSet params) leaves it alone; fromSaved reads absent as Nearest
+        sampling = readEnum(Sampling.class, jo.optString("pixelSampling", sampling.name()), sampling);
+        int f = jo.optInt("blockFactor", blockFactor);
+        blockFactor = java.util.Arrays.stream(BlockMean.FACTORS).anyMatch(x -> x == f) ? f : AUTO_FACTOR;
+        footprint = jo.optBoolean("pixelFootprint", footprint);
         clippingMin = Math.clamp(jo.optDouble("clippingMin", clippingMin), -CLIP_LIMIT, CLIP_LIMIT);
         clippingMax = Math.clamp(jo.optDouble("clippingMax", clippingMax), -CLIP_LIMIT, CLIP_LIMIT);
         clippingMode = readEnum(ClippingMode.class, jo.optString("clippingMode", clippingMode.name()), clippingMode);
@@ -218,7 +307,28 @@ public final class ImageProcessingSettings {
         if (!old.equals(createFITSParameters())) {
             notifyFITSListeners();
             onChange.run();
+        } else if (oldSampling != sampling || oldFactor != blockFactor || oldFootprint != footprint)
+            onChange.run();
+    }
+
+    /**
+     * A whole saved layer (a session, a snapshot, the scene in a processing record): as fromJson,
+     * except that one saved before Pixel sampling existed has no key and reads as Nearest, which is
+     * how it was drawn, so an old session or record looks as it was made. Likewise one saved before
+     * the footprint filter (plan E) has no "pixelFootprint" and reads as off.
+     */
+    public void fromSaved(@Nullable JSONObject jo) {
+        if (jo == null)
+            return;
+        if (!jo.has("pixelSampling") && sampling != Sampling.Nearest) {
+            sampling = Sampling.Nearest;
+            onChange.run();
         }
+        if (!jo.has("pixelFootprint") && footprint) {
+            footprint = false;
+            onChange.run();
+        }
+        fromJson(jo);
     }
 
     public void setClippingMin(double value) {

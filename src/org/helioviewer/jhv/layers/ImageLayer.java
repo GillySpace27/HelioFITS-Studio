@@ -200,7 +200,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
                 this::setLoadStatus, this::setFailedUris, this::frameArrived);
 
         if (jo != null) {
-            applyImageParams(jo.optJSONObject("imageParams"));
+            applySavedImageParams(jo.optJSONObject("imageParams"));
             sequenceParams = SequenceParams.fromJson(jo.optJSONObject("sequence")); // applied once the full movie arrives
             try {
                 // Stage 1 in "filter", the rest in "filterChain": an older build reads the first and ignores
@@ -322,6 +322,14 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         }
     }
 
+    /** As applyImageParams, for a whole saved layer: one saved before Pixel sampling existed draws by nearest sample, as it did. */
+    public void applySavedImageParams(@Nullable JSONObject imageParams) {
+        if (imageParams != null) {
+            displaySettings.fromJson(imageParams);
+            processingSettings.fromSaved(imageParams);
+        }
+    }
+
     public ImageFilter.Type getFilter() {
         return processingSettings.getFilter();
     }
@@ -359,6 +367,18 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
 
     public ImageProcessingSettings getProcessingSettings() {
         return processingSettings;
+    }
+
+    /**
+     * The footprint filter's kernel width the shader is given for this layer (plan E), 0 for the
+     * nearest texel: as the settings ask, except that a categorical layer's values are indices and
+     * are never averaged.
+     */
+    public float footprintWidth() {
+        View.ImageData data = getImageData();
+        boolean indexed = data != null && data.metaData().isIndexedSurfaceMap();
+        return indexed || org.helioviewer.jhv.image.lut.LUTLabels.isCategorical(displaySettings.getLUT())
+                ? 0 : processingSettings.footprintWidth();
     }
 
     private void refreshImage() {
@@ -777,6 +797,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     @Override
     public void renderFloat(MapView mv, Viewport vp) {
         if (!isVisible[vp.idx] || !displaySettings.getShowColorbar() || imageData == null
+                || org.helioviewer.jhv.display.PixelDensity.shown() // its colours are not what is drawn; Layers draws the overlay's legend
                 || org.helioviewer.jhv.display.Compare.differenceFor(this) != null // its colour table is not what is drawn
                 || org.helioviewer.jhv.display.Compare.insideDifference(this)) // B: its picture is inside A's
             return;
@@ -895,7 +916,8 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
                 imageData.region(), planeToImage0, crval0, wcs0,
                 (float) metaViewpoint0.distance, deltaT0, cameraDiff0, sourceView0,
                 imageDataDiff.region(), planeToImage1, crval1, wcs1,
-                (float) metaViewpoint1.distance, deltaT1, cameraDiff1, sourceView1);
+                (float) metaViewpoint1.distance, deltaT1, cameraDiff1, sourceView1,
+                footprintWidth());
 
         GLSLImageShader.bindSkyLook(
                 (float) org.helioviewer.jhv.display.Display.getSkyLookLon(),

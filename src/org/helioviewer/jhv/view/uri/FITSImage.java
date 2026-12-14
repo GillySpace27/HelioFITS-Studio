@@ -64,6 +64,13 @@ public final class FITSImage {
         return readData(file, state.plane(), state.subtractBackground(), state.background(), state.derived()).decode(filter, state, clipRange);
     }
 
+    /** As decode, with the frame reduced by exact f x f block means (BlockMean); filtered: the filter runs first, on the full grid. */
+    public static ImageBuffer decode(File file, ImageFilter filter, ImageProcessingSettings.FITSParameters state, @Nullable ClipSet.Range clipRange,
+                                     int blockFactor, boolean filtered) throws Exception {
+        return readData(file, state.plane(), state.subtractBackground(), state.background(), state.derived())
+                .decode(filter, state, clipRange, blockFactor, filtered);
+    }
+
     static FITSData readData(File file, int plane) throws Exception { // package-private for FrameBench's stage timing
         return readData(file, plane, true);
     }

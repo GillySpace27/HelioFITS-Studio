@@ -686,6 +686,105 @@
             "null"
           ],
           "description": "The instrument team's required acknowledgement line for this dataset, when known."
+        },
+        "pixel_sampling": {
+          "type": "object",
+          "description": "How the layer was sampled where it has more source pixels than output pixels. Absent: the record predates the choice, and the layer was drawn by nearest sample.",
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "block_mean",
+                "nearest"
+              ]
+            },
+            "factor_setting": {
+              "description": "\"auto\", or the fixed factor the layer asked for.",
+              "oneOf": [
+                {
+                  "const": "auto"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "factor": {
+              "description": "The block factor of the frame on screen at export start; 1 is the full grid.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "units": {
+              "description": "What was averaged: the data's own units before clipping and stretch, or a filter's output in display units.",
+              "enum": [
+                "physical",
+                "display"
+              ]
+            },
+            "footprint": {
+              "description": "The footprint filter (DeForest 2004) under block_mean: false when off, else what the shader ran. Absent: the record predates the filter, and none ran.",
+              "oneOf": [
+                {
+                  "const": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "method",
+                    "kernel",
+                    "kernel_width"
+                  ],
+                  "properties": {
+                    "method": {
+                      "const": "deforest_2004"
+                    },
+                    "kernel": {
+                      "const": "gaussian"
+                    },
+                    "kernel_width": {
+                      "description": "The Gaussian's width in output pixels, as reproject's kernel_width.",
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "sample_region_width": {
+                      "type": "number"
+                    },
+                    "boundary": {
+                      "type": "string"
+                    },
+                    "full_from": {
+                      "description": "The largest singular value of the map from output pixels to texels at which the footprint fully replaces the nearest texel.",
+                      "type": "number"
+                    },
+                    "max_radius_texels": {
+                      "type": "number"
+                    },
+                    "units": {
+                      "enum": [
+                        "physical",
+                        "display"
+                      ]
+                    },
+                    "reference": {
+                      "type": "string"
+                    },
+                    "caveat": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "caveat": {
+              "type": "string"
+            }
+          }
         }
       }
     },

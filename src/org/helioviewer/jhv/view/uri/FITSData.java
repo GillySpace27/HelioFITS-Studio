@@ -7,6 +7,7 @@ import java.util.function.DoubleUnaryOperator;
 
 import javax.annotation.Nullable;
 
+import org.helioviewer.jhv.image.BlockMean;
 import org.helioviewer.jhv.image.ImageBuffer;
 import org.helioviewer.jhv.image.ImageFilter;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
@@ -58,6 +59,66 @@ record FITSData(Header header, Object pixels, int width, int height, boolean has
         Arrays.sort(sample.values(), 0, sample.length());
         return new ClipSet(percentileRange(sample, ImageProcessingSettings.ClippingMode.Percentile001.percentile()),
                 percentileRange(sample, ImageProcessingSettings.ClippingMode.Percentile05.percentile()));
+    }
+
+    /**
+     * The frame reduced by {@code factor} with exact block means (plan D), then decoded as usual.
+     *
+     * <p>Unfiltered, the mean is taken on the physical values, before clipping and stretch, so a
+     * reduced pixel is the stretch of the mean, not the mean of stretched values. With a filter on,
+     * the filter runs on the full grid first and its output is averaged ({@link BlockMean#reduceDisplay}).
+     * Eight-bit data is left alone: in FITS it is a mask or a category, not a measurement.
+     */
+    ImageBuffer decode(ImageFilter filter, ImageProcessingSettings.FITSParameters state, @Nullable ClipSet.Range clipRange,
+                       int factor, boolean filtered) throws Exception {
+        if (factor <= 1 || pixels instanceof byte[])
+            return decode(filter, state, clipRange);
+        if (!filtered)
+            return reduced(factor).decode(filter, state, clipRange);
+        ImageBuffer full = decode(filter, state, clipRange);
+        ImageBuffer small = BlockMean.reduceDisplay(full, factor);
+        if (small != full) {
+            small.setPhysicalScale(full.physicalScale());
+            markProvisional(small);
+        }
+        return small;
+    }
+
+    /** The physical values, missing pixels as NaN, block-averaged by {@code factor}. */
+    FITSData reduced(int factor) throws Exception {
+        if (!(pixels instanceof short[] || pixels instanceof int[] || pixels instanceof long[] || pixels instanceof float[] || pixels instanceof double[]))
+            throw new Exception("Unknown pixel type: " + pixels.getClass().getSimpleName());
+        float[] physical = new float[width * height];
+        ParallelRange.run(height, (from, to) -> toPhysical(physical, from * width, to * width));
+        float[] small = BlockMean.reduce(physical, width, height, factor);
+        return new FITSData(header, small, BlockMean.reducedSize(width, factor), BlockMean.reducedSize(height, factor),
+                false, 0, 0, 1, headerRange, provisional, background);
+    }
+
+    private void toPhysical(float[] out, int from, int to) {
+        switch (pixels) {
+            case short[] in -> {
+                for (int i = from; i < to; i++)
+                    out[i] = hasBlank && in[i] == (short) blank ? Float.NaN : (float) (bzero + in[i] * bscale);
+            }
+            case int[] in -> {
+                for (int i = from; i < to; i++)
+                    out[i] = hasBlank && in[i] == (int) blank ? Float.NaN : (float) (bzero + in[i] * bscale);
+            }
+            case long[] in -> {
+                for (int i = from; i < to; i++)
+                    out[i] = hasBlank && in[i] == blank ? Float.NaN : (float) (bzero + in[i] * bscale);
+            }
+            case float[] in -> {
+                for (int i = from; i < to; i++)
+                    out[i] = in[i] == BAD_PIXEL ? Float.NaN : (float) (bzero + in[i] * bscale);
+            }
+            case double[] in -> {
+                for (int i = from; i < to; i++)
+                    out[i] = (float) (bzero + in[i] * bscale);
+            }
+            default -> throw new IllegalStateException("checked in reduced()");
+        }
     }
 
     ImageBuffer decode(ImageFilter filter, ImageProcessingSettings.FITSParameters state, @Nullable ClipSet.Range clipRange) throws Exception {

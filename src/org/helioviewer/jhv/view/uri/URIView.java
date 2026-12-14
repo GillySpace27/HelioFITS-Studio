@@ -41,6 +41,10 @@ public final class URIView extends BaseView {
     private final String xml;
     private final Region imageRegion;
     private final List<String> planes;
+    private final int sourceWidth;
+    private final int sourceHeight;
+    // The block factor the last decode resolved (Pixel sampling, plan D): 1 is the full grid.
+    private volatile int blockFactor = 1;
 
     public URIView(LatestWorker<DecodedImage> _executor, DataUri _dataUri, ImageProcessingSettings _processingSettings) throws Exception {
         super(_executor, _dataUri, _processingSettings);
@@ -53,6 +57,8 @@ public final class URIView extends BaseView {
                     _processingSettings.fitsParameters().derived()) : GenericImage.readInfo(file);
             clipSet = info.clipSet();
             planes = info.planes();
+            sourceWidth = info.width();
+            sourceHeight = info.height();
 
             String readXml = info.xml();
             try {
@@ -81,6 +87,7 @@ public final class URIView extends BaseView {
     public void decode(Position viewpoint, double pixFactor, float factor, @Nullable ClipSet.Range range) {
         ClipSet.Range fixed = fixedRange;
         clipRange = hasFITS() ? (fixed != null ? fixed : range) : null;
+        blockFactor = resolveBlockFactor(pixFactor);
         DecodeKey key = decodeKey();
         DecodedImage image = cached(key);
         if (image != null) {
@@ -105,7 +112,7 @@ public final class URIView extends BaseView {
     public void prefetch(@Nullable ClipSet.Range range) {
         ClipSet.Range fixed = fixedRange;
         DecodeKey key = new DecodeKey(dataUri, processingSettings.getFilter(), processingSettings.getFilterChain(), hasFITS() ? processingSettings.fitsParameters() : null,
-                hasFITS() ? (fixed != null ? fixed : range) : null);
+                hasFITS() ? (fixed != null ? fixed : range) : null, blockFactor);
         if (cached(key) != null || prefetching.size() >= PREFETCH_QUEUE_MAX || !prefetching.add(key))
             return;
         prefetchPool.execute(() -> {
@@ -147,7 +154,7 @@ public final class URIView extends BaseView {
             range = fixed != null ? fixed : data.clipRange(clipSet);
         }
 
-        DecodeKey key = new DecodeKey(dataUri, ImageFilter.Type.None, FilterChain.EMPTY, data, range);
+        DecodeKey key = new DecodeKey(dataUri, ImageFilter.Type.None, FilterChain.EMPTY, data, range, 1); // a sequence filter works on the full grid
         DecodedImage image = cached(key);
         if (image != null)
             return image;
@@ -193,11 +200,57 @@ public final class URIView extends BaseView {
     }
 
     private record DecodeKey(DataUri uri, ImageFilter.Type filter, FilterChain chain, @Nullable ImageProcessingSettings.FITSParameters fitsData,
-                             @Nullable ClipSet.Range clipRange) {}
+                             @Nullable ClipSet.Range clipRange, int blockFactor) {}
 
     private DecodeKey decodeKey() {
         ImageProcessingSettings.FITSParameters data = hasFITS() ? processingSettings.fitsParameters() : null;
-        return new DecodeKey(dataUri, processingSettings.getFilter(), processingSettings.getFilterChain(), data, clipRange);
+        return new DecodeKey(dataUri, processingSettings.getFilter(), processingSettings.getFilterChain(), data, clipRange, blockFactor);
+    }
+
+    /**
+     * The block factor for a decode at {@code pixFactor} output pixels per solar radius (Pixel
+     * sampling, plan D). Nearest sample, a non-FITS file and a categorical map (an indexed surface
+     * map) are never averaged. Auto takes the largest factor no coarser than an output pixel: the
+     * image's full height in source pixels over the pixels it spans in the output.
+     */
+    private int resolveBlockFactor(double pixFactor) {
+        if (!hasFITS() || processingSettings.sampling() != ImageProcessingSettings.Sampling.BlockMean
+                || metaData[0].isIndexedSurfaceMap())
+            return 1;
+        int fixed = processingSettings.blockFactor();
+        if (fixed != ImageProcessingSettings.AUTO_FACTOR)
+            return fixed;
+        double outputPixels = imageRegion.height * pixFactor;
+        return outputPixels > 0 ? org.helioviewer.jhv.image.BlockMean.autoFactor(sourceHeight / outputPixels) : 1;
+    }
+
+    /**
+     * The right frame at the block factor the last decode asked for. A frame decoded for the window
+     * is the right frame but the wrong size once an export asks for its own size (Auto), and an
+     * export must not capture it (plan D). Eight-bit data is never reduced, so its full grid stands.
+     */
+    @Override
+    public boolean isSettled(@Nullable ImageData shown, org.helioviewer.jhv.time.JHVTime t) {
+        if (!showsFrame(shown, t))
+            return false;
+        int f = blockFactor;
+        ImageBuffer buffer = shown.imageBuffer();
+        int want = f <= 1 || buffer.format == ImageBuffer.Format.Gray8 ? sourceWidth : org.helioviewer.jhv.image.BlockMean.reducedSize(sourceWidth, f);
+        return buffer.width == want;
+    }
+
+    /** The block factor the shown frame was decoded at: 1 for the full grid. For the layer's options and the export record. */
+    @Override
+    public int blockFactor() {
+        return blockFactor;
+    }
+
+    /** The reduced grid spans whole blocks, so where the size is not a multiple of f it reaches past the image's top and right edges. */
+    private Region decodedRegion(int factor) {
+        if (factor <= 1)
+            return imageRegion;
+        return metaData[0].roiToRegion(0, 0, org.helioviewer.jhv.image.BlockMean.reducedSize(sourceWidth, factor) * factor,
+                org.helioviewer.jhv.image.BlockMean.reducedSize(sourceHeight, factor) * factor, 1, 1);
     }
 
     /**
@@ -205,7 +258,8 @@ public final class URIView extends BaseView {
      * "Stream (memory-mapped)" and it is a plain frame, no filter on. Any other frame uses ImageBufferCache.
      */
     private boolean streamed(DecodeKey key) {
-        return hasFITS() && key.filter() == ImageFilter.Type.None && key.chain() == FilterChain.EMPTY && StreamStore.isStreaming(key.uri().file());
+        return hasFITS() && key.filter() == ImageFilter.Type.None && key.chain() == FilterChain.EMPTY && key.blockFactor() == 1
+                && StreamStore.isStreaming(key.uri().file());
     }
 
     @Override
@@ -241,12 +295,13 @@ public final class URIView extends BaseView {
     }
 
     private DecodedImage decodeFile(DecodeKey key, ImageFilter filter, File file) throws Exception {
+        boolean filtered = key.filter() != ImageFilter.Type.None || key.chain() != FilterChain.EMPTY;
         ImageBuffer imageBuffer = hasFITS()
-                ? FITSImage.decode(file, filter, key.fitsData(), key.clipRange())
+                ? FITSImage.decode(file, filter, key.fitsData(), key.clipRange(), key.blockFactor(), filtered)
                 : GenericImage.decode(file, filter);
         if (imageBuffer == null) // e.g. FITS
             throw new Exception("Could not read: " + file);
-        return DecodedImage.measured(imageBuffer, imageRegion);
+        return DecodedImage.measured(imageBuffer, decodedRegion(imageBuffer.width == sourceWidth ? 1 : key.blockFactor()));
     }
 
     private class Callback implements LatestWorker.Callback<DecodedImage> {

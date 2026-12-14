@@ -29,7 +29,9 @@ struct Image {
     float zpnUpperEta;
     float observerDistance;
     float deltaT;
-    float padding;
+    // The footprint filter's kernel width in output pixels (plan E), 0 to draw the nearest texel.
+    // What was this struct's padding slot, so the block's size and layout are unchanged.
+    float footprint;
     vec4 cameraDiff;
     vec4 sourceViewQuat;
 };
@@ -109,7 +111,10 @@ layout(std140) uniform DisplayBlock {
     // gl_FragCoord uses) and which side this layer keeps, 0 none, 1 left of it, 2 right of it.
     float swipeX;
     float swipeSide;
-    float displayPadding2;
+    // The pixel-density overlay (display/PixelDensity.java), in what was the last padding slot of
+    // that row: non-zero to draw log2 of this layer's texels per output pixel in place of its
+    // colour, or, with rawOutput, to write that number itself (NaN on the unreliable rim).
+    float pixelDensity;
     // The Compare palette's Difference (HS-11), read only when isDiff is COMPAREDIFFERENCE: A minus
     // B in physical units, each stretch undone, as scale of A, scale of B, offset (CompareDifference)
     // and the exponents that undo each layer's Gamma stretch.
@@ -138,22 +143,81 @@ uniform sampler2D mask;
 uniform float pv0[6]; // kept as plain uniforms for simple indexed access
 uniform float pv1[6];
 
-#define BLUR_TAP_COUNT (3 * 3)
-// float[] bc = { 0.06136, 0.24477, 0.38774, 0.24477, 0.06136 }
-// https://www.rastergrid.com/blog/2010/09/efficient-gaussian-blur-with-linear-sampling/
-const float[] bc = float[](.30613, .38774, .30613);
-const float[] blurKernel = float[](
-    bc[0] * bc[0], bc[0] * bc[1], bc[0] * bc[2],
-    bc[1] * bc[0], bc[1] * bc[1], bc[1] * bc[2],
-    bc[2] * bc[0], bc[2] * bc[1], bc[2] * bc[2]
-);
+#define BLUR_TAP_COUNT (5 * 5)
+// Sharpen's blur: the binomial-like Gaussian {0.06136, 0.24477, 0.38774, 0.24477, 0.06136} on five
+// whole-pixel taps a side. The textures are sampled NEAREST, so the three-tap linear-sampling form
+// this replaced (taps 1.2 pixels out, after rastergrid.com's "efficient Gaussian blur with linear
+// sampling") landed on whole pixels with the wrong weights (plan D).
+const float[] bc = float[](.06136, .24477, .38774, .24477, .06136);
 
-const float[] bo = float[](-1.2004377, 0., 1.2004377);
-const vec2[] blurOffset = vec2[](
-    vec2(bo[0], bo[0]), vec2(bo[1], bo[0]), vec2(bo[2], bo[0]),
-    vec2(bo[0], bo[1]), vec2(bo[1], bo[1]), vec2(bo[2], bo[1]),
-    vec2(bo[0], bo[2]), vec2(bo[1], bo[2]), vec2(bo[2], bo[2])
+vec2 blurOffset(const int i) {
+    return vec2(float(i % 5 - 2), float(i / 5 - 2));
+}
+
+float blurWeight(const int i) {
+    return bc[i % 5] * bc[i / 5];
+}
+
+// The pixel-density overlay (PixelDensity.java). How many of the layer's texels fall in one output
+// pixel is |det J| of the map from output pixels to texels, J taken from the screen derivatives.
+// Derivatives of the WCS plane coordinate, not of the texture coordinate: the plane coordinate is
+// near zero at the reference pixel, so neighbouring pixels differ in many significant bits, where
+// texture coordinates near 0.5 keep only a few once the step is a thousandth. The plane-to-texture
+// map is affine (wcsPlaneToUnclampedTexcoord), so its determinant is applied afterwards, exactly.
+// The first plane coordinate a fragment computes is image 0's, which every caller samples first.
+vec2 densityPlane = vec2(0.);
+bool densityPlaneSet = false;
+// 1 on the solar disk and 0 off it, for modes whose mapping changes formula at the limb: where a
+// 2x2 pixel quad straddles the two, its derivative mixes them, so that rim is marked unreliable.
+float densityBranch = 0.;
+
+// The overlay's colour ramp: log2 texels per output pixel at DENSITY_STOPS, sRGB, linear between
+// and flat past the ends. ColorBrewer RdBu: blue where texels repeat, white at one texel per
+// pixel, red where texels are skipped. PixelDensity.STOPS and .COLOURS must match these numbers
+// (PixelDensityCheck reads this file to make sure).
+const float[] DENSITY_STOPS = float[](-6., -3., 0., 3., 6.);
+const vec3[] DENSITY_COLOURS = vec3[](
+    vec3(0.0196, 0.1882, 0.3804), // #053061
+    vec3(0.2627, 0.5765, 0.7647), // #4393c3
+    vec3(0.9686, 0.9686, 0.9686), // #f7f7f7
+    vec3(0.8392, 0.3765, 0.3020), // #d6604d
+    vec3(0.4039, 0.0000, 0.1216)  // #67001f
 );
+const vec3 DENSITY_RIM = vec3(0.5020, 0.5020, 0.5020); // PixelDensity.RIM, 0x808080
+
+vec3 densityColour(const float d) {
+    if (d <= DENSITY_STOPS[0])
+        return DENSITY_COLOURS[0];
+    for (int i = 1; i < 5; i++)
+        if (d <= DENSITY_STOPS[i])
+            return mix(DENSITY_COLOURS[i - 1], DENSITY_COLOURS[i], (d - DENSITY_STOPS[i - 1]) / (DENSITY_STOPS[i] - DENSITY_STOPS[i - 1]));
+    return DENSITY_COLOURS[4];
+}
+
+bool densityValid(const vec2 coord) {
+    return coord.x >= 0. && coord.y >= 0. && coord.x <= 1. && coord.y <= 1. && texture(mask, coord).r != 0.;
+}
+
+// log2 of image 0's texels per output pixel; rim is true where the number cannot be trusted:
+// a neighbour off the image or masked, the limb, a wrapped seam, or a degenerate Jacobian.
+// Called at the top of getColor, before its discards, so every pixel of the quad still runs it.
+float densityLog2(const vec2 texcoord, out bool rim) {
+    vec2 size = vec2(textureSize(image, 0));
+    vec2 tx = dFdx(texcoord), ty = dFdy(texcoord);
+    float area;
+    if (densityPlaneSet) {
+        vec2 px = dFdx(densityPlane), py = dFdy(densityPlane);
+        vec4 m = images[0].planeToImage; // row-major; texcoord = rect.zw * (P plane with y negated) + offset
+        float affine = abs(images[0].rect.z * images[0].rect.w * (m.x * m.w - m.y * m.z));
+        area = abs(px.x * py.y - px.y * py.x) * affine * size.x * size.y;
+    } else
+        area = abs(tx.x * ty.y - tx.y * ty.x) * size.x * size.y;
+    rim = fwidth(densityBranch) != 0. || abs(tx.x) > .5 || abs(ty.x) > .5 // a wrapped longitude seam
+        || !densityValid(texcoord + tx) || !densityValid(texcoord - tx)
+        || !densityValid(texcoord + ty) || !densityValid(texcoord - ty)
+        || !(area > 0.) || isinf(area);
+    return log2(area);
+}
 
 // https://shader-tutorial.dev/advanced/color-banding-dithering/
 const float NOISE_GRANULARITY = 1. / 255.;
@@ -162,6 +226,64 @@ const vec2 nvec = vec2(12.9898, 78.233);
 float dither(const vec2 coord) {
     float random = fract(sin(dot(coord, nvec)) * 43758.5453);
     return mix(-NOISE_GRANULARITY, NOISE_GRANULARITY, random);
+}
+
+// The footprint filter (plan E): DeForest 2004, "On Re-sampling of Solar Images", Sol. Phys. 219,
+// 3-23, as reproject's adaptive resampler implements it with its Gaussian kernel
+// (reproject/adaptive/deforest.pyx, map_coordinates). Ji is the Jacobian of texel position per
+// output pixel, from the screen derivatives of the texture coordinate. Its singular values are
+// padded to at least 1, so the kernel is never narrower than a texel; each texel within
+// FOOTPRINT_REGION / 2 times the largest padded singular value of the sample point (a square, in
+// texels) is weighted exp(-2 |J d|^2 / w^2), J the inverse of the padded Ji, d the texel's offset
+// and w the kernel width in output pixels; texels off the image are left out (reproject's
+// boundary_mode "ignore"). Values are the stored display fractions, so the average is taken after
+// the stretch: the block mean before it (plan D) has already done every whole factor of 2.
+//
+// Two departures from reproject, both where it would only blur: where the map magnifies (largest
+// singular value at most 1) the nearest texel is drawn, as before, and the footprint takes over
+// linearly as that value goes from 1 to FOOTPRINT_FULL, so an exact 1:1 export (the usual case
+// after Auto's block mean) is not smoothed by a Gaussian of 0.65 texels. A footprint wider than
+// FOOTPRINT_MAX_RADIUS texels (a seam, the limb, a singular map) also falls back to the nearest
+// texel, as reproject does past max_samples_width.
+const float FOOTPRINT_REGION = 4.; // reproject's sample_region_width, in output pixels
+const float FOOTPRINT_FULL = 1.25;
+const float FOOTPRINT_MAX_RADIUS = 8.;
+
+float footprintSample(const sampler2D tex, const vec2 coord, const vec2 dx, const vec2 dy, const float width) {
+    float nearest = texture(tex, coord).r;
+    if (width == 0.)
+        return nearest;
+    vec2 size = vec2(textureSize(tex, 0));
+    vec2 jx = dx * size, jy = dy * size; // the columns of Ji, texels per output pixel along x and y
+    // Ji Ji^T, whose eigenvectors are Ji's left singular vectors and eigenvalues its singular values squared
+    float a = jx.x * jx.x + jy.x * jy.x, b = jx.x * jx.y + jy.x * jy.y, c = jx.y * jx.y + jy.y * jy.y;
+    float half_trace = .5 * (a + c);
+    float root = sqrt(max(half_trace * half_trace - (a * c - b * b), 0.));
+    float l1 = half_trace + root, l2 = max(half_trace - root, 0.);
+    float s1 = sqrt(l1);
+    float onset = clamp((s1 - 1.) / (FOOTPRINT_FULL - 1.), 0., 1.);
+    float radius = .5 * FOOTPRINT_REGION * max(s1, 1.);
+    if (!(onset > 0.) || !(radius <= FOOTPRINT_MAX_RADIUS)) // also catches a NaN or infinite Jacobian
+        return nearest;
+    vec2 u1 = b != 0. ? normalize(vec2(b, l1 - a)) : (a >= c ? vec2(1., 0.) : vec2(0., 1.));
+    vec2 u2 = vec2(-u1.y, u1.x);
+    // |J d|^2 = d^T U diag(1 / max(l, 1)) U^T d, then scaled for the kernel: exp(-2 |J d|^2 / w^2)
+    float k = 2. / (width * width);
+    float p1 = k / max(l1, 1.), p2 = k / max(l2, 1.);
+    vec2 centre = coord * size - .5; // in texel indices, centres on integers, as reproject counts pixels
+    ivec2 lo = ivec2(max(ceil(centre - radius), vec2(0.)));
+    ivec2 hi = ivec2(min(floor(centre + radius), size - 1.));
+    float sum = 0., weights = 0.;
+    for (int y = lo.y; y <= hi.y; y++) {
+        for (int x = lo.x; x <= hi.x; x++) {
+            vec2 d = vec2(float(x), float(y)) - centre;
+            float t1 = dot(u1, d), t2 = dot(u2, d);
+            float w = exp(-(p1 * t1 * t1 + p2 * t2 * t2));
+            sum += w * texelFetch(tex, ivec2(x, y), 0).r;
+            weights += w;
+        }
+    }
+    return weights > 0. ? mix(nearest, sum / weights, onset) : nearest;
 }
 
 float fetch(const sampler2D tex, const vec2 coord, const vec2 bright) {
@@ -175,10 +297,21 @@ float linearize(const float f, const float p) {
 }
 
 vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) {
+    // The footprint's Jacobians, here before any discard so every pixel of the 2x2 quad computes them.
+    vec2 tdx = dFdx(texcoord), tdy = dFdy(texcoord), ddx = dFdx(difftexcoord), ddy = dFdy(difftexcoord);
+    bool densityRim = false;
+    float density = display.pixelDensity != 0. ? densityLog2(texcoord, densityRim) : 0.;
     if (texture(mask, texcoord).r == 0.)
         discard;
     if ((display.swipeSide == 1. && gl_FragCoord.x >= display.swipeX) || (display.swipeSide == 2. && gl_FragCoord.x < display.swipeX))
         discard; // the other layer's side of the Compare divider
+    if (display.pixelDensity != 0.) {
+        if (display.rawOutput != 0.) {
+            float v = densityRim ? uintBitsToFloat(0x7fc00000u) : density; // a quiet NaN on the rim
+            return vec4(v, v, v, 1.);
+        }
+        return vec4(densityRim ? DENSITY_RIM : densityColour(density), 1.) * display.color;
+    }
 
     vec2 brightness = display.brightness;
     if (display.enhanced != 0. && factor != 1.)
@@ -186,16 +319,19 @@ vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) 
 
     float value;
     bool diffMode = display.isDiff != NODIFFERENCE;
+    // The value at this pixel is the footprint's average (images[i].footprint, plan E) or, with it
+    // off, the nearest texel; Sharpen's blur below stays on whole texels.
+    float w0 = images[0].footprint, w1 = images[1].footprint;
     if (!diffMode) {
-        value = fetch(image, texcoord, brightness);
+        value = footprintSample(image, texcoord, tdx, tdy, w0) * brightness.y + brightness.x;
     } else if (display.isDiff == COMPAREDIFFERENCE) {
-        float a = texture(image, texcoord).r, b = texture(diffImage, difftexcoord).r;
-        if (a == 0. || b == 0.)
+        if (texture(image, texcoord).r == 0. || texture(diffImage, difftexcoord).r == 0.)
             discard; // 0 is a missing pixel or one clipped at the display minimum (FITSData): neither has a true value to subtract
+        float a = footprintSample(image, texcoord, tdx, tdy, w0), b = footprintSample(diffImage, difftexcoord, ddx, ddy, w1);
         value = linearize(a, display.compareExponent.x) * display.compareScale.x
               - linearize(b, display.compareExponent.y) * display.compareScale.y + display.compareScale.z;
     } else {
-        value = fetch(image, texcoord, brightness) - fetch(diffImage, difftexcoord, brightness);
+        value = (footprintSample(image, texcoord, tdx, tdy, w0) - footprintSample(diffImage, difftexcoord, ddx, ddy, w1)) * brightness.y;
         value = value * BOOST + 0.5;
     }
 
@@ -205,13 +341,13 @@ vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) 
         float blurredValue = 0.;
         if (!diffMode) {
             for (int i = 0; i < BLUR_TAP_COUNT; i++) {
-                vec2 offset = blurOffset[i] * sharpenStep;
-                blurredValue += fetch(image, texcoord + offset, brightness) * blurKernel[i];
+                vec2 offset = blurOffset(i) * sharpenStep;
+                blurredValue += fetch(image, texcoord + offset, brightness) * blurWeight(i);
             }
         } else {
             for (int i = 0; i < BLUR_TAP_COUNT; i++) {
-                vec2 offset = blurOffset[i] * sharpenStep;
-                blurredValue += (fetch(image, texcoord + offset, brightness) - fetch(diffImage, difftexcoord + offset, brightness)) * blurKernel[i];
+                vec2 offset = blurOffset(i) * sharpenStep;
+                blurredValue += (fetch(image, texcoord + offset, brightness) - fetch(diffImage, difftexcoord + offset, brightness)) * blurWeight(i);
             }
             blurredValue = blurredValue * BOOST + 0.5;
         }
@@ -611,6 +747,10 @@ vec2 projectHelioprojectiveToWcsPlane(const vec2 helioprojective, const Image im
 }
 
 vec2 wcsPlaneToUnclampedTexcoord(const vec2 plane, const Image img) {
+    if (!densityPlaneSet) {
+        densityPlane = plane;
+        densityPlaneSet = true;
+    }
     vec2 centered = transform_plane_to_image(img.planeToImage, plane);
     vec4 rect = img.rect;
     return rect.zw * vec2(centered.x - rect.x, -centered.y - rect.y);
@@ -824,6 +964,7 @@ vec2 sampleHpcTexcoord(const Image img, vec2 helioprojective, const vec2 hpcXY, 
 
     vec3 world;
     if (helioprojectiveToWorld(helioprojective, observerDistance, world)) {
+        densityBranch = 1.;
         if (img.deltaT != 0.) {
             vec3 rotatedWorld = differential(img.deltaT, world);
             helioprojective = worldToHelioprojective(rotatedWorld, observerDistance);

@@ -147,6 +147,15 @@ for line opacity, label opacity, line width and label size, and in the disk view
 the radius labels to any angle, so they can be moved off the part of the image you care about. The
 common move is to fade the lines to a light overlay while keeping the labels crisp.
 
+**Show Pixel Density** in the View menu draws each image layer as a map of how many of its
+pixels land in one pixel of the view, in place of its colours: log2 of that count, white at one to
+one, red where the view skips image pixels (it shows one of each block and drops the rest), blue
+where it repeats them. A legend at the foot of the view gives the scale. The count is that of the
+image as loaded, so for a JPEG 2000 layer it is the resolution level the viewer chose for the
+zoom, not the full instrument grid. Where the count cannot be worked out (at the image edge, beside a
+masked or missing area, across the limb) the map is grey. An `-export exr` or layered EXR export
+with the map shown carries it as numbers, one `.D` channel per layer, with that grey rim as NaN.
+
 ## Tracking a CME or a comet
 
 A CME crosses the field quickly, and in an ordinary movie it shrinks as it goes. Tracking turns that

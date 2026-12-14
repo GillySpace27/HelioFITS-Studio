@@ -208,6 +208,7 @@ final class GuiCommands {
                         + "\"toolbar\":{\"type\":\"boolean\",\"description\":\"Show Toolbar\"},\"toolbar_text\":{\"type\":\"boolean\",\"description\":\"Show Toolbar Text\"},"
                         + "\"status_bar\":{\"type\":\"boolean\",\"description\":\"Show Status Bar\"},"
                         + "\"show_clipping\":{\"type\":\"boolean\",\"description\":\"Show Clipped Pixels\"},\"dither\":{\"type\":\"boolean\",\"description\":\"Dither Colour Banding\"},"
+                        + "\"pixel_density\":{\"type\":\"boolean\",\"description\":\"Show Pixel Density\"},"
                         + "\"hdr_canvas\":{\"type\":\"boolean\",\"description\":\"HDR Canvas (takes effect at the next start)\"},"
                         + "\"hdr_brightness\":{\"anyOf\":[{\"type\":\"number\",\"minimum\":1},{\"type\":\"string\",\"enum\":[\"auto\"]}],"
                         + "\"description\":\"How far over SDR white the brightest data goes, as a factor (1 is off), or auto for the display's maximum\"},"
@@ -334,7 +335,7 @@ final class GuiCommands {
     /** The View menu's check items by their labels in MenuBar, each argument ticked as a click would tick it. */
     private static final String[][] VIEW_CHECKS = {{"auto_reset_view", "Reset View for New Layers"}, {"white_background", "Use White Background"},
             {"toolbar", "Show Toolbar"}, {"toolbar_text", "Show Toolbar Text"}, {"status_bar", "Show Status Bar"},
-            {"show_clipping", "Show Clipped Pixels"}, {"dither", "Dither Colour Banding"}, {"hdr_canvas", "HDR Canvas"}};
+            {"show_clipping", "Show Clipped Pixels"}, {"pixel_density", "Show Pixel Density"}, {"dither", "Dither Colour Banding"}, {"hdr_canvas", "HDR Canvas"}};
 
     @Nullable
     private static javax.swing.JCheckBoxMenuItem viewCheck(javax.swing.JMenuBar bar, String label) {

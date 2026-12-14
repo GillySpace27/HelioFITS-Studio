@@ -152,7 +152,7 @@ final class DataCommands {
                         + "\"items\":{\"type\":\"object\",\"properties\":{\"filter\":{\"type\":\"string\",\"enum\":[\"mgn\",\"wow\",\"rhef\"]},"
                         + "\"strength\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1,\"description\":\"Default 1\"}},\"required\":[\"filter\"],\"additionalProperties\":false}},"
                         + "\"params\":{\"type\":\"object\",\"description\":\"The layer's image parameters by the names a saved session uses: "
-                        + "clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, and the display settings\"}}",
+                        + "clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, pixelSampling (BlockMean or Nearest), blockFactor (0 for Auto, or 1, 2, 4, 8, 16), pixelFootprint (true or false; the footprint filter, under BlockMean), and the display settings\"}}",
                         "layer_id"),
                 CommandRegistry.object("{}"), args -> {
                     // Read before the layer is looked up, so a bad chain is refused on its own account.

@@ -53,6 +53,9 @@ public final class ImageLayers {
             int idx = layer.isVisibleIdx();
             if (idx != -1) {
                 double pixFactor = DisplayController.getImagePixelFactor(Display.getViewport(idx));
+                int outputHeight = org.helioviewer.jhv.movie.ExportMovie.outputHeight();
+                if (outputHeight > 0 && Display.fullViewport.height > 0) // an export is drawn at its own size, not the window's
+                    pixFactor *= outputHeight / (double) Display.fullViewport.height;
                 // Through the layer, so the decode carries the FITS clipping range; the warp
                 // correction stays on pixFactor, which is what picks the resolution level.
                 layer.decode(viewpoint, pixFactor * warpMagnification(layer), factor);
