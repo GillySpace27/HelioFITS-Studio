@@ -36,7 +36,7 @@ public class CommandLine {
             new Option("-load", 1, "Load or request a supported file at program start. The option can be used multiple times."),
             new Option("-request", 1, "Load a request file and issue a request at program start. The option can be used multiple times."),
             new Option("-state", 1, "Load state file. The window then belongs to that session, so autosave and quit write back to it."),
-            new Option("-export", 1, "Export mode: png writes the current view as one PNG with the session stamped in, then exits. Needs -out. Never writes autosave."),
+            new Option("-export", 1, "Export mode: png writes the current view as one PNG with the session stamped in; exr writes it as one layered OpenEXR frame (the composite, then each layer as numbers). Then exits. Needs -out. Never writes autosave."),
             new Option("-out", 1, "Where -export writes its file; with -study, the folder it writes the set into."),
             new Option("-study", 1, "Run a parameter study (*.hfstudy.json) on the -state scene: one PNG per variant, a manifest, then exit."),
             new Option("-dataset", 1, "Load a FITS library dataset, named by its dataset_uid, its dataset_key or a former key, as one image layer, from its files between -start and -end. The option can be used multiple times."),
@@ -46,7 +46,7 @@ public class CommandLine {
 
     private static final List<String> OPTION_NAMES = OPTIONS.stream().map(Option::name).toList();
 
-    private static final List<String> EXPORT_FORMATS = List.of("png");
+    private static final List<String> EXPORT_FORMATS = List.of("png", "exr");
 
     private static final Set<String> uriSchemes = Set.of("jpip", "jpips", "http", "https", "file");
 
@@ -389,7 +389,7 @@ public class CommandLine {
         List<String> formats = valuesOf(args, "-export");
         if (!formats.isEmpty()) {
             if (!EXPORT_FORMATS.contains(formats.get(0)))
-                return new Problem(Exit.USAGE, "Unknown export format: " + formats.get(0) + " (png is the first slice)");
+                return new Problem(Exit.USAGE, "Unknown export format: " + formats.get(0) + " (png or exr)");
             if (valuesOf(args, "-out").isEmpty())
                 return new Problem(Exit.USAGE, "-export needs -out <path>");
         }
@@ -427,6 +427,12 @@ public class CommandLine {
     /** True when the line asks for -export or -study: the window is a batch job, not a session. */
     public static boolean isExportMode() {
         return arguments != null && (!valuesOf(arguments, "-export").isEmpty() || isStudyMode());
+    }
+
+    /** The -export format, png or exr; png when the line asks for none. */
+    public static String exportFormat() {
+        List<String> v = arguments == null ? List.of() : valuesOf(arguments, "-export");
+        return v.isEmpty() ? "png" : v.get(0);
     }
 
     public static boolean isStudyMode() {

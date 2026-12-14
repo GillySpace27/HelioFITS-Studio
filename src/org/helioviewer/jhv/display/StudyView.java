@@ -33,6 +33,7 @@ public final class StudyView {
         view.put("camera", DisplayController.cameraToJson());
         JSONObject pizza = Pizza.toJson(); // null while off; a row that wants it off says shape Off
         view.put("pizza", pizza == null ? new JSONObject().put("shape", "Off") : pizza);
+        view.put("pixelDensity", PixelDensity.shown()); // a row can ask for a density map (View > Show Pixel Density)
         return new JSONObject(view.toString()); // writeModeJson puts enums; a job file holds their names
     }
 
@@ -45,6 +46,8 @@ public final class StudyView {
         JSONObject pizza = partial.optJSONObject("pizza"); // a whole pizza setup replaces the current one
         if (pizza != null)
             Pizza.fromJson(pizza, Layers.getLayers());
+        if (partial.has("pixelDensity")) // for this picture only; the restore puts the setting's own value back
+            PixelDensity.setShownForView(partial.optBoolean("pixelDensity"));
         JSONObject layers = partial.optJSONObject("layers");
         synchronized (S) {
             S.layers.clear();

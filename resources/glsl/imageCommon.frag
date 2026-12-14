@@ -109,7 +109,10 @@ layout(std140) uniform DisplayBlock {
     // gl_FragCoord uses) and which side this layer keeps, 0 none, 1 left of it, 2 right of it.
     float swipeX;
     float swipeSide;
-    float displayPadding2;
+    // The pixel-density overlay (display/PixelDensity.java), in what was the last padding slot of
+    // that row: non-zero to draw log2 of this layer's texels per output pixel in place of its
+    // colour, or, with rawOutput, to write that number itself (NaN on the unreliable rim).
+    float pixelDensity;
     // The Compare palette's Difference (HS-11), read only when isDiff is COMPAREDIFFERENCE: A minus
     // B in physical units, each stretch undone, as scale of A, scale of B, offset (CompareDifference)
     // and the exponents that undo each layer's Gamma stretch.
@@ -155,6 +158,67 @@ const vec2[] blurOffset = vec2[](
     vec2(bo[0], bo[2]), vec2(bo[1], bo[2]), vec2(bo[2], bo[2])
 );
 
+// The pixel-density overlay (PixelDensity.java). How many of the layer's texels fall in one output
+// pixel is |det J| of the map from output pixels to texels, J taken from the screen derivatives.
+// Derivatives of the WCS plane coordinate, not of the texture coordinate: the plane coordinate is
+// near zero at the reference pixel, so neighbouring pixels differ in many significant bits, where
+// texture coordinates near 0.5 keep only a few once the step is a thousandth. The plane-to-texture
+// map is affine (wcsPlaneToUnclampedTexcoord), so its determinant is applied afterwards, exactly.
+// The first plane coordinate a fragment computes is image 0's, which every caller samples first.
+vec2 densityPlane = vec2(0.);
+bool densityPlaneSet = false;
+// 1 on the solar disk and 0 off it, for modes whose mapping changes formula at the limb: where a
+// 2x2 pixel quad straddles the two, its derivative mixes them, so that rim is marked unreliable.
+float densityBranch = 0.;
+
+// The overlay's colour ramp: log2 texels per output pixel at DENSITY_STOPS, sRGB, linear between
+// and flat past the ends. ColorBrewer RdBu: blue where texels repeat, white at one texel per
+// pixel, red where texels are skipped. PixelDensity.STOPS and .COLOURS must match these numbers
+// (PixelDensityCheck reads this file to make sure).
+const float[] DENSITY_STOPS = float[](-6., -3., 0., 3., 6.);
+const vec3[] DENSITY_COLOURS = vec3[](
+    vec3(0.0196, 0.1882, 0.3804), // #053061
+    vec3(0.2627, 0.5765, 0.7647), // #4393c3
+    vec3(0.9686, 0.9686, 0.9686), // #f7f7f7
+    vec3(0.8392, 0.3765, 0.3020), // #d6604d
+    vec3(0.4039, 0.0000, 0.1216)  // #67001f
+);
+const vec3 DENSITY_RIM = vec3(0.5020, 0.5020, 0.5020); // PixelDensity.RIM, 0x808080
+
+vec3 densityColour(const float d) {
+    if (d <= DENSITY_STOPS[0])
+        return DENSITY_COLOURS[0];
+    for (int i = 1; i < 5; i++)
+        if (d <= DENSITY_STOPS[i])
+            return mix(DENSITY_COLOURS[i - 1], DENSITY_COLOURS[i], (d - DENSITY_STOPS[i - 1]) / (DENSITY_STOPS[i] - DENSITY_STOPS[i - 1]));
+    return DENSITY_COLOURS[4];
+}
+
+bool densityValid(const vec2 coord) {
+    return coord.x >= 0. && coord.y >= 0. && coord.x <= 1. && coord.y <= 1. && texture(mask, coord).r != 0.;
+}
+
+// log2 of image 0's texels per output pixel; rim is true where the number cannot be trusted:
+// a neighbour off the image or masked, the limb, a wrapped seam, or a degenerate Jacobian.
+// Called at the top of getColor, before its discards, so every pixel of the quad still runs it.
+float densityLog2(const vec2 texcoord, out bool rim) {
+    vec2 size = vec2(textureSize(image, 0));
+    vec2 tx = dFdx(texcoord), ty = dFdy(texcoord);
+    float area;
+    if (densityPlaneSet) {
+        vec2 px = dFdx(densityPlane), py = dFdy(densityPlane);
+        vec4 m = images[0].planeToImage; // row-major; texcoord = rect.zw * (P plane with y negated) + offset
+        float affine = abs(images[0].rect.z * images[0].rect.w * (m.x * m.w - m.y * m.z));
+        area = abs(px.x * py.y - px.y * py.x) * affine * size.x * size.y;
+    } else
+        area = abs(tx.x * ty.y - tx.y * ty.x) * size.x * size.y;
+    rim = fwidth(densityBranch) != 0. || abs(tx.x) > .5 || abs(ty.x) > .5 // a wrapped longitude seam
+        || !densityValid(texcoord + tx) || !densityValid(texcoord - tx)
+        || !densityValid(texcoord + ty) || !densityValid(texcoord - ty)
+        || !(area > 0.) || isinf(area);
+    return log2(area);
+}
+
 // https://shader-tutorial.dev/advanced/color-banding-dithering/
 const float NOISE_GRANULARITY = 1. / 255.;
 const vec2 nvec = vec2(12.9898, 78.233);
@@ -175,10 +239,19 @@ float linearize(const float f, const float p) {
 }
 
 vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) {
+    bool densityRim = false;
+    float density = display.pixelDensity != 0. ? densityLog2(texcoord, densityRim) : 0.;
     if (texture(mask, texcoord).r == 0.)
         discard;
     if ((display.swipeSide == 1. && gl_FragCoord.x >= display.swipeX) || (display.swipeSide == 2. && gl_FragCoord.x < display.swipeX))
         discard; // the other layer's side of the Compare divider
+    if (display.pixelDensity != 0.) {
+        if (display.rawOutput != 0.) {
+            float v = densityRim ? uintBitsToFloat(0x7fc00000u) : density; // a quiet NaN on the rim
+            return vec4(v, v, v, 1.);
+        }
+        return vec4(densityRim ? DENSITY_RIM : densityColour(density), 1.) * display.color;
+    }
 
     vec2 brightness = display.brightness;
     if (display.enhanced != 0. && factor != 1.)
@@ -611,6 +684,10 @@ vec2 projectHelioprojectiveToWcsPlane(const vec2 helioprojective, const Image im
 }
 
 vec2 wcsPlaneToUnclampedTexcoord(const vec2 plane, const Image img) {
+    if (!densityPlaneSet) {
+        densityPlane = plane;
+        densityPlaneSet = true;
+    }
     vec2 centered = transform_plane_to_image(img.planeToImage, plane);
     vec4 rect = img.rect;
     return rect.zw * vec2(centered.x - rect.x, -centered.y - rect.y);
@@ -824,6 +901,7 @@ vec2 sampleHpcTexcoord(const Image img, vec2 helioprojective, const vec2 hpcXY, 
 
     vec3 world;
     if (helioprojectiveToWorld(helioprojective, observerDistance, world)) {
+        densityBranch = 1.;
         if (img.deltaT != 0.) {
             vec3 rotatedWorld = differential(img.deltaT, world);
             helioprojective = worldToHelioprojective(rotatedWorld, observerDistance);

@@ -324,6 +324,15 @@ public final class MenuBar extends JMenuBar {
         clippingItem = clipping;
         viewMenu.add(clipping);
 
+        JCheckBoxMenuItem density = new JCheckBoxMenuItem("Show Pixel Density", org.helioviewer.jhv.display.PixelDensity.shown());
+        density.setToolTipText("Draw each image layer as log2 of its texels per screen pixel: red where texels are skipped, "
+                + "blue where they repeat, white at one each. Grey marks the rim where the number is unreliable.");
+        density.addItemListener(e -> { // api: displaySet.pixel_density
+            org.helioviewer.jhv.display.PixelDensity.setShown(density.getState());
+            DisplayController.display();
+        });
+        viewMenu.add(density);
+
         JCheckBoxMenuItem dither = new JCheckBoxMenuItem("Dither Colour Banding", Display.isDitherEnabled());
         dither.setToolTipText("Add one screen level of noise before the colour table, so a smooth gradient is "
                 + "not rounded into steps by the 8-bit display. It cannot touch banding that is already in the "
