@@ -253,7 +253,8 @@ public final class ProcessingRecord {
         View view = layer.getView();
         JSONObject jo = new JSONObject().put("fits", view.hasFITS())
                 .put("frame", view.getCurrentFrameNumber()).put("frames", view.getMaximumFrameNumber() + 1)
-                .put("block_factor", view.blockFactor());
+                .put("block_factor", view.blockFactor())
+                .put("footprint_width", layer.footprintWidth());
         String creditKey = InstrumentCredit.key(layer);
         if (creditKey != null)
             jo.put("credit_key", creditKey);
@@ -282,6 +283,7 @@ public final class ProcessingRecord {
         int setting = params.optInt("blockFactor", 0);
         jo.put("factor_setting", setting == 0 ? "auto" : setting);
         jo.put("factor", live == null || !live.has("block_factor") ? JSONObject.NULL : live.getInt("block_factor"));
+        jo.put("footprint", footprint(params, live));
         if (!fits)
             return jo.put("caveat", "Not a FITS layer: drawn from the decoder's own resolution levels, not block-averaged.");
         return jo.put("units", filtered ? "display" : "physical")
@@ -290,6 +292,29 @@ public final class ProcessingRecord {
                         ? "The filter ran on the full grid first and its output was averaged."
                         : "Averaged in the data's units, before clipping and stretch.")
                         + " factor is the first exported frame's; Auto picks it from the output's size.");
+    }
+
+    /**
+     * The footprint filter (plan E) under Block mean: false when it was off (or the layer is
+     * categorical, whose values are never averaged), else what the shader ran. A record without the
+     * key was made before the filter existed, and no footprint ran.
+     */
+    private static Object footprint(JSONObject params, @Nullable JSONObject live) {
+        double width = live != null && live.has("footprint_width") ? live.getDouble("footprint_width")
+                : params.optBoolean("pixelFootprint", false) ? org.helioviewer.jhv.image.ImageProcessingSettings.FOOTPRINT_WIDTH : 0;
+        if (!(width > 0))
+            return false;
+        return new JSONObject().put("method", "deforest_2004")
+                .put("kernel", "gaussian").put("kernel_width", Math.round(width * 1000) / 1000.)
+                .put("sample_region_width", 4).put("boundary", "ignore").put("full_from", 1.25).put("max_radius_texels", 8)
+                .put("units", "display")
+                .put("reference", "DeForest 2004, Sol. Phys. 219, 3-23, doi:10.1023/B:SOLA.0000021743.24248.b0;"
+                        + " kernel and region as reproject.adaptive (Gaussian)")
+                .put("caveat", "Each output pixel is a Gaussian-weighted mean of the texels around it, the weights set by the local"
+                        + " map from output pixels to texels with its singular values padded to at least 1. Applied to the decoded,"
+                        + " stretched texture (after any block mean), so averaged in display units. Where the map magnifies"
+                        + " the nearest texel is drawn, and the footprint takes over linearly as its largest singular value goes"
+                        + " from 1 to full_from.");
     }
 
     // ---- the record ------------------------------------------------------------------------------

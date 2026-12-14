@@ -369,6 +369,18 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         return processingSettings;
     }
 
+    /**
+     * The footprint filter's kernel width the shader is given for this layer (plan E), 0 for the
+     * nearest texel: as the settings ask, except that a categorical layer's values are indices and
+     * are never averaged.
+     */
+    public float footprintWidth() {
+        View.ImageData data = getImageData();
+        boolean indexed = data != null && data.metaData().isIndexedSurfaceMap();
+        return indexed || org.helioviewer.jhv.image.lut.LUTLabels.isCategorical(displaySettings.getLUT())
+                ? 0 : processingSettings.footprintWidth();
+    }
+
     private void refreshImage() {
         if (removed)
             return;
@@ -904,7 +916,8 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
                 imageData.region(), planeToImage0, crval0, wcs0,
                 (float) metaViewpoint0.distance, deltaT0, cameraDiff0, sourceView0,
                 imageDataDiff.region(), planeToImage1, crval1, wcs1,
-                (float) metaViewpoint1.distance, deltaT1, cameraDiff1, sourceView1);
+                (float) metaViewpoint1.distance, deltaT1, cameraDiff1, sourceView1,
+                footprintWidth());
 
         GLSLImageShader.bindSkyLook(
                 (float) org.helioviewer.jhv.display.Display.getSkyLookLon(),

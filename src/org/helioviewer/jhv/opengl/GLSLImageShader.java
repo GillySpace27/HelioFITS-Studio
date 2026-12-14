@@ -112,20 +112,21 @@ public final class GLSLImageShader extends GLSLScreenShader {
             Region r0, Mat2 planeToImage0, float[] crval0, WcsHeader wcs0,
             float observerDistance0, float deltaT0, Quat cameraDiff0, Quat sourceView0,
             Region r1, Mat2 planeToImage1, float[] crval1, WcsHeader wcs1,
-            float observerDistance1, float deltaT1, Quat cameraDiff1, Quat sourceView1) {
+            float observerDistance1, float deltaT1, Quat cameraDiff1, Quat sourceView1,
+            float footprint) {
         FloatBuffer values = imageBuffer.begin();
-        putImage(values, r0, planeToImage0, crval0, wcs0, observerDistance0, deltaT0, cameraDiff0, sourceView0);
-        putImage(values, r1, planeToImage1, crval1, wcs1, observerDistance1, deltaT1, cameraDiff1, sourceView1);
+        putImage(values, r0, planeToImage0, crval0, wcs0, observerDistance0, deltaT0, cameraDiff0, sourceView0, footprint);
+        putImage(values, r1, planeToImage1, crval1, wcs1, observerDistance1, deltaT1, cameraDiff1, sourceView1, footprint);
 
         imageBuffer.uploadIfChanged();
     }
 
     private static void putImage(FloatBuffer values, Region r, Mat2 planeToImage, float[] crval, WcsHeader wcs,
-                                 float observerDistance, float deltaT, Quat cameraDiff, Quat sourceView) {
+                                 float observerDistance, float deltaT, Quat cameraDiff, Quat sourceView, float footprint) {
         values.put(r.glslArray);
         planeToImage.setFloatBuffer(values);
         values.put(crval).put((float) wcs.unitsPerRad).put(wcs.projection.ordinal());
-        values.put((float) wcs.zpnUpperEta).put(observerDistance).put(deltaT).put(0);
+        values.put((float) wcs.zpnUpperEta).put(observerDistance).put(deltaT).put(footprint); // footprint: the kernel width, 0 for none (plan E)
         cameraDiff.setFloatBuffer(values);
         sourceView.setFloatBuffer(values);
     }

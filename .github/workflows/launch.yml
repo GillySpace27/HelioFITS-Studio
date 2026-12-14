@@ -88,6 +88,20 @@ jobs:
           done
           python3 extra/test/pixel_density_e2e.py check "$D"
 
+      - name: Footprint filter matches reproject's adaptive resampler
+        run: |
+          D="$RUNNER_TEMP/footprint"
+          python3 -m venv "$RUNNER_TEMP/footprint-venv"
+          "$RUNNER_TEMP/footprint-venv/bin/pip" install --only-binary :all: numpy==2.5.5 reproject==0.21.0
+          python3 extra/test/footprint_e2e.py prepare "$D"
+          export JAVA_TOOL_OPTIONS="-Duser.home=$D/home"
+          xvfb-run -a -s "-screen 0 1600x1000x24" ./run.sh --export exr --out "$D/first.exr" -load "$D/pattern.fits"
+          python3 extra/test/footprint_e2e.py states "$D"
+          for s in cal15 fp15 nn15 cal27 fp27 calA fpA; do
+            xvfb-run -a -s "-screen 0 1600x1000x24" ./run.sh --export exr --out "$D/$s.exr" -state "$D/$s.jhv"
+          done
+          "$RUNNER_TEMP/footprint-venv/bin/python" -I extra/test/footprint_e2e.py check "$D"
+
       - name: Show the round trip's inputs when it fails
         if: failure()
         run: |
