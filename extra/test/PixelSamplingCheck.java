@@ -15,7 +15,9 @@ import org.json.JSONObject;
  * uses Block mean at Auto; a layer saved before the choice existed reads as Nearest, as it was
  * drawn, while a partial settings call leaves the choice alone; the processing record says which
  * was used, and a record without the key means Nearest; Sharpen's blur taps whole pixels with
- * weights that sum to one.
+ * weights that sum to one. The footprint filter (plan E) the same way: on for a new layer, off for
+ * one saved before it, recorded as what the shader ran, with the shader's constants the record names
+ * (footprint_e2e.py holds the filter itself to reproject).
  *
  * <p>Run: java -Djava.awt.headless=true -cp "bin:extra/test-classes:resources:lib/*" org.helioviewer.jhv.movie.PixelSamplingCheck
  */
@@ -33,7 +35,9 @@ public final class PixelSamplingCheck {
         System.setProperty("user.home", Files.createTempDirectory("hfs-pixel-sampling").toString());
         settings();
         record();
-        sharpen(Files.readString(Path.of(args.length > 0 ? args[0] : "resources/glsl/imageCommon.frag")));
+        String frag = Files.readString(Path.of(args.length > 0 ? args[0] : "resources/glsl/imageCommon.frag"));
+        sharpen(frag);
+        footprint(frag);
         System.out.println(failures == 0 ? "PixelSamplingCheck: ok" : "PixelSamplingCheck: " + failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -86,6 +90,53 @@ public final class PixelSamplingCheck {
         expect("a layer that is not FITS says it was not block-averaged", !j2k.has("units") && j2k.optString("caveat").contains("not block-averaged"));
         expect("a fixed factor is recorded as the number",
                 ProcessingRecord.pixelSampling(params.put("blockFactor", 8), live, true, false).opt("factor_setting").equals(8));
+    }
+
+    private static double constant(String frag, String name) {
+        Matcher m = Pattern.compile("const float " + name + " = ([0-9.]+);").matcher(frag);
+        return m.find() ? Double.parseDouble(m.group(1)) : Double.NaN;
+    }
+
+    private static void footprint(String frag) {
+        int[] changes = {0};
+        ImageProcessingSettings s = new ImageProcessingSettings(() -> changes[0]++);
+        expect("a new layer has the footprint on, width " + s.footprintWidth(), s.footprint() && s.footprintWidth() == 1.3f);
+        s.setSampling(ImageProcessingSettings.Sampling.Nearest);
+        expect("Nearest sample gives the shader no footprint", s.footprintWidth() == 0);
+        s.setSampling(ImageProcessingSettings.Sampling.BlockMean);
+        s.fromJson(new JSONObject().put("gamma", 0.5));
+        expect("a partial set without the key leaves the footprint on", s.footprint());
+        int n = changes[0];
+        s.setFootprint(false);
+        expect("turning it off redraws the layer", changes[0] > n && s.footprintWidth() == 0);
+        s.setFootprint(true);
+
+        JSONObject saved = new JSONObject();
+        s.serialize(saved);
+        expect("the layer saves it, got " + saved.opt("pixelFootprint"), saved.optBoolean("pixelFootprint", false));
+        JSONObject old = new JSONObject(saved.toString());
+        old.remove("pixelFootprint");
+        ImageProcessingSettings before = new ImageProcessingSettings(() -> {});
+        before.fromSaved(old);
+        expect("a layer saved before the footprint existed reads with it off",
+                !before.footprint() && before.sampling() == ImageProcessingSettings.Sampling.BlockMean);
+
+        JSONObject params = new JSONObject().put("pixelSampling", "BlockMean").put("blockFactor", 0).put("pixelFootprint", true);
+        JSONObject on = ProcessingRecord.pixelSampling(params, new JSONObject().put("block_factor", 2).put("footprint_width", 1.3f), true, false)
+                .optJSONObject("footprint");
+        expect("the record names the filter the shader ran, got " + on, on != null && "deforest_2004".equals(on.optString("method"))
+                && on.optDouble("kernel_width") == 1.3 && "gaussian".equals(on.optString("kernel")));
+        expect("a categorical layer (the shader got width 0) is recorded with the footprint off",
+                Boolean.FALSE.equals(ProcessingRecord.pixelSampling(params, new JSONObject().put("footprint_width", 0), true, false).opt("footprint")));
+        expect("settings without the key, and no live state, are recorded with it off",
+                Boolean.FALSE.equals(ProcessingRecord.pixelSampling(params.put("pixelFootprint", false), null, true, false).opt("footprint")));
+        expect("the record's region, onset and cap are the shader's: " + constant(frag, "FOOTPRINT_REGION") + " "
+                        + constant(frag, "FOOTPRINT_FULL") + " " + constant(frag, "FOOTPRINT_MAX_RADIUS"),
+                on != null && on.optDouble("sample_region_width") == constant(frag, "FOOTPRINT_REGION")
+                        && on.optDouble("full_from") == constant(frag, "FOOTPRINT_FULL")
+                        && on.optDouble("max_radius_texels") == constant(frag, "FOOTPRINT_MAX_RADIUS"));
+        expect("the image block's padding slot carries the width, so its layout is unchanged",
+                frag.contains("float footprint;") && !frag.contains("float padding;"));
     }
 
     private static void sharpen(String frag) {
