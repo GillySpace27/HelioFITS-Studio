@@ -7,7 +7,8 @@
     pixel_density_e2e.py states DIR
         Reads DIR/first.exr.hfrec (the record of an -export exr of syn.fits with that home) and
         writes DIR/x1.jhv and DIR/x4.jhv: the same scene with the camera's field of view set so that
-        one output pixel covers exactly 1 and exactly 4 x 4 of the image's texels.
+        one output pixel covers exactly 1 and exactly 4 x 4 of the image's texels, and the layer
+        drawn from its full grid (Nearest sample, where Pixel sampling exists).
     pixel_density_e2e.py check DIR
         Reads the .D channel of DIR/x1.exr and DIR/x4.exr (-export exr of those states).
 
@@ -120,6 +121,11 @@ def states(d: Path) -> int:
     for name, target in (("x1", 0.0), ("x4", 4.0)):
         cameras[0]["fov"] = fov_for(target, view, observer, height)
         cameras[0]["translation"] = [0, 0]
+        # the full grid: under Pixel sampling's Block mean (plan D) Auto would average the texture
+        # down to about one texel per output pixel, and the overlay counts the texture's texels
+        for layer in scene["org.helioviewer.jhv.state"].get("imageLayers", []):
+            if isinstance(layer.get("data"), dict) and "imageParams" in layer["data"]:
+                layer["data"]["imageParams"]["pixelSampling"] = "Nearest"
         (d / f"{name}.jhv").write_text(json.dumps(scene), encoding="utf-8")
         print(f"  ok   {name}.jhv: fov {cameras[0]['fov']:.9g} rad for log2 density {target:g} "
               f"(viewpoint {view:.6f}, observer {observer:.6f} solar radii, {height} px high)")
