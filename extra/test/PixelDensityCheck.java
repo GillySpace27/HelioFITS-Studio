@@ -122,6 +122,9 @@ public final class PixelDensityCheck {
         StudyView.set(new JSONObject().put("camera", new JSONObject()));
         expect("a row without the key keeps the overlay as it was", PixelDensity.shown());
         expect("the menu's switch is written to the settings", "true".equals(Settings.getProperty("display.showPixelDensity")));
+        StudyView.set(new JSONObject().put("pixelDensity", false));
+        StudyView.clearOverride();
+        expect("clearing the override brings back the setting's value", PixelDensity.shown());
         PixelDensity.setShown(false);
         StudyView.clearOverride();
     }

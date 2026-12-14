@@ -728,7 +728,7 @@
               ]
             },
             "footprint": {
-              "description": "The footprint filter (DeForest 2004) under block_mean: false when off, else what the shader ran. Absent: the record predates the filter, and none ran.",
+              "description": "The footprint filter (DeForest 2004): false when off, under nearest (where it never runs) or for a categorical layer, else what the shader ran. Absent: the record predates the filter, and none ran.",
               "oneOf": [
                 {
                   "const": false

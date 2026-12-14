@@ -322,12 +322,14 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         }
     }
 
-    /** As applyImageParams, for a whole saved layer: one saved before Pixel sampling existed draws by nearest sample, as it did. */
+    /**
+     * As applyImageParams, for a whole saved layer: one saved before Pixel sampling existed draws by
+     * nearest sample, as it did. A saved layer with no imageParams at all is such a layer too.
+     */
     public void applySavedImageParams(@Nullable JSONObject imageParams) {
-        if (imageParams != null) {
+        if (imageParams != null)
             displaySettings.fromJson(imageParams);
-            processingSettings.fromSaved(imageParams);
-        }
+        processingSettings.fromSaved(imageParams == null ? new JSONObject() : imageParams);
     }
 
     public ImageFilter.Type getFilter() {
@@ -362,6 +364,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     }
 
     void decode(Position viewpoint, double pixFactor, float factor) {
+        processingSettings.setCategorical(categoricalLUT()); // a categorical colour table's indices are never block-averaged
         view.decode(viewpoint, pixFactor, factor, processingSettings.fitsParameters().clipRange(view.getClipSet()));
     }
 
@@ -377,8 +380,11 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     public float footprintWidth() {
         View.ImageData data = getImageData();
         boolean indexed = data != null && data.metaData().isIndexedSurfaceMap();
-        return indexed || org.helioviewer.jhv.image.lut.LUTLabels.isCategorical(displaySettings.getLUT())
-                ? 0 : processingSettings.footprintWidth();
+        return indexed || categoricalLUT() ? 0 : processingSettings.footprintWidth();
+    }
+
+    private boolean categoricalLUT() {
+        return org.helioviewer.jhv.image.lut.LUTLabels.isCategorical(displaySettings.getLUT());
     }
 
     private void refreshImage() {
@@ -844,6 +850,8 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
 
     @Override
     public void render(MapView mv, Viewport vp) {
+        if (processingSettings.setCategorical(categoricalLUT())) // the colour table changed kind: decode again at the factor it allows
+            java.awt.EventQueue.invokeLater(() -> DisplayController.render(1));
         if (imageData == null) {
             return;
         }
@@ -917,7 +925,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
                 (float) metaViewpoint0.distance, deltaT0, cameraDiff0, sourceView0,
                 imageDataDiff.region(), planeToImage1, crval1, wcs1,
                 (float) metaViewpoint1.distance, deltaT1, cameraDiff1, sourceView1,
-                footprintWidth());
+                footprintWidth(), cmp == null ? footprintWidth() : cmp.footprint()); // Compare: B's own setting for B's picture
 
         GLSLImageShader.bindSkyLook(
                 (float) org.helioviewer.jhv.display.Display.getSkyLookLon(),

@@ -510,6 +510,10 @@ public final class StudyPanel extends JDialog {
         view.remove("size");
         restorePreview();
         StudyView.set(view);
+        if (view.has("pixelDensity")) { // the row is the scene now: its switch becomes the setting, as the menu's does
+            org.helioviewer.jhv.display.PixelDensity.setShown(view.optBoolean("pixelDensity"));
+            MenuBar.syncDensityItem();
+        }
         if (layers != null)
             for (ImageLayer l : Layers.getImageLayers())
                 if (layers.has(l.getName()))

@@ -77,6 +77,7 @@ public final class PixelSamplingCheck {
     private static void record() {
         JSONObject none = ProcessingRecord.pixelSampling(new JSONObject(), null, true, false);
         expect("settings without the key are recorded as nearest", "nearest".equals(none.optString("mode")));
+        expect("with the footprint recorded as not run", Boolean.FALSE.equals(none.opt("footprint")));
 
         JSONObject params = new JSONObject().put("pixelSampling", "BlockMean").put("blockFactor", 0);
         JSONObject live = new JSONObject().put("block_factor", 4);

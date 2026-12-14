@@ -79,7 +79,7 @@ public final class ImageRenderingTest {
             Region region = new Region(-2, -2, 4, 4);
             float[] crval = {0, 0};
             GLSLImageShader.bindImages(region, Mat2.IDENTITY, crval, wcs, 215, 0, Quat.ZERO, Quat.ZERO,
-                    region, Mat2.IDENTITY, crval, wcs, 215, 0, Quat.ZERO, Quat.ZERO);
+                    region, Mat2.IDENTITY, crval, wcs, 215, 0, Quat.ZERO, Quat.ZERO, 0, 0);
             for (int size : new int[]{128, 257, 512}) {
                 GLRenderer.reshape(size, size);
                 Viewport vp = Display.getViewport(0);

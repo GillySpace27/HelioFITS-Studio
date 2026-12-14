@@ -27,9 +27,12 @@ import org.helioviewer.jhv.view.ClipSet;
 
 public final class URIView extends BaseView {
 
-    /** @param planes one label per image in a datacube, empty when the file holds a single image */
+    /**
+     * @param planes one label per image in a datacube, empty when the file holds a single image
+     * @param eightBit FITS data of BITPIX 8, which is never block-averaged (FITSData.decode)
+     */
     public record SourceInfo(@Nullable String xml, int width, int height, @Nullable LUT lut, @Nullable ClipSet clipSet,
-                             List<String> planes) {}
+                             List<String> planes, boolean eightBit) {}
 
     private final @Nullable ClipSet clipSet;
     private @Nullable ClipSet.Range clipRange;
@@ -45,6 +48,7 @@ public final class URIView extends BaseView {
     private final int sourceHeight;
     // The block factor the last decode resolved (Pixel sampling, plan D): 1 is the full grid.
     private volatile int blockFactor = 1;
+    private final boolean eightBit; // FITS BITPIX 8: never reduced (plan D), so its frames are the full grid
 
     public URIView(LatestWorker<DecodedImage> _executor, DataUri _dataUri, ImageProcessingSettings _processingSettings) throws Exception {
         super(_executor, _dataUri, _processingSettings);
@@ -59,6 +63,7 @@ public final class URIView extends BaseView {
             planes = info.planes();
             sourceWidth = info.width();
             sourceHeight = info.height();
+            eightBit = info.eightBit();
 
             String readXml = info.xml();
             try {
@@ -209,13 +214,13 @@ public final class URIView extends BaseView {
 
     /**
      * The block factor for a decode at {@code pixFactor} output pixels per solar radius (Pixel
-     * sampling, plan D). Nearest sample, a non-FITS file and a categorical map (an indexed surface
-     * map) are never averaged. Auto takes the largest factor no coarser than an output pixel: the
+     * sampling, plan D). Nearest sample, a non-FITS file, eight-bit data and a categorical map (an
+     * indexed surface map, or any layer drawn through a categorical colour table) are never averaged. Auto takes the largest factor no coarser than an output pixel: the
      * image's full height in source pixels over the pixels it spans in the output.
      */
     private int resolveBlockFactor(double pixFactor) {
         if (!hasFITS() || processingSettings.sampling() != ImageProcessingSettings.Sampling.BlockMean
-                || metaData[0].isIndexedSurfaceMap())
+                || metaData[0].isIndexedSurfaceMap() || processingSettings.categorical() || eightBit)
             return 1;
         int fixed = processingSettings.blockFactor();
         if (fixed != ImageProcessingSettings.AUTO_FACTOR)
@@ -227,7 +232,8 @@ public final class URIView extends BaseView {
     /**
      * The right frame at the block factor the last decode asked for. A frame decoded for the window
      * is the right frame but the wrong size once an export asks for its own size (Auto), and an
-     * export must not capture it (plan D). Eight-bit data is never reduced, so its full grid stands.
+     * export must not capture it (plan D). Eight-bit data is never reduced (resolveBlockFactor), so
+     * its full grid stands.
      */
     @Override
     public boolean isSettled(@Nullable ImageData shown, org.helioviewer.jhv.time.JHVTime t) {
@@ -235,8 +241,10 @@ public final class URIView extends BaseView {
             return false;
         int f = blockFactor;
         ImageBuffer buffer = shown.imageBuffer();
-        int want = f <= 1 || buffer.format == ImageBuffer.Format.Gray8 ? sourceWidth : org.helioviewer.jhv.image.BlockMean.reducedSize(sourceWidth, f);
-        return buffer.width == want;
+        boolean full = f <= 1 || eightBit;
+        // Both sizes: a grid narrower than the block reduces to the same width at every factor
+        return buffer.width == (full ? sourceWidth : org.helioviewer.jhv.image.BlockMean.reducedSize(sourceWidth, f))
+                && buffer.height == (full ? sourceHeight : org.helioviewer.jhv.image.BlockMean.reducedSize(sourceHeight, f));
     }
 
     /** The block factor the shown frame was decoded at: 1 for the full grid. For the layer's options and the export record. */
@@ -301,7 +309,8 @@ public final class URIView extends BaseView {
                 : GenericImage.decode(file, filter);
         if (imageBuffer == null) // e.g. FITS
             throw new Exception("Could not read: " + file);
-        return DecodedImage.measured(imageBuffer, decodedRegion(imageBuffer.width == sourceWidth ? 1 : key.blockFactor()));
+        boolean full = imageBuffer.width == sourceWidth && imageBuffer.height == sourceHeight;
+        return DecodedImage.measured(imageBuffer, decodedRegion(full ? 1 : key.blockFactor()));
     }
 
     private class Callback implements LatestWorker.Callback<DecodedImage> {

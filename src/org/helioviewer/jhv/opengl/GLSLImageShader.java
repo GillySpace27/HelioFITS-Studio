@@ -113,10 +113,10 @@ public final class GLSLImageShader extends GLSLScreenShader {
             float observerDistance0, float deltaT0, Quat cameraDiff0, Quat sourceView0,
             Region r1, Mat2 planeToImage1, float[] crval1, WcsHeader wcs1,
             float observerDistance1, float deltaT1, Quat cameraDiff1, Quat sourceView1,
-            float footprint) {
+            float footprint0, float footprint1) {
         FloatBuffer values = imageBuffer.begin();
-        putImage(values, r0, planeToImage0, crval0, wcs0, observerDistance0, deltaT0, cameraDiff0, sourceView0, footprint);
-        putImage(values, r1, planeToImage1, crval1, wcs1, observerDistance1, deltaT1, cameraDiff1, sourceView1, footprint);
+        putImage(values, r0, planeToImage0, crval0, wcs0, observerDistance0, deltaT0, cameraDiff0, sourceView0, footprint0);
+        putImage(values, r1, planeToImage1, crval1, wcs1, observerDistance1, deltaT1, cameraDiff1, sourceView1, footprint1);
 
         imageBuffer.uploadIfChanged();
     }

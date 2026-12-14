@@ -234,7 +234,7 @@ public final class ProcessingRecord {
     }
 
     /**
-     * Each layer's block factor as drawn now, into a {@link #live()} taken earlier. Called at the
+     * Each layer's block factor and footprint width as drawn now, into a {@link #live()} taken earlier. Called at the
      * first captured frame: the live block is taken at export start, before the scene is decoded
      * at the output's size, and Auto's factor depends on that size.
      */
@@ -245,7 +245,7 @@ public final class ProcessingRecord {
         Layers.forEachImageLayer(layer -> {
             JSONObject jo = layers.optJSONObject(layer.getId());
             if (jo != null)
-                jo.put("block_factor", layer.getView().blockFactor());
+                jo.put("block_factor", layer.getView().blockFactor()).put("footprint_width", layer.footprintWidth());
         });
     }
 
@@ -278,8 +278,8 @@ public final class ProcessingRecord {
     static JSONObject pixelSampling(JSONObject params, @Nullable JSONObject live, boolean fits, boolean filtered) {
         boolean block = "BlockMean".equals(params.optString("pixelSampling", "Nearest"));
         JSONObject jo = new JSONObject().put("mode", block ? "block_mean" : "nearest");
-        if (!block)
-            return jo.put("caveat", "One source pixel per output pixel, the nearest; the others are skipped.");
+        if (!block) // the footprint runs only under Block mean
+            return jo.put("footprint", false).put("caveat", "One source pixel per output pixel, the nearest; the others are skipped.");
         int setting = params.optInt("blockFactor", 0);
         jo.put("factor_setting", setting == 0 ? "auto" : setting);
         jo.put("factor", live == null || !live.has("block_factor") ? JSONObject.NULL : live.getInt("block_factor"));
@@ -289,7 +289,8 @@ public final class ProcessingRecord {
         return jo.put("units", filtered ? "display" : "physical")
                 .put("caveat", "Exact means over factor x factor blocks of the source grid, aligned at its first pixel; a block with"
                         + " fewer than half its pixels valid is missing. " + (filtered
-                        ? "The filter ran on the full grid first and its output was averaged."
+                        ? "The filter ran on the full grid first and its output was averaged; there a missing pixel counts as 0,"
+                        + " the decoder's value for it in display units."
                         : "Averaged in the data's units, before clipping and stretch.")
                         + " factor is the first exported frame's; Auto picks it from the output's size.");
     }

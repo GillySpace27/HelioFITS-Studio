@@ -63,10 +63,12 @@ public final class StudyView {
         set(full); // a full view names no layers, so the override ends too
     }
 
+    /** Drop the layer override, and a row's pixel-density switch with it (the setting's own value returns). */
     public static void clearOverride() {
         synchronized (S) {
             S.layers.clear();
         }
+        PixelDensity.resetToSetting();
         DisplayController.display();
     }
 

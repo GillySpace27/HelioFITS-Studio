@@ -47,6 +47,11 @@ public final class PixelDensity {
         SHOWN.set(show);
     }
 
+    /** Back to the setting's own value, after a study row's switch. */
+    static void resetToSetting() {
+        SHOWN.set("true".equals(Settings.getProperty(KEY)));
+    }
+
     /** The overlay's colour for log2 density {@code d}, as 0xRRGGBB: linear between stops in sRGB, flat past the ends. */
     public static int colour(double d) {
         if (d <= STOPS[0])
