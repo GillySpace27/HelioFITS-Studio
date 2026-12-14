@@ -233,10 +233,27 @@ public final class ProcessingRecord {
         return live;
     }
 
+    /**
+     * Each layer's block factor as drawn now, into a {@link #live()} taken earlier. Called at the
+     * first captured frame: the live block is taken at export start, before the scene is decoded
+     * at the output's size, and Auto's factor depends on that size.
+     */
+    public static void takeBlockFactors(JSONObject live) {
+        JSONObject layers = live.optJSONObject("layers");
+        if (layers == null)
+            return;
+        Layers.forEachImageLayer(layer -> {
+            JSONObject jo = layers.optJSONObject(layer.getId());
+            if (jo != null)
+                jo.put("block_factor", layer.getView().blockFactor());
+        });
+    }
+
     private static JSONObject liveLayer(ImageLayer layer) {
         View view = layer.getView();
         JSONObject jo = new JSONObject().put("fits", view.hasFITS())
-                .put("frame", view.getCurrentFrameNumber()).put("frames", view.getMaximumFrameNumber() + 1);
+                .put("frame", view.getCurrentFrameNumber()).put("frames", view.getMaximumFrameNumber() + 1)
+                .put("block_factor", view.blockFactor());
         String creditKey = InstrumentCredit.key(layer);
         if (creditKey != null)
             jo.put("credit_key", creditKey);
@@ -250,6 +267,29 @@ public final class ProcessingRecord {
                 jo.put("clip", new JSONArray().put(r.lower()).put(r.upper())).put("clip_from", "clipping mode");
         }
         return jo;
+    }
+
+    /**
+     * How the layer was sampled where it has more source pixels than output pixels (Pixel sampling,
+     * plan D). A record without this key was made before the choice existed, by nearest sample;
+     * so is a layer whose saved settings lack "pixelSampling".
+     */
+    static JSONObject pixelSampling(JSONObject params, @Nullable JSONObject live, boolean fits, boolean filtered) {
+        boolean block = "BlockMean".equals(params.optString("pixelSampling", "Nearest"));
+        JSONObject jo = new JSONObject().put("mode", block ? "block_mean" : "nearest");
+        if (!block)
+            return jo.put("caveat", "One source pixel per output pixel, the nearest; the others are skipped.");
+        int setting = params.optInt("blockFactor", 0);
+        jo.put("factor_setting", setting == 0 ? "auto" : setting);
+        jo.put("factor", live == null || !live.has("block_factor") ? JSONObject.NULL : live.getInt("block_factor"));
+        if (!fits)
+            return jo.put("caveat", "Not a FITS layer: drawn from the decoder's own resolution levels, not block-averaged.");
+        return jo.put("units", filtered ? "display" : "physical")
+                .put("caveat", "Exact means over factor x factor blocks of the source grid, aligned at its first pixel; a block with"
+                        + " fewer than half its pixels valid is missing. " + (filtered
+                        ? "The filter ran on the full grid first and its output was averaged."
+                        : "Averaged in the data's units, before clipping and stretch.")
+                        + " factor is the first exported frame's; Auto picks it from the output's size.");
     }
 
     // ---- the record ------------------------------------------------------------------------------
@@ -733,6 +773,7 @@ public final class ProcessingRecord {
         // -- steps, in the order the code runs them (see the class comment)
         boolean fits = live == null || live.optBoolean("fits", true);
         String filter = data.optString("filter", "None");
+        jo.put("pixel_sampling", pixelSampling(p, live, fits, !"None".equals(filter)));
         FilterChain chain = "None".equals(filter) ? FilterChain.EMPTY : FilterChain.fromJson(data.optJSONArray("filterChain"));
         boolean rhef = "RHEF".equals(filter) || chain.stages().stream().anyMatch(s -> s.type() == ImageFilter.Type.RHEF && s.strength() > 0);
         JSONArray steps = new JSONArray();

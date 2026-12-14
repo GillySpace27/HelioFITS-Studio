@@ -141,22 +141,20 @@ uniform sampler2D mask;
 uniform float pv0[6]; // kept as plain uniforms for simple indexed access
 uniform float pv1[6];
 
-#define BLUR_TAP_COUNT (3 * 3)
-// float[] bc = { 0.06136, 0.24477, 0.38774, 0.24477, 0.06136 }
-// https://www.rastergrid.com/blog/2010/09/efficient-gaussian-blur-with-linear-sampling/
-const float[] bc = float[](.30613, .38774, .30613);
-const float[] blurKernel = float[](
-    bc[0] * bc[0], bc[0] * bc[1], bc[0] * bc[2],
-    bc[1] * bc[0], bc[1] * bc[1], bc[1] * bc[2],
-    bc[2] * bc[0], bc[2] * bc[1], bc[2] * bc[2]
-);
+#define BLUR_TAP_COUNT (5 * 5)
+// Sharpen's blur: the binomial-like Gaussian {0.06136, 0.24477, 0.38774, 0.24477, 0.06136} on five
+// whole-pixel taps a side. The textures are sampled NEAREST, so the three-tap linear-sampling form
+// this replaced (taps 1.2 pixels out, after rastergrid.com's "efficient Gaussian blur with linear
+// sampling") landed on whole pixels with the wrong weights (plan D).
+const float[] bc = float[](.06136, .24477, .38774, .24477, .06136);
 
-const float[] bo = float[](-1.2004377, 0., 1.2004377);
-const vec2[] blurOffset = vec2[](
-    vec2(bo[0], bo[0]), vec2(bo[1], bo[0]), vec2(bo[2], bo[0]),
-    vec2(bo[0], bo[1]), vec2(bo[1], bo[1]), vec2(bo[2], bo[1]),
-    vec2(bo[0], bo[2]), vec2(bo[1], bo[2]), vec2(bo[2], bo[2])
-);
+vec2 blurOffset(const int i) {
+    return vec2(float(i % 5 - 2), float(i / 5 - 2));
+}
+
+float blurWeight(const int i) {
+    return bc[i % 5] * bc[i / 5];
+}
 
 // The pixel-density overlay (PixelDensity.java). How many of the layer's texels fall in one output
 // pixel is |det J| of the map from output pixels to texels, J taken from the screen derivatives.
@@ -278,13 +276,13 @@ vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) 
         float blurredValue = 0.;
         if (!diffMode) {
             for (int i = 0; i < BLUR_TAP_COUNT; i++) {
-                vec2 offset = blurOffset[i] * sharpenStep;
-                blurredValue += fetch(image, texcoord + offset, brightness) * blurKernel[i];
+                vec2 offset = blurOffset(i) * sharpenStep;
+                blurredValue += fetch(image, texcoord + offset, brightness) * blurWeight(i);
             }
         } else {
             for (int i = 0; i < BLUR_TAP_COUNT; i++) {
-                vec2 offset = blurOffset[i] * sharpenStep;
-                blurredValue += (fetch(image, texcoord + offset, brightness) - fetch(diffImage, difftexcoord + offset, brightness)) * blurKernel[i];
+                vec2 offset = blurOffset(i) * sharpenStep;
+                blurredValue += (fetch(image, texcoord + offset, brightness) - fetch(diffImage, difftexcoord + offset, brightness)) * blurWeight(i);
             }
             blurredValue = blurredValue * BOOST + 0.5;
         }

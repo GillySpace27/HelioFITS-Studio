@@ -200,7 +200,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
                 this::setLoadStatus, this::setFailedUris, this::frameArrived);
 
         if (jo != null) {
-            applyImageParams(jo.optJSONObject("imageParams"));
+            applySavedImageParams(jo.optJSONObject("imageParams"));
             sequenceParams = SequenceParams.fromJson(jo.optJSONObject("sequence")); // applied once the full movie arrives
             try {
                 // Stage 1 in "filter", the rest in "filterChain": an older build reads the first and ignores
@@ -319,6 +319,14 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (imageParams != null) {
             displaySettings.fromJson(imageParams);
             processingSettings.fromJson(imageParams);
+        }
+    }
+
+    /** As applyImageParams, for a whole saved layer: one saved before Pixel sampling existed draws by nearest sample, as it did. */
+    public void applySavedImageParams(@Nullable JSONObject imageParams) {
+        if (imageParams != null) {
+            displaySettings.fromJson(imageParams);
+            processingSettings.fromSaved(imageParams);
         }
     }
 

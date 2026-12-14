@@ -74,6 +74,7 @@ final class ImageLayerRenderingPanel extends JPanel {
     private final FITSSettings fitsSettings;
 
     private final org.helioviewer.jhv.layers.filters.PlanePanel planePanel;
+    private final org.helioviewer.jhv.layers.filters.SamplingPanel samplingPanel;
     private final BackgroundPanel backgroundPanel;
     private final LayerSection displaySection;
     private final LayerSection backgroundSection;
@@ -99,6 +100,7 @@ final class ImageLayerRenderingPanel extends JPanel {
         fitsSettings = new FITSSettings(layer.getProcessingSettings());
         planePanel = new org.helioviewer.jhv.layers.filters.PlanePanel(layer.getProcessingSettings(), layer::reloadSources);
         backgroundPanel = new BackgroundPanel(layer);
+        samplingPanel = new org.helioviewer.jhv.layers.filters.SamplingPanel(layer);
 
         FilterDetails[] intensityRows = {differencePanel, levelsPanel, contrastPanel, sharpenPanel, imageFilterPanel, sequencePanel};
         JPanel intensityContent = FilterRowLayout.rows(intensityRows);
@@ -122,7 +124,7 @@ final class ImageLayerRenderingPanel extends JPanel {
         // Straight after the colour table: both answer "what am I looking at", one by choosing
         // the image and one by choosing how it is painted.
         displaySection = new LayerSection("Display", "layer_display",
-                FilterRowLayout.rows(opacityPanel, blendPanel, lutPanel, planePanel, channelMixerPanel), true,
+                FilterRowLayout.rows(opacityPanel, blendPanel, lutPanel, planePanel, samplingPanel, channelMixerPanel), true,
                 () -> displaySummary(layer), () -> {
             revertDisplay(layer);
             rebuild.run();
@@ -200,6 +202,7 @@ final class ImageLayerRenderingPanel extends JPanel {
         displaySection.updateBadge();
         intensitySection.updateBadge();
         levelsPanel.updateLabel(); // data values: a new frame can bring a new scale
+        samplingPanel.refresh(); // the factor in use follows the zoom
     }
 
     // ---- what each section says about itself ---------------------------------------------------

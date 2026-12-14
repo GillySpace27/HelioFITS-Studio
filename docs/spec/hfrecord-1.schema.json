@@ -686,6 +686,51 @@
             "null"
           ],
           "description": "The instrument team's required acknowledgement line for this dataset, when known."
+        },
+        "pixel_sampling": {
+          "type": "object",
+          "description": "How the layer was sampled where it has more source pixels than output pixels. Absent: the record predates the choice, and the layer was drawn by nearest sample.",
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "block_mean",
+                "nearest"
+              ]
+            },
+            "factor_setting": {
+              "description": "\"auto\", or the fixed factor the layer asked for.",
+              "oneOf": [
+                {
+                  "const": "auto"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "factor": {
+              "description": "The block factor of the frame on screen at export start; 1 is the full grid.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "units": {
+              "description": "What was averaged: the data's own units before clipping and stretch, or a filter's output in display units.",
+              "enum": [
+                "physical",
+                "display"
+              ]
+            },
+            "caveat": {
+              "type": "string"
+            }
+          }
         }
       }
     },

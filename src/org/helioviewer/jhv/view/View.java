@@ -80,6 +80,11 @@ public interface View {
 
     default void decode(Position viewpoint, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {}
 
+    /** The block factor of the frame last decoded (Pixel sampling): 1 when the full grid is drawn. */
+    default int blockFactor() {
+        return 1;
+    }
+
     /** Decode this frame into the image cache in the background, ahead of being asked for it. Shows nothing. */
     default void prefetch(@Nullable ClipSet.Range clipRange) {}
 

@@ -234,6 +234,12 @@ public final class ExportMovie {
         return recordingSession != null;
     }
 
+    /** The height of the frames being recorded, 0 when none is: Auto block reduction judges a layer against the output's pixels, not the window's. */
+    public static int outputHeight() {
+        RecordingSession session = recordingSession;
+        return session == null ? 0 : session.height;
+    }
+
     /** What the footer says about the movie being made, from capture to the file closing; null when none is. */
     @Nullable
     public static String progress() {
@@ -347,6 +353,7 @@ public final class ExportMovie {
         private final @Nullable JSONObject provenance;
         private final @Nullable String exrProvenance;
         private final JSONObject live; // ProcessingRecord.live() beside the provenance, same moment
+        private boolean blockFactorsTaken; // live's block factors, replaced by the first captured frame's
         private final String recordId = java.util.UUID.randomUUID().toString(); // shared by the sidecar and every embedded copy
         private @Nullable String exrRecord; // the EXR frames' embedded copy, built once at the first frame
         private final @Nullable ExportBundle.Plan bundle; // "Bundle source data with export": the scene and the files to pack, or null
@@ -543,6 +550,10 @@ public final class ExportMovie {
         private void captureFrame() {
             if (recordingSession != this)
                 return;
+            if (!blockFactorsTaken) { // Auto picks the factor for the output's size, which the window's decode at export start did not know
+                blockFactorsTaken = true;
+                ProcessingRecord.takeBlockFactors(live);
+            }
 
             BufferedImage mainImage = null;
             BufferedImage timelineImage = null;
