@@ -41,7 +41,8 @@ public final class CommandLineOptionsCheck {
         expect("an unreadable -state is input-not-found", exit("--state", s + ".missing") == CommandLine.Exit.INPUT_NOT_FOUND);
         expect("a readable -state passes, in either spelling", exit("-state", s) == null && exit("--state", s) == null);
         expect("-export needs -out", exit("--export", "png") == CommandLine.Exit.USAGE);
-        expect("-export knows png only", exit("--export", "mp4", "--out", "x") == CommandLine.Exit.USAGE);
+        expect("-export knows png and exr only", exit("--export", "mp4", "--out", "x") == CommandLine.Exit.USAGE);
+        expect("-export exr -out is fine", exit("--export", "exr", "--out", "x.exr", "--state", s) == null);
         expect("-export png -out is fine", exit("--export", "png", "--out", "x.png", "--state", s) == null);
 
         expect("-dataset with a range is fine", exit("-dataset", "sdo/aia/-/-/1/193", "-start", "2025-09-21T16:00:00", "--end", "2025-09-21T18:00:00Z") == null);

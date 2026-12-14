@@ -86,8 +86,18 @@ public final class ExportMovie {
      * a parameter study's still. Nothing is written to their recording settings, the mode included.
      */
     public static void startShot(@Nullable Commands.OperationContext context, @Nullable ViewState.Size exact) {
+        startShot(context, exact, false);
+    }
+
+    /**
+     * As above; with {@code layeredExr} the still is one layered EXR frame (ExrCapture: the composite,
+     * then every layer's data, display value and footprint) in place of the PNG, which is what
+     * {@code -export exr} writes. The completion's output names the frame series, as a recording's does.
+     */
+    public static void startShot(@Nullable Commands.OperationContext context, @Nullable ViewState.Size exact, boolean layeredExr) {
         ViewState.RecordingData own = ViewState.recordingData();
-        startWith(context, null, null, new ViewState.RecordingData(ViewState.RecordingMode.SHOT, own.aspect(), own.longSide()), null, exact);
+        startWith(context, null, layeredExr ? EXR_STILL : null,
+                new ViewState.RecordingData(ViewState.RecordingMode.SHOT, own.aspect(), own.longSide()), null, exact);
     }
 
     /**
@@ -112,6 +122,10 @@ public final class ExportMovie {
         startWith(context, null, null, new ViewState.RecordingData(mode, aspect != null ? aspect : own.aspect(),
                 longSide > 0 ? longSide : own.longSide()), bundleData, null);
     }
+
+    // startShot's layered EXR still, told apart by identity: a person's own settings can be EXR too, and their shot stays a PNG.
+    private static final ExportPreset EXR_STILL = new ExportPreset("EXR still", "", ExportFormat.EXR, ExportFormat.Chroma.RGB,
+            ExportFormat.Depth.SIXTEEN, true, false);
 
     /** Frames captured by the recording in progress, or by the last one once it ended. */
     public static int framesCaptured() {
@@ -184,7 +198,7 @@ public final class ExportMovie {
             framesQueued.set(0);
             framesEncoded.set(0);
             stopAsked.set(false);
-            recordingSession = new RecordingSession(context, data, fps, encodingFor(once), bundleData, exact);
+            recordingSession = new RecordingSession(context, data, fps, encodingFor(once), bundleData, exact, once == EXR_STILL);
             notifyStatusChanged();
             recordingSession.start();
         } catch (Exception e) {
@@ -361,7 +375,7 @@ public final class ExportMovie {
 
         RecordingSession(@Nullable Commands.OperationContext _operationContext,
                          ViewState.RecordingData recordingData, int fps, Encoding encoding, @Nullable Boolean bundleData,
-                         @Nullable ViewState.Size exact) {
+                         @Nullable ViewState.Size exact, boolean exrStill) {
             operationContext = _operationContext;
             provenance = takeProvenance();
             bundle = ExportBundle.plan(recordingData.mode() == ViewState.RecordingMode.SHOT, bundleData);
@@ -383,7 +397,8 @@ public final class ExportMovie {
             deepOutput = mode == ViewState.RecordingMode.SHOT || format.wantsHighBitDepth(depth);
             bytesPerPixel = deepOutput ? 6 : 3;
 
-            boolean exr = mode != ViewState.RecordingMode.SHOT && format == ExportFormat.EXR;
+            // A shot is a PNG, except the one startShot asks to be a layered EXR (-export exr).
+            boolean exr = format == ExportFormat.EXR && (mode != ViewState.RecordingMode.SHOT || exrStill);
             if (exr && !mainCanvasVisible)
                 throw new IllegalStateException("The image canvas is not available.");
             // Read once, so a panel opened or closed mid-recording cannot change what goes into
@@ -402,7 +417,9 @@ public final class ExportMovie {
                 outputHeight = outputHeight / MACROBLOCK * MACROBLOCK;
             height = outputHeight;
 
-            if (mode == ViewState.RecordingMode.SHOT) {
+            if (mode == ViewState.RecordingMode.SHOT && exr) {
+                writer = new ExportWriter(ExportFormat.EXR, chroma, depth, width, height, fps, true, provenance);
+            } else if (mode == ViewState.RecordingMode.SHOT) {
                 // A snapshot is a PNG regardless, so it takes PNG's own fixed depth and sampling.
                 writer = new ExportWriter(ExportFormat.PNG, ExportFormat.Chroma.RGB, ExportFormat.Depth.SIXTEEN,
                         width, height, fps, false, provenance);
@@ -679,7 +696,7 @@ public final class ExportMovie {
                     : format.extension.endsWith(".mkv") ? "video/x-matroska" : "video/mp4";
             int frames = format == ExportFormat.EXR ? exrFrameIndex : framesQueued.get();
             ProcessingRecord.Output output = new ProcessingRecord.Output(kind, media, width, height, shot ? 1 : frames,
-                    shot ? null : writer.fps(), shot ? "png" : format.toString(), shot ? 16 : format == ExportFormat.EXR ? 16 : bytesPerPixel == 6 ? 16 : 8,
+                    shot ? null : writer.fps(), shot && format != ExportFormat.EXR ? "png" : format.toString(), shot ? 16 : format == ExportFormat.EXR ? 16 : bytesPerPixel == 6 ? 16 : 8,
                     true);
             return new RecordInput(provenance, live, endScene, output, recordId, shot ? null : frameMap.toJson(), bundle);
         }

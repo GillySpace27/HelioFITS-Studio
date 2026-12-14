@@ -650,7 +650,7 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `show_name`, `show_clock`, `caption`, `scale`, `offset_x`, `offset_y`
   - `timestampSet`
 * - Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR brightness, mapping and knee of the View menu and the Colour palette
-  - Arguments: `white_background`, `toolbar`, `hdr_canvas`, `hdr_knee`, `dither`, `hdr_mapping`, `hdr_in_range`, `toolbar_text`, `status_bar`, `auto_reset_view`, `show_clipping`, `hdr_brightness`
+  - Arguments: `hdr_canvas`, `dither`, `hdr_mapping`, `status_bar`, `white_background`, `toolbar`, `hdr_knee`, `pixel_density`, `hdr_in_range`, `toolbar_text`, `auto_reset_view`, `show_clipping`, `hdr_brightness`
   - `displaySet`
 * - Put zoom, warp and crop back as the session was last loaded or saved, or to their defaults before any (/ on the canvas)
   - No arguments

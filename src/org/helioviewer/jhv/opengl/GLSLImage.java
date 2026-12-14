@@ -24,7 +24,9 @@ public class GLSLImage {
      * shown rather than how.
      */
     public enum Capture {
-        NONE, DISPLAY, DATA
+        NONE, DISPLAY, DATA,
+        /** log2 of the layer's texels per output pixel (PixelDensity), NaN on the unreliable rim. */
+        DENSITY
     }
 
     // A process-wide flag rather than a parameter threaded through five render signatures. Only
@@ -165,7 +167,10 @@ public class GLSLImage {
                 Display.showClipping && !raw && !legend ? 1 : 0,
                 raw ? 1 : 0,
                 HdrGain.current(raw), HdrGain.mode().ordinal(), HdrGain.knee(), HdrGain.inRange(),
-                legend ? 0 : swipeX, legend ? 0 : swipeSide, cmp ? compareDifference : NO_COMPARE,
+                legend ? 0 : swipeX, legend ? 0 : swipeSide,
+                // The overlay replaces the picture's colours, never the legend's: its own legend is drawn apart.
+                capture == Capture.DENSITY || (capture == Capture.NONE && !legend && org.helioviewer.jhv.display.PixelDensity.shown()) ? 1 : 0,
+                cmp ? compareDifference : NO_COMPARE,
                 legend ? NO_PIZZA : pizza);
 
         applyLUT(cmp);

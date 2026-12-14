@@ -82,7 +82,10 @@ public final class CliExport {
             Log.info("Exported " + CommandLine.exportOut());
             halt(CommandLine.Exit.OK);
         });
-        Commands.recordStart(context, new Commands.RecordStartInput("SHOT", null, null, null, null));
+        if ("exr".equals(CommandLine.exportFormat()))
+            org.helioviewer.jhv.movie.ExportMovie.startShot(context, null, true); // one layered EXR frame, written as frame 1 of a series
+        else
+            Commands.recordStart(context, new Commands.RecordStartInput("SHOT", null, null, null, null));
     }
 
     /** -study: the whole set in this process, then the exit code of the run. */

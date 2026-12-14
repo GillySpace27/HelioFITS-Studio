@@ -4272,23 +4272,9 @@
         "additionalProperties": false,
         "type": "object",
         "properties": {
-          "white_background": {
-            "description": "Use White Background",
-            "type": "boolean"
-          },
-          "toolbar": {
-            "description": "Show Toolbar",
-            "type": "boolean"
-          },
           "hdr_canvas": {
             "description": "HDR Canvas (takes effect at the next start)",
             "type": "boolean"
-          },
-          "hdr_knee": {
-            "maximum": 1,
-            "description": "Where the knee mappings start, as a fraction of the data range",
-            "type": "number",
-            "minimum": 0
           },
           "dither": {
             "description": "Dither Colour Banding",
@@ -4304,6 +4290,28 @@
               "uniform"
             ]
           },
+          "status_bar": {
+            "description": "Show Status Bar",
+            "type": "boolean"
+          },
+          "white_background": {
+            "description": "Use White Background",
+            "type": "boolean"
+          },
+          "toolbar": {
+            "description": "Show Toolbar",
+            "type": "boolean"
+          },
+          "hdr_knee": {
+            "maximum": 1,
+            "description": "Where the knee mappings start, as a fraction of the data range",
+            "type": "number",
+            "minimum": 0
+          },
+          "pixel_density": {
+            "description": "Show Pixel Density",
+            "type": "boolean"
+          },
           "hdr_in_range": {
             "maximum": 1,
             "description": "How much of the headroom brightens the picture itself (the Colour palette's In range)",
@@ -4312,10 +4320,6 @@
           },
           "toolbar_text": {
             "description": "Show Toolbar Text",
-            "type": "boolean"
-          },
-          "status_bar": {
-            "description": "Show Status Bar",
             "type": "boolean"
           },
           "auto_reset_view": {
