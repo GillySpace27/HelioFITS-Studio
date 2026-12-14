@@ -81,6 +81,9 @@ public final class BlockMeanCheck {
         expect("Auto at 1.9 texels per pixel is 1", BlockMean.autoFactor(1.9) == 1);
         expect("Auto at 2 is 2", BlockMean.autoFactor(2) == 2);
         expect("Auto at 7.99 is 4", BlockMean.autoFactor(7.99) == 4);
+        // a view set to exactly 4 source pixels per output pixel computes 3.9999...: round-off, not a reason to halve the block
+        expect("Auto a rounding error under 4 is still 4", BlockMean.autoFactor(4 * (1 - 1e-9)) == 4);
+        expect("but well under 4 (3.99) is 2", BlockMean.autoFactor(3.99) == 2);
         expect("Auto at 100 stops at 16", BlockMean.autoFactor(100) == 16);
         expect("Auto below 1 (texels repeated) is 1", BlockMean.autoFactor(0.25) == 1);
 
