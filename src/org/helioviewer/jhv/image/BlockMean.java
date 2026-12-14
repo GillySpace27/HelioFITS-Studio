@@ -107,13 +107,19 @@ public final class BlockMean {
      * The factor Auto uses: the largest of {@link #FACTORS} that is no more than
      * {@code texelsPerPixel}, the source pixels across one output pixel where the view is least
      * dense. So a reduced pixel is never coarser than an output pixel; what is left over (a ratio
-     * between two factors) is decimated as before, which the pixel-density overlay shows.
+     * between two factors) is decimated as before, which the pixel-density overlay shows. A ratio
+     * within AUTO_SLACK under a factor counts as that factor: a view set to exactly 4 source pixels
+     * per output pixel computes 3.9999... through the camera's trigonometry and single-precision
+     * metadata, and that round-off must not halve the block (it did, in the pixel-density end-to-end
+     * test, 2026-12-14).
      */
     public static int autoFactor(double texelsPerPixel) {
         int best = 1;
         for (int f : FACTORS)
-            if (f <= texelsPerPixel)
+            if (f <= texelsPerPixel * (1 + AUTO_SLACK))
                 best = f;
         return best;
     }
+
+    private static final double AUTO_SLACK = 1e-4;
 }
