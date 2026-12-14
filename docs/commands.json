@@ -3858,6 +3858,32 @@
     {
       "outputSchema": {
         "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"long_sides": {
+          "description": "Long sides in pixels",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }},
+        "required": ["long_sides"]
+      },
+      "name": "studyResolutionSweep",
+      "description": "Set the current study's resolution sweep, as the Study Manager's Resolution sweep row does: one picture per row at each long side; [] removes it",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
         "properties": {
           "live_changes": {"type": "boolean"},
           "all_intra": {"type": "boolean"},

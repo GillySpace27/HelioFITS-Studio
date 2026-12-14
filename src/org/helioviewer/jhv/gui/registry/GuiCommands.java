@@ -1,5 +1,7 @@
 package org.helioviewer.jhv.gui.registry;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import javax.annotation.Nullable;
@@ -11,12 +13,15 @@ import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.interaction.CanvasKeys;
 import org.helioviewer.jhv.display.interaction.Interaction;
 import org.helioviewer.jhv.gui.component.MoviePanel;
+import org.helioviewer.jhv.gui.component.StudyPanel;
 import org.helioviewer.jhv.input.InputController;
 import org.helioviewer.jhv.math.Vec3;
 import org.helioviewer.jhv.movie.ExportFormat;
 import org.helioviewer.jhv.movie.ExportMovie;
 import org.helioviewer.jhv.movie.ExportPreset;
 import org.helioviewer.jhv.movie.Player;
+import org.helioviewer.jhv.study.Study;
+import org.helioviewer.jhv.study.Sweep;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -62,6 +67,13 @@ final class GuiCommands {
                     Commands.lastFrame();
                     return new JSONObject();
                 }, () -> true));
+
+        // ---- the Study Manager's Resolution sweep row ----
+        CommandRegistry.add(new CommandSpec("studyResolutionSweep",
+                "Set the current study's resolution sweep, as the Study Manager's Resolution sweep row does: one picture per row at each long side; [] removes it",
+                Effect.WRITE,
+                object("{\"long_sides\":{\"type\":\"array\",\"items\":{\"type\":\"integer\",\"minimum\":1},\"description\":\"Long sides in pixels\"}}", "long_sides"),
+                out("{}"), GuiCommands::studyResolutionSweep, () -> true));
 
         // ---- recording: the Record, Output, Preset, Format and Pixels rows and the boxes under them ----
         CommandRegistry.add(new CommandSpec("recordingGet", "The recording settings of the Playback and Recording pane", Effect.READ, object("{}"),
@@ -244,6 +256,22 @@ final class GuiCommands {
             else
                 Commands.pause();
         }
+        return new JSONObject();
+    }
+
+    private static JSONObject studyResolutionSweep(JSONObject args) {
+        Study study = Study.CURRENT.get();
+        if (study == null)
+            throw new IllegalArgumentException("No study: start one in the Study Manager first.");
+        String why = Sweep.resolutionBlocker(study);
+        if (why != null)
+            throw new IllegalArgumentException("No resolution sweep: " + why + ".");
+        JSONArray a = args.getJSONArray("long_sides");
+        List<Integer> sides = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++)
+            sides.add(a.getInt(i));
+        Sweep.setLongSides(study, sides);
+        StudyPanel.studyChanged();
         return new JSONObject();
     }
 
