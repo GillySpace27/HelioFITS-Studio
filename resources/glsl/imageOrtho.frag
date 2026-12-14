@@ -70,6 +70,7 @@ void main(void) {
 
         enhancementFactor = 1.;
         gl_FragDepth = getDepth(hitPoint.z);
+        densityBranch = 1.;
     } else {
         enhancementFactor = sqrt(radius2);
         gl_FragDepth = 1.;
@@ -78,6 +79,7 @@ void main(void) {
     // Observer-image projections keep the existing off-limb / back-side fallback.
     if (!surfaceMapMode && rotatedHitPoint.z <= 0.) { // off-limb or back
         rotatedHitPoint = intersectImagePlane(images[0].cameraDiff, viewPosition, onDisk, hitPoint);
+        densityBranch = 0.;
         if (display.calculateDepth != 0.) // intersecting Euhforia planes
             gl_FragDepth = getDepth(hitPoint.z);
     }

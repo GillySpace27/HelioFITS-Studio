@@ -399,7 +399,12 @@ public final class Layers {
             if (shown(layer) && !(captureOnly != null && layer instanceof ImageLayer))
                 RenderGuard.run(layer.getName() + " (float)", () -> layer.renderFloat(mv, vp));
         });
+        if (captureOnly == null && org.helioviewer.jhv.display.PixelDensity.shown() && !getImageLayers().isEmpty())
+            RenderGuard.run("pixel density legend", () -> densityLegend.render(vp));
     }
+
+    // The pixel-density overlay's one legend, in the place of the image layers' own (PixelDensityLegend).
+    private static final PixelDensityLegend densityLegend = new PixelDensityLegend();
 
     public static void renderFullFloat(Viewport vp) {
         layers.forEach(layer -> {
@@ -472,6 +477,7 @@ public final class Layers {
     }
 
     public static void dispose() {
+        densityLegend.dispose();
         removeLayers();
         for (Layer layer : layers) {
             if (!newLayers.contains(layer))

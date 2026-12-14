@@ -40,7 +40,8 @@ import org.json.JSONObject;
  * An image layer is grey data: {@code .Y} is the decoded value in [0, 1] before any slider,
  * {@code .V} is the value the colour table was indexed with on screen, {@code .A} the footprint,
  * with the colour table ({@code .lut}, hex RGB as displayed) and every display setting
- * ({@code .meta}, JSON) in the header, so a reader can either reproduce the screen from V or
+ * ({@code .meta}, JSON) in the header, and while View > Show Pixel Density is on {@code .D}, log2 of
+ * the layer's texels per output pixel with NaN where that number is unreliable (PixelDensity), so a reader can either reproduce the screen from V or
  * get back to physical units from Y. An overlay (grid, timestamp, point cloud...) is premultiplied
  * RGBA. The {@code jhv} attribute describes the frame: projection and its parameters, viewpoint,
  * field, time, version.
@@ -87,6 +88,10 @@ final class ExrCapture {
                 exr.channel(prefix + ".A", pick(data, 3, false));
                 float[] display = grabber.renderPass(layer, GLSLImage.Capture.DISPLAY); // same buffer as data: Y and A are already out
                 exr.channel(prefix + ".V", pick(display, 0, false));
+                if (org.helioviewer.jhv.display.PixelDensity.shown()) { // View > Show Pixel Density: the map as numbers too
+                    float[] density = grabber.renderPass(layer, GLSLImage.Capture.DENSITY);
+                    exr.channel(prefix + ".D", pick(density, 0, false));
+                }
                 exr.attribute(prefix + ".meta", imageMeta(imageLayer).toString());
                 exr.attribute(prefix + ".lut", lutHex(imageLayer.getDisplaySettings()));
             } else {
@@ -116,7 +121,8 @@ final class ExrCapture {
         exr.attribute("utcOffset", 0f);
         exr.rational("framesPerSecond", fps, 1);
         exr.attribute("comments", "HelioFITS Studio layered export. Composite in R,G,B,A; each layer under its own prefix: "
-                + "<prefix>.Y decoded data, .V value the colour table was indexed with, .A footprint, .meta JSON, .lut hex RGB table. See jhv.");
+                + "<prefix>.Y decoded data, .V value the colour table was indexed with, .A footprint, .meta JSON, .lut hex RGB table; "
+                + "with Show Pixel Density, .D log2 texels per output pixel (NaN on the unreliable rim). See jhv.");
         return exr;
     }
 
@@ -143,7 +149,8 @@ final class ExrCapture {
                 .put("blend", g.getBlend())
                 .put("color", new JSONObject().put("red", g.getRed()).put("green", g.getGreen()).put("blue", g.getBlue()))
                 .put("mask", new JSONObject()
-                        .put("inner", g.getInnerMask()).put("outer", g.getOuterMask())
+                        .put("inner", g.getInnerMask())
+                        .put("outer", Double.isFinite(g.getOuterMask()) ? g.getOuterMask() : JSONObject.NULL) // no outer mask is infinite, which JSON cannot hold
                         .put("slitLeft", g.getSlitLeft()).put("slitRight", g.getSlitRight()));
         if (rhef)
             o.put("upsilon", new JSONObject().put("low", g.getUpsilonLow()).put("high", g.getUpsilonHigh()));

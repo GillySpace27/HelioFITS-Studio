@@ -73,6 +73,21 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24" ./run.sh --export png --out "$RUNNER_TEMP/rebuild.png" -state "$RUNNER_TEMP/rebuild.jhv"
           python3 extra/test/hfrecord_roundtrip.py compare "$RUNNER_TEMP/export.png" "$RUNNER_TEMP/rebuild.png"
 
+      # View > Show Pixel Density through a real render: a synthetic TAN image at a known scale is
+      # exported as layered EXR at fields of view chosen for 1 and 4 x 4 texels per output pixel, and
+      # the layer's density channel must read 0 and 4 with a NaN rim (extra/test/pixel_density_e2e.py).
+      - name: Pixel density reads 0 and 4 at known scales
+        run: |
+          D="$RUNNER_TEMP/density"
+          python3 extra/test/pixel_density_e2e.py prepare "$D"
+          export JAVA_TOOL_OPTIONS="-Duser.home=$D/home"
+          xvfb-run -a -s "-screen 0 1600x1000x24" ./run.sh --export exr --out "$D/first.exr" -load "$D/syn.fits"
+          python3 extra/test/pixel_density_e2e.py states "$D"
+          for s in x1 x4; do
+            xvfb-run -a -s "-screen 0 1600x1000x24" ./run.sh --export exr --out "$D/$s.exr" -state "$D/$s.jhv"
+          done
+          python3 extra/test/pixel_density_e2e.py check "$D"
+
       - name: Show the round trip's inputs when it fails
         if: failure()
         run: |
