@@ -181,7 +181,7 @@ final class StateApply {
         JSONObject params = data.optJSONObject("imageParams");
         if (params != null && !params.similar(now.optJSONObject("imageParams"))) {
             int plane = layer.getProcessingSettings().fitsParameters().plane();
-            layer.applyImageParams(params);
+            layer.applySavedImageParams(params);
             // As the plane chooser does: the clip set is sampled per image, so the frames are read
             // again. From disk; nothing is downloaded.
             if (layer.getProcessingSettings().fitsParameters().plane() != plane)

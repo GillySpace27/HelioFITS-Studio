@@ -304,6 +304,12 @@ public final class ComputedView implements View {
         wrapped.decode(viewpoint, pixFactor, factor, clipRange);
     }
 
+    /** A computed frame (a sequence filter's output) is drawn on the full grid; until it is ready the source frame's factor applies. */
+    @Override
+    public int blockFactor() {
+        return ready && computed != null ? 1 : wrapped.blockFactor();
+    }
+
     /** Settled once what is shown is the computed (and per-frame filtered) frame, not the source frame served meanwhile. */
     @Override
     public boolean isSettled(@Nullable ImageData shown, JHVTime t) {

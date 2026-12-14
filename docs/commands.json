@@ -2869,7 +2869,7 @@
             "type": "integer"
           },
           "params": {
-            "description": "The layer's image parameters by the names a saved session uses: clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, and the display settings",
+            "description": "The layer's image parameters by the names a saved session uses: clippingMode, clippingMin, clippingMax, scalingMode, gamma, beta, alpha, plane, subtractBackground, pixelSampling (BlockMean or Nearest), blockFactor (0 for Auto, or 1, 2, 4, 8, 16), and the display settings",
             "type": "object"
           }
         },

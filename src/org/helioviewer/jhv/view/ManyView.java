@@ -146,6 +146,17 @@ public class ManyView implements View {
     }
 
     @Override
+    public boolean isSettled(@Nullable ImageData shown, org.helioviewer.jhv.time.JHVTime t) {
+        // the movie's frame for t, then the frame's own view on its size (a block factor asked for and not yet decoded)
+        return showsFrame(shown, t) && frameMap.indexedValue(targetFrame).view.isSettled(shown, shown.metaData().getViewpoint().time);
+    }
+
+    @Override
+    public int blockFactor() {
+        return frameMap.indexedValue(targetFrame).view.blockFactor();
+    }
+
+    @Override
     public void decode(Position viewpoint, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
         // indexedValue clamps through key(), so a targetFrame left over from a shorter map is
         // pulled into range rather than reaching past the end of the index.
