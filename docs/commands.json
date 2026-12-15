@@ -3069,7 +3069,11 @@
           "frames": {"type": "integer"},
           "fit_note": {"type": "string"},
           "csv": {"type": "string"},
-          "png": {"type": "string"}
+          "png": {"type": "string"},
+          "timeline": {
+            "description": "added, or why the row was not",
+            "type": "string"
+          }
         }
       },
       "inputSchema": {
@@ -3083,6 +3087,10 @@
               "line",
               "parabola"
             ]
+          },
+          "timeline_height": {
+            "description": "Also add the map's row at this height, against time, as a band in the timeline panel",
+            "type": "number"
           },
           "path": {
             "description": "Where to write the FITS; the CSV and PNG go beside it. Default a new file in the Exports folder",
@@ -3203,6 +3211,10 @@
           },
           "png": {
             "description": "Also write a PNG of the plot beside the CSV",
+            "type": "boolean"
+          },
+          "timeline": {
+            "description": "Also add the statistic as a band in the timeline panel, kept in the session",
             "type": "boolean"
           },
           "region": {

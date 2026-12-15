@@ -145,7 +145,11 @@ public final class TimeHeightWindow {
         fits.addActionListener(e -> export("fits")); // api: timeHeightMap
         JButton csv = new JButton("CSV");
         csv.addActionListener(e -> export("csv")); // api: timeHeightMap
+        JButton row = new JButton("Row to Timeline");
+        row.setToolTipText("The map's values at the height of the last clicked point, against time, as a band in the timeline panel");
+        row.addActionListener(e -> rowToTimeline()); // api: timeHeightMap.timeline_height
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
+        actions.add(row);
         actions.add(linear);
         actions.add(quad);
         actions.add(clear);
@@ -245,6 +249,29 @@ public final class TimeHeightWindow {
         map.repaint();
     }
 
+    private void rowToTimeline() {
+        TimeHeight.Result r = result;
+        if (r == null || points.isEmpty()) {
+            fitText.setText("Click a point at the height you want first.");
+            return;
+        }
+        String why = addRow(r, points.getLast()[1], layerName);
+        fitText.setText(why != null ? why : "Added the row at " + String.format(Locale.ROOT, "%.3f %s", points.getLast()[1], r.spec().axis().unit) + " to the timeline.");
+    }
+
+    /** The map's row at height {@code h} as a computed timeline band; null when added, else why not. On the event thread. */
+    @Nullable
+    static String addRow(TimeHeight.Result r, double h, String layerName) {
+        int b = r.spec().bin(h);
+        if (b < 0)
+            return "That height is outside the map.";
+        long[] dates = r.frames().stream().mapToLong(TimeHeight.Frame::timeMs).toArray();
+        double[] v = r.frames().stream().mapToDouble(f -> f.mean()[b]).toArray();
+        org.helioviewer.jhv.timelines.band.BandImporter.addComputed(String.format(Locale.ROOT, "%s at %s %.3f %s, PA %.1f to %.1f deg",
+                layerName, r.spec().axis().label, r.spec().binCentre(b), r.spec().axis().unit, r.spec().paFrom(), r.spec().paTo()), r.unit(), dates, v);
+        return null;
+    }
+
     /** The fit in words, each number labelled computed. */
     static String describe(TimeHeight.HeightFit f, TimeHeight.Result r) {
         String speed;
@@ -289,13 +316,18 @@ public final class TimeHeightWindow {
      * PNG beside it with the same stem, the points fitted when {@code order} is 1 or 2, the grey drawn
      * as the window's Grey choice {@code grey} (0 linear, 1 log, 2 each height over its median).
      */
-    public static org.json.JSONObject write(TimeHeight.Result r, List<double[]> pts, int order, int grey, Path fits) throws IOException {
+    public static org.json.JSONObject write(TimeHeight.Result r, List<double[]> pts, int order, int grey, Path fits,
+                                            @Nullable Double timelineHeight, String layerName) throws IOException {
         TimeHeightWindow w = new TimeHeightWindow(List.of(), "API");
         try {
             w.result = r;
             w.points.addAll(pts);
             w.scale.setSelectedIndex(grey);
             org.json.JSONObject out = new org.json.JSONObject();
+            if (timelineHeight != null) {
+                String why = addRow(r, timelineHeight, layerName);
+                out.put("timeline", why == null ? "added" : why);
+            }
             if (order == 1 || order == 2) {
                 w.fit = TimeHeight.fit(pts.stream().mapToDouble(p -> p[0]).toArray(), pts.stream().mapToDouble(p -> p[1]).toArray(), order);
                 TimeHeight.HeightFit f = w.fit;

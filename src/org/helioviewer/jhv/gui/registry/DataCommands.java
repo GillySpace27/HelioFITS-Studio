@@ -252,11 +252,13 @@ final class DataCommands {
                         + "\"description\":\"[seconds from the first frame, height] pairs on a feature, drawn on the PNG and fitted when fit is given\"},"
                         + "\"fit\":{\"type\":\"string\",\"enum\":[\"line\",\"parabola\"],\"description\":\"Fit the points: line for speed, parabola for speed and acceleration\"},"
                         + "\"grey\":{\"type\":\"string\",\"enum\":[\"linear\",\"log\",\"median\"],\"description\":\"The PNG's grey: linear (default), log, or each height over its median in time\"},"
+                        + "\"timeline_height\":{\"type\":\"number\",\"description\":\"Also add the map's row at this height, against time, as a band in the timeline panel\"},"
                         + "\"path\":{\"type\":\"string\",\"description\":\"Where to write the FITS; the CSV and PNG go beside it. Default a new file in the Exports folder\"}}",
                         "layer_id", "pa_from", "pa_to", "h_min", "h_max"),
                 out("{\"path\":{\"type\":\"string\"},\"csv\":{\"type\":\"string\"},\"png\":{\"type\":\"string\"},\"frames\":{\"type\":\"integer\"},"
                         + "\"bins\":{\"type\":\"integer\"},\"unit\":{\"type\":\"string\"},\"rsun_km\":{\"type\":\"number\"},"
-                        + "\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"fit\":{\"type\":\"object\"},\"fit_note\":{\"type\":\"string\"}}"),
+                        + "\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"fit\":{\"type\":\"object\"},\"fit_note\":{\"type\":\"string\"},"
+                        + "\"timeline\":{\"type\":\"string\",\"description\":\"added, or why the row was not\"}}"),
                 DataCommands::timeHeightMap, () -> true));
         CommandRegistry.add(new CommandSpec("regionStats",
                 "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) "
@@ -269,6 +271,7 @@ final class DataCommands {
                         + "\"statistic\":{\"type\":\"string\",\"enum\":[\"mean\",\"median\",\"total\",\"min\",\"max\",\"std\",\"valid\"],"
                         + "\"description\":\"The one the PNG plots; default mean\"},"
                         + "\"png\":{\"type\":\"boolean\",\"description\":\"Also write a PNG of the plot beside the CSV\"},"
+                        + "\"timeline\":{\"type\":\"boolean\",\"description\":\"Also add the statistic as a band in the timeline panel, kept in the session\"},"
                         + "\"path\":{\"type\":\"string\",\"description\":\"Where to write the CSV; default a new file in the Exports folder\"}}",
                         "layer_id", "region"),
                 out("{\"path\":{\"type\":\"string\"},\"png\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"region\":{\"type\":\"object\"},"
@@ -541,7 +544,8 @@ final class DataCommands {
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
         Task.submitBackground(() -> org.helioviewer.jhv.movie.TimeHeight.build(files, spec, n -> {}, () -> false), r -> {
             try {
-                done.complete(org.helioviewer.jhv.gui.dialog.TimeHeightWindow.write(r, points, order, grey, fits));
+                done.complete(org.helioviewer.jhv.gui.dialog.TimeHeightWindow.write(r, points, order, grey, fits,
+                        args.has("timeline_height") ? args.getDouble("timeline_height") : null, layer.getName()));
             } catch (IOException | RuntimeException e) { // nom.tam's FitsException is a RuntimeException
                 done.completeExceptionally(e);
             }
@@ -564,7 +568,7 @@ final class DataCommands {
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
         Task.submitBackground(() -> org.helioviewer.jhv.image.RegionStats.lightCurve(files, region, n -> {}, () -> false), s -> {
             try {
-                done.complete(org.helioviewer.jhv.gui.dialog.LightCurveWindow.write(s, stat, csv, png));
+                done.complete(org.helioviewer.jhv.gui.dialog.LightCurveWindow.write(s, stat, csv, png, args.optBoolean("timeline", false), layer.getName()));
             } catch (IOException | RuntimeException e) { // nom.tam's FitsException is a RuntimeException
                 done.completeExceptionally(e);
             }
