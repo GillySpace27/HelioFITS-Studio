@@ -219,7 +219,7 @@ public final class ThemeDialog extends StandardDialog implements Interfaces.Show
         Runnable syncPreset = () -> preset.setSelected(parts.values().stream().allMatch(javax.swing.JCheckBox::isSelected));
         preset.addActionListener(e -> {
             for (String key : PanelVisibility.HEADER_PARTS) {
-                Settings.setProperty(key, Boolean.toString(preset.isSelected()));
+                Settings.setProperty(key, Boolean.toString(preset.isSelected())); // pref: ui.visibility.*
                 parts.get(key).setSelected(preset.isSelected());
             }
             apply.run();
@@ -232,14 +232,14 @@ public final class ThemeDialog extends StandardDialog implements Interfaces.Show
                 c.insets = new Insets(0, 28, 0, 6);
                 box.add(preset, c);
             }
-            javax.swing.JCheckBox sub = new javax.swing.JCheckBox(o[1], PanelVisibility.SHADOW.equals(o[0]) ? "true".equals(Settings.getProperty(o[0])) : !"false".equals(Settings.getProperty(o[0])));
+            javax.swing.JCheckBox sub = new javax.swing.JCheckBox(o[1], PanelVisibility.SHADOW.equals(o[0]) ? "true".equals(Settings.getProperty(o[0])) : !"false".equals(Settings.getProperty(o[0]))); // pref: ui.visibility.*
             sub.setToolTipText(o[2]);
             sub.setEnabled(master.isSelected());
             boolean part = java.util.Arrays.asList(PanelVisibility.HEADER_PARTS).contains(o[0]);
             if (part)
                 parts.put(o[0], sub);
             sub.addActionListener(e -> {
-                Settings.setProperty(o[0], Boolean.toString(sub.isSelected()));
+                Settings.setProperty(o[0], Boolean.toString(sub.isSelected())); // pref: ui.visibility.*
                 syncPreset.run();
                 apply.run();
             });

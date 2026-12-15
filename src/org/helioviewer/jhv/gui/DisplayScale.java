@@ -165,7 +165,7 @@ public final class DisplayScale {
         c.insets = new java.awt.Insets(4, 4, 4, 4);
         c.anchor = java.awt.GridBagConstraints.LINE_START;
         for (int i = 0; i < keys.length; i++) {
-            before[i] = read(Settings.getProperty(keys[i]));
+            before[i] = read(Settings.getProperty(keys[i])); // pref: display.textScale, display.headingScale, display.bodyScale, display.detailScale
             // One range for all four, so they share an axis and only the last needs to print it.
             JSlider slider = slider(before[i], i == keys.length - 1);
             JLabel value = new JLabel(slider.getValue() + "%");
@@ -270,8 +270,8 @@ public final class DisplayScale {
     private static void setScales(String[] keys, double[] scales, @javax.annotation.Nullable java.awt.Window skip) {
         boolean changed = false;
         for (int i = 0; i < keys.length; i++)
-            if (scales[i] != read(Settings.getProperty(keys[i]))) {
-                Settings.setProperty(keys[i], Double.toString(scales[i]));
+            if (scales[i] != read(Settings.getProperty(keys[i]))) { // pref: display.textScale, display.headingScale, display.bodyScale, display.detailScale
+                Settings.setProperty(keys[i], Double.toString(scales[i])); // pref: display.textScale, display.headingScale, display.bodyScale, display.detailScale
                 changed = true;
             }
         if (changed)

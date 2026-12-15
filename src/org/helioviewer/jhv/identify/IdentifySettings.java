@@ -108,7 +108,7 @@ public final class IdentifySettings {
 
     public static void set(String key, String value) {
         previews.remove(key);
-        Settings.setProperty(key, value);
+        Settings.setProperty(key, value); // pref: identify.*
         fire();
     }
 
