@@ -434,6 +434,7 @@ public final class MenuBar extends JMenuBar {
         catalogItem(layersMenu, "openModel");
         catalogItem(layersMenu, "duplicateLayer"); // HS-11
         catalogItem(layersMenu, "sendToPython");
+        catalogItem(layersMenu, "timeHeight"); // HS-14
         layersMenu.addSeparator();
         // Events and targets: each loads a catalog and then drives the view to what you pick.
         // They were in Tools, which lists the toolbar's controls; these are things to add to a scene.
