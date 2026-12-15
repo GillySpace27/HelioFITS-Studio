@@ -202,7 +202,7 @@ final class StateApply {
 
         // Before the sequence filter, which computes over the frames that survive
         java.util.Set<Long> skipped = ImageLayer.readSkippedFrames(data);
-        if (!skipped.equals(layer.getSkippedFrames()) && layer.setSkippedFrames(skipped))
+        if (!skipped.equals(layer.getSkippedFrames()) && layer.applySavedSkippedFrames(skipped))
             changed = true;
 
         JSONObject sequence = data.optJSONObject("sequence");

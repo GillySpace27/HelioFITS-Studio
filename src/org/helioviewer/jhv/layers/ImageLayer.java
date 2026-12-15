@@ -633,7 +633,8 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         }
         if (fixedRange != null) // re-apply a pending shared display range to the freshly loaded view
             _view.setRange(fixedRange[0], fixedRange[1]);
-        syncSkippedFrames(); // before the sequence below, which computes over the survivors
+        if (!syncSkippedFrames()) // before the sequence below, which computes over the survivors
+            skippedFrames.clear(); // loading is over and the finished view cannot take the set: never save it for another movie
         activateView();
         if (sequenceParams != null) // the one-frame preview fails the frame gate inside; the full movie passes it
             setSequence(sequenceParams);
@@ -683,8 +684,13 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (skippedFrames.equals(times))
             return true;
         ManyView movie = frameMovie();
-        if (movie == null)
-            return false;
+        if (movie == null) {
+            if (viewLoaded)
+                return false; // a movie that cannot skip frames
+            skippedFrames.clear(); // still the placeholder: kept, and pushed into the movie when it arrives
+            skippedFrames.addAll(times);
+            return true;
+        }
         JHVTime[] trim = trimMoments(); // read before the frames renumber
         if (!movie.setSkipped(times))
             return false;
@@ -706,6 +712,21 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         return new JHVTime[]{view.getFrameTime(Math.clamp(d.firstFrame(), 0, max)), view.getFrameTime(Math.clamp(d.lastFrame(), 0, max))};
     }
 
+    /**
+     * Skip exactly these frames from a saved state or an undo step. While frames are still arriving a
+     * set the movie refuses now (every frame so far is in it) is kept anyway and applied as more
+     * arrive, as a set naming frames not yet loaded already is. False when refused for good.
+     */
+    public boolean applySavedSkippedFrames(Set<Long> times) {
+        if (setSkippedFrames(times))
+            return true;
+        if (viewLoaded || frameMovie() == null)
+            return false;
+        skippedFrames.clear();
+        skippedFrames.addAll(times);
+        return true;
+    }
+
     /** Skip or restore one frame. False when refused (see setSkippedFrames). */
     public boolean setFrameSkipped(long time, boolean skip) {
         TreeSet<Long> next = new TreeSet<>(skippedFrames);
@@ -718,12 +739,12 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
 
     // Push the layer's set into the movie: a restored session names frames before they arrive, and a
     // new view (a reload, the streaming movie replacing its preview) starts with none skipped.
-    private void syncSkippedFrames() {
+    // False when the set is not empty and the current view refuses it.
+    private boolean syncSkippedFrames() {
         if (skippedFrames.isEmpty())
-            return;
+            return true;
         ManyView movie = frameMovie();
-        if (movie != null)
-            movie.setSkipped(skippedFrames); // refused while every frame that has arrived is skipped; the next arrival retries
+        return movie != null && movie.setSkipped(skippedFrames); // refused while every frame that has arrived is skipped; the next arrival retries
     }
 
     // The survivors changed: the transport's length, the trim, a sequence filter and the coverage track follow.
