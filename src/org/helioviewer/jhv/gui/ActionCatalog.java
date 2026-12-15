@@ -129,6 +129,18 @@ public final class ActionCatalog {
         put("newSoarLayer", new Actions.NewSoarLayer(), "Layers/New SOAR Layer…", "");
         put("newAspiicsLayer", new Actions.NewAspiicsLayer(), "Layers/New ASPIICS Layer...", "");
         put("sendToPython", new Actions.SendToPython(), "Layers/Send to Python", "Write the active layer's FITS files as double-precision science FITS plus a manifest and a sunpy snippet");
+        put("timeHeight", new javax.swing.AbstractAction("Time-Height Map...") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.dialog.TimeHeightWindow.open();
+            }
+        }, "Layers/Time-Height Map...", "Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV"); // HS-14
+        put("measureRegion", new javax.swing.AbstractAction("Measure Region...") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.dialog.LightCurveWindow.open();
+            }
+        }, "Layers/Measure Region...", "Statistics of the active layer's FITS physical values in a sky region (rectangle, circle or position-angle sector) per frame: a light curve; export CSV or PNG"); // HS-14
         put("newPointCloudLayer", new Actions.NewPointCloudLayer(), "Layers/New Point Cloud Layer...", "");
         put("openImageLayer", new Actions.OpenLocalFile(), "Layers/Open Image Layer...", "");
         put("openModel", new Actions.OpenModel(), "Layers/Open Model Layer...", "");

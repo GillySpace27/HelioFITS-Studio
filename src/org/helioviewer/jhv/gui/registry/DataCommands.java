@@ -237,6 +237,46 @@ final class DataCommands {
                         + "\"frame\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Frame number, 0 is the first; default the frame on screen\"}}", "layer_id"),
                 out("{\"path\":{\"type\":\"string\"},\"format\":{\"type\":\"string\"},\"frame\":{\"type\":\"integer\"},\"time\":{\"type\":\"string\"}}"),
                 DataCommands::frameGet, () -> true));
+        CommandRegistry.add(new CommandSpec("timeHeightMap",
+                "Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by "
+                        + "plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)",
+                Effect.WRITE,
+                object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList; its frames must be FITS files on this computer\"},"
+                        + "\"pa_from\":{\"type\":\"number\",\"description\":\"Position angle where the wedge starts, degrees counter-clockwise from solar north through east\"},"
+                        + "\"pa_to\":{\"type\":\"number\",\"description\":\"Where it ends; less than pa_from wraps through north\"},"
+                        + "\"h_min\":{\"type\":\"number\",\"description\":\"Lowest height, in the axis's unit\"},"
+                        + "\"h_max\":{\"type\":\"number\",\"description\":\"Highest height, in the axis's unit\"},"
+                        + "\"bins\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4000,\"description\":\"Height bins; default 200\"},"
+                        + "\"axis\":{\"type\":\"string\",\"enum\":[\"rsun\",\"elongation\"],\"description\":\"rsun: plane-of-sky height in solar radii (default); elongation: degrees from Sun centre\"},"
+                        + "\"points\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":2,\"maxItems\":2},"
+                        + "\"description\":\"[seconds from the first frame, height] pairs on a feature, drawn on the PNG and fitted when fit is given\"},"
+                        + "\"fit\":{\"type\":\"string\",\"enum\":[\"line\",\"parabola\"],\"description\":\"Fit the points: line for speed, parabola for speed and acceleration\"},"
+                        + "\"grey\":{\"type\":\"string\",\"enum\":[\"linear\",\"log\",\"median\"],\"description\":\"The PNG's grey: linear (default), log, or each height over its median in time\"},"
+                        + "\"timeline_height\":{\"type\":\"number\",\"description\":\"Also add the map's row at this height, against time, as a band in the timeline panel\"},"
+                        + "\"path\":{\"type\":\"string\",\"description\":\"Where to write the FITS; the CSV and PNG go beside it. Default a new file in the Exports folder\"}}",
+                        "layer_id", "pa_from", "pa_to", "h_min", "h_max"),
+                out("{\"path\":{\"type\":\"string\"},\"csv\":{\"type\":\"string\"},\"png\":{\"type\":\"string\"},\"frames\":{\"type\":\"integer\"},"
+                        + "\"bins\":{\"type\":\"integer\"},\"unit\":{\"type\":\"string\"},\"rsun_km\":{\"type\":\"number\"},"
+                        + "\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"fit\":{\"type\":\"object\"},\"fit_note\":{\"type\":\"string\"},"
+                        + "\"timeline\":{\"type\":\"string\",\"description\":\"added, or why the row was not\"}}"),
+                DataCommands::timeHeightMap, () -> true));
+        CommandRegistry.add(new CommandSpec("regionStats",
+                "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) "
+                        + "and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN pixels are left out (HS-14)",
+                Effect.WRITE,
+                object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList; its frames must be FITS files on this computer\"},"
+                        + "\"region\":{\"type\":\"object\",\"description\":\"shape rectangle (tx_min, tx_max, ty_min, ty_max, arcsec), circle (tx, ty, radius, arcsec) "
+                        + "or sector (pa_from, pa_to in degrees counter-clockwise from solar north; h_min, h_max in plane-of-sky R_sun)\","
+                        + "\"properties\":{\"shape\":{\"type\":\"string\",\"enum\":[\"rectangle\",\"circle\",\"sector\"]}},\"required\":[\"shape\"]},"
+                        + "\"statistic\":{\"type\":\"string\",\"enum\":[\"mean\",\"median\",\"total\",\"min\",\"max\",\"std\",\"valid\"],"
+                        + "\"description\":\"The one the PNG plots; default mean\"},"
+                        + "\"png\":{\"type\":\"boolean\",\"description\":\"Also write a PNG of the plot beside the CSV\"},"
+                        + "\"timeline\":{\"type\":\"boolean\",\"description\":\"Also add the statistic as a band in the timeline panel, kept in the session\"},"
+                        + "\"path\":{\"type\":\"string\",\"description\":\"Where to write the CSV; default a new file in the Exports folder\"}}",
+                        "layer_id", "region"),
+                out("{\"path\":{\"type\":\"string\"},\"png\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"region\":{\"type\":\"object\"},"
+                        + "\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"rows\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
+                DataCommands::regionStats, () -> true));
         CommandRegistry.add(new CommandSpec("previewRender",
                 "Render the scene as an export would, to a PNG in Studio's cache (not among the exports), and return its path", Effect.READ,
                 object("{\"long_side\":{\"type\":\"integer\",\"minimum\":16,\"description\":\"Pixels on the long side; omit for the export size in the settings\"}}"),
@@ -475,6 +515,66 @@ final class DataCommands {
     }
 
     // frames --------------------------------------------------------------------------------------
+
+    private static JSONObject timeHeightMap(JSONObject args) {
+        ImageLayer layer = layer(args);
+        List<File> files = org.helioviewer.jhv.io.FitsExport.fitsFiles(layer.getSourceUris(), org.helioviewer.jhv.io.NetFileCache::cachedFile);
+        if (files.isEmpty())
+            throw new IllegalArgumentException("timeHeightMap reads the layer's FITS files on this computer; this layer has none");
+        org.helioviewer.jhv.movie.TimeHeight.Spec spec = new org.helioviewer.jhv.movie.TimeHeight.Spec(args.getDouble("pa_from"), args.getDouble("pa_to"),
+                args.getDouble("h_min"), args.getDouble("h_max"), args.optInt("bins", 200),
+                args.optString("axis", "rsun").equals("elongation") ? org.helioviewer.jhv.movie.TimeHeight.Axis.ELONGATION : org.helioviewer.jhv.movie.TimeHeight.Axis.RSUN);
+        List<double[]> points = new ArrayList<>();
+        JSONArray pts = args.optJSONArray("points");
+        if (pts != null)
+            for (int i = 0; i < pts.length(); i++)
+                points.add(new double[]{pts.getJSONArray(i).getDouble(0), pts.getJSONArray(i).getDouble(1)});
+        int order = switch (args.optString("fit", "")) {
+            case "line" -> 1;
+            case "parabola" -> 2;
+            default -> 0;
+        };
+        int grey = switch (args.optString("grey", "linear")) {
+            case "log" -> 1;
+            case "median" -> 2;
+            default -> 0;
+        };
+        Path fits = args.has("path") ? Path.of(args.getString("path")) : Path.of(Directories.EXPORTS.getPath(), "timeheight-"
+                + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.now()) + ".fits");
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        Task.submitBackground(() -> org.helioviewer.jhv.movie.TimeHeight.build(files, spec, n -> {}, () -> false), r -> {
+            try {
+                done.complete(org.helioviewer.jhv.gui.dialog.TimeHeightWindow.write(r, points, order, grey, fits,
+                        args.has("timeline_height") ? args.getDouble("timeline_height") : null, layer.getName()));
+            } catch (IOException | RuntimeException e) { // nom.tam's FitsException is a RuntimeException
+                done.completeExceptionally(e);
+            }
+        }, done::completeExceptionally);
+        return new Dispatch.Deferred(done);
+    }
+
+    private static JSONObject regionStats(JSONObject args) {
+        ImageLayer layer = layer(args);
+        List<File> files = org.helioviewer.jhv.io.FitsExport.fitsFiles(layer.getSourceUris(), org.helioviewer.jhv.io.NetFileCache::cachedFile);
+        if (files.isEmpty())
+            throw new IllegalArgumentException("regionStats reads the layer's FITS files on this computer; this layer has none");
+        org.helioviewer.jhv.image.RegionStats.Region region = org.helioviewer.jhv.image.RegionStats.Region.fromJson(args.getJSONObject("region"));
+        String stat = args.optString("statistic", "mean");
+        if (!org.helioviewer.jhv.image.RegionStats.STATISTICS.contains(stat))
+            throw new IllegalArgumentException("statistic is one of " + org.helioviewer.jhv.image.RegionStats.STATISTICS);
+        boolean png = args.optBoolean("png", false);
+        Path csv = args.has("path") ? Path.of(args.getString("path")) : Path.of(Directories.EXPORTS.getPath(), "region-"
+                + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.now()) + ".csv");
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        Task.submitBackground(() -> org.helioviewer.jhv.image.RegionStats.lightCurve(files, region, n -> {}, () -> false), s -> {
+            try {
+                done.complete(org.helioviewer.jhv.gui.dialog.LightCurveWindow.write(s, stat, csv, png, args.optBoolean("timeline", false), layer.getName()));
+            } catch (IOException | RuntimeException e) { // nom.tam's FitsException is a RuntimeException
+                done.completeExceptionally(e);
+            }
+        }, done::completeExceptionally);
+        return new Dispatch.Deferred(done);
+    }
 
     private static JSONObject frameGet(JSONObject args) {
         ImageLayer layer = layer(args);
