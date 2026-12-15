@@ -201,6 +201,47 @@ public final class FitsExport {
     }
 
     /** Name of the file written for {@code src}: the FITS suffix (and a .fz or .gz after it) becomes _phys.fits. */
+    /**
+     * An image's physical values and header, read the way {@link #export} writes them: BZERO and
+     * BSCALE applied to integer data, BLANK as NaN, LASCO's OFFSET subtracted when the card is there.
+     * {@code data[row][col]}, row 0 the first row of the FITS array; a cube gives its first plane.
+     * {@code steps} says what was done, for a record.
+     */
+    public record Physical(Header header, double[][] data, java.util.List<String> steps) {}
+
+    public static Physical readPhysical(File src) throws IOException, FitsException {
+        try (Fits in = new Fits(src)) {
+            BasicHDU<?> hdu = image(in);
+            boolean compressed = hdu instanceof CompressedImageHDU;
+            Header h = compressed ? ((CompressedImageHDU) hdu).getImageHeader() : hdu.getHeader();
+            double bzero = h.getDoubleValue("BZERO", 0), bscale = h.getDoubleValue("BSCALE", 1);
+            boolean integer = h.getIntValue("BITPIX", -64) > 0;
+            boolean hasBlank = h.containsKey("BLANK");
+            long blank = hasBlank ? h.getLongValue("BLANK") : 0;
+            Object raw = compressed ? ((CompressedImageHDU) hdu).asImageHDU().getKernel() : hdu.getKernel();
+            Object phys = toDouble(raw, integer, bzero, bscale, hasBlank, blank);
+            java.util.List<String> steps = new java.util.ArrayList<>();
+            steps.add("read as double from " + src.getName());
+            if (integer && (bzero != 0 || bscale != 1))
+                steps.add("applied BZERO=" + bzero + " BSCALE=" + bscale);
+            if (integer && hasBlank)
+                steps.add("BLANK=" + blank + " pixels as NaN");
+            while (phys instanceof Object[] arr && arr.length > 0 && arr[0] instanceof Object[]) {
+                phys = arr[0];
+                steps.add("first plane of a cube");
+            }
+            if (!(phys instanceof double[][] data))
+                throw new IOException(src.getName() + ": not a 2-D image");
+            String instr = h.getStringValue("INSTRUME");
+            if (instr != null && instr.toUpperCase(java.util.Locale.ROOT).contains("LASCO") && h.containsKey("OFFSET")) {
+                double offset = h.getDoubleValue("OFFSET");
+                subtract(data, offset);
+                steps.add("subtracted LASCO OFFSET=" + offset + " DN");
+            }
+            return new Physical(h, data, steps);
+        }
+    }
+
     public static String outputName(File src) {
         return src.getName().replaceFirst("(?i)\\.(fits?|fts)(\\.fz|\\.gz)?$", "") + "_phys.fits";
     }
@@ -259,7 +300,7 @@ public final class FitsExport {
      * A long line as HISTORY cards that each fit, broken between words. A reader that joins the cards
      * with one space, or reads them as one text, gets the line back (check_provenance.py does).
      */
-    static java.util.List<String> wrapWords(String line) {
+    public static java.util.List<String> wrapWords(String line) {
         java.util.List<String> out = new java.util.ArrayList<>();
         StringBuilder card = new StringBuilder();
         for (String word : line.split(" ")) {

@@ -295,6 +295,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Layers > Send to Python
   - Write the active layer's FITS files as double-precision science FITS plus a manifest and a sunpy snippet
   - `sendToPython`
+* - Layers > Time-Height Map...
+  - Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV
+  - `timeHeight`
 * - Layers > New Point Cloud Layer...
   -
   - `newPointCloudLayer`
@@ -553,6 +556,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Write one FITS frame's decoded values, as the layer shows them before any colour table, to an hf-decode-dump/1 document and return its path
   - Arguments: `layer_id`, `frame`
   - `frameGet`
+* - Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)
+  - Arguments: `fit`, `path`, `pa_from`, `bins`, `layer_id`, `h_max`, `axis`, `h_min`, `pa_to`, `points`, `grey`
+  - `timeHeightMap`
 * - Render the scene as an export would, to a PNG in Studio's cache (not among the exports), and return its path
   - Arguments: `long_side`
   - `previewRender`
