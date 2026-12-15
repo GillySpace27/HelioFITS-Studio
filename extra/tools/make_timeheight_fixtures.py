@@ -3,7 +3,8 @@
 
 Writes into extra/test/data/:
   timeheight-frame-0.fits, -1.fits, -2.fits  three synthetic 64 x 64 coronagraph-like frames
-  timeheight-expected.json                   what TimeHeightStackCheck and HeightTimeFitCheck compare to
+  timeheight-expected.json                   what TimeHeightStackCheck, HeightTimeFitCheck and
+                                             RegionStatsCheck compare to
 
 The expected values are computed here, independently of Studio's code: pixel positions with
 astropy.wcs, elongation with astropy.coordinates.angular_separation, position angle with
@@ -124,6 +125,43 @@ def write_frames():
     return columns
 
 
+REGIONS = [
+    {"shape": "rectangle", "tx_min": -1500.0, "tx_max": -200.0, "ty_min": -800.0, "ty_max": 900.0},
+    {"shape": "circle", "tx": -1800.0, "ty": 300.0, "radius": 700.0},
+    {"shape": "sector", "pa_from": 60.0, "pa_to": 120.0, "h_min": 1.25, "h_max": 3.0},
+]
+
+
+def region_mask(h, region):
+    lon, lat, elong, pa, height = sky(h, (N, N))
+    tx, ty = np.degrees(lon) * 3600, np.degrees(lat) * 3600
+    if region["shape"] == "rectangle":
+        return (tx >= region["tx_min"]) & (tx <= region["tx_max"]) & (ty >= region["ty_min"]) & (ty <= region["ty_max"])
+    if region["shape"] == "circle":
+        c = np.radians(np.array([region["tx"], region["ty"]]) / 3600)
+        sep = u.Quantity(angular_separation(c[0], c[1], lon, lat), u.rad).to_value(u.deg) * 3600
+        return sep <= region["radius"]
+    return (pa >= region["pa_from"]) & (pa <= region["pa_to"]) & (height >= region["h_min"]) & (height <= region["h_max"])
+
+
+def region_stats():
+    out = []
+    for region in REGIONS:
+        rows = []
+        for i in range(3):
+            path = DATA / f"timeheight-frame-{i}.fits"
+            data = fits.getdata(path).astype(np.float64)
+            mask = region_mask(fits.getheader(path), region)
+            v = data[mask & ~np.isnan(data)]
+            row = {"pixels": int(mask.sum()), "valid": int(v.size)}
+            if v.size:
+                row.update(mean=float(v.mean()), median=float(np.median(v)), total=float(v.sum()), min=float(v.min()),
+                           max=float(v.max()), std=float(v.std(ddof=0)))
+            rows.append(row)
+        out.append({"region": region, "frames": rows})
+    return out
+
+
 def cor2_geometry():
     h = fits.getheader(DATA / COR2)
     pixels = [(0, 0), (1023, 1023), (1021, 1019), (100, 1800), (2000, 50), (1500, 1500), (300, 300), (1024, 1900), (1900, 1024), (50, 1024)]
@@ -174,6 +212,7 @@ def main():
         "frames": write_frames(),
         "cor2": cor2_geometry(),
         "fits": fits_cases(),
+        "regions": region_stats(),
     }
     (DATA / "timeheight-expected.json").write_text(json.dumps(doc, indent=1) + "\n")
 

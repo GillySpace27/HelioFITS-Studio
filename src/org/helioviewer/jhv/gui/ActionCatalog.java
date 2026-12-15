@@ -135,6 +135,12 @@ public final class ActionCatalog {
                 org.helioviewer.jhv.gui.dialog.TimeHeightWindow.open();
             }
         }, "Layers/Time-Height Map...", "Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV"); // HS-14
+        put("measureRegion", new javax.swing.AbstractAction("Measure Region...") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.dialog.LightCurveWindow.open();
+            }
+        }, "Layers/Measure Region...", "Statistics of the active layer's FITS physical values in a sky region (rectangle, circle or position-angle sector) per frame: a light curve; export CSV or PNG"); // HS-14
         put("newPointCloudLayer", new Actions.NewPointCloudLayer(), "Layers/New Point Cloud Layer...", "");
         put("openImageLayer", new Actions.OpenLocalFile(), "Layers/Open Image Layer...", "");
         put("openModel", new Actions.OpenModel(), "Layers/Open Model Layer...", "");

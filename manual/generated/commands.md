@@ -298,6 +298,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Layers > Time-Height Map...
   - Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV
   - `timeHeight`
+* - Layers > Measure Region...
+  - Statistics of the active layer's FITS physical values in a sky region (rectangle, circle or position-angle sector) per frame: a light curve; export CSV or PNG
+  - `measureRegion`
 * - Layers > New Point Cloud Layer...
   -
   - `newPointCloudLayer`
@@ -559,6 +562,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)
   - Arguments: `fit`, `path`, `pa_from`, `bins`, `layer_id`, `h_max`, `axis`, `h_min`, `pa_to`, `points`, `grey`
   - `timeHeightMap`
+* - Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN pixels are left out (HS-14)
+  - Arguments: `path`, `statistic`, `layer_id`, `png`, `region`
+  - `regionStats`
 * - Render the scene as an export would, to a PNG in Studio's cache (not among the exports), and return its path
   - Arguments: `long_side`
   - `previewRender`

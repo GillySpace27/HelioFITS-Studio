@@ -258,6 +258,22 @@ final class DataCommands {
                         + "\"bins\":{\"type\":\"integer\"},\"unit\":{\"type\":\"string\"},\"rsun_km\":{\"type\":\"number\"},"
                         + "\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"fit\":{\"type\":\"object\"},\"fit_note\":{\"type\":\"string\"}}"),
                 DataCommands::timeHeightMap, () -> true));
+        CommandRegistry.add(new CommandSpec("regionStats",
+                "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) "
+                        + "and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN pixels are left out (HS-14)",
+                Effect.WRITE,
+                object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList; its frames must be FITS files on this computer\"},"
+                        + "\"region\":{\"type\":\"object\",\"description\":\"shape rectangle (tx_min, tx_max, ty_min, ty_max, arcsec), circle (tx, ty, radius, arcsec) "
+                        + "or sector (pa_from, pa_to in degrees counter-clockwise from solar north; h_min, h_max in plane-of-sky R_sun)\","
+                        + "\"properties\":{\"shape\":{\"type\":\"string\",\"enum\":[\"rectangle\",\"circle\",\"sector\"]}},\"required\":[\"shape\"]},"
+                        + "\"statistic\":{\"type\":\"string\",\"enum\":[\"mean\",\"median\",\"total\",\"min\",\"max\",\"std\",\"valid\"],"
+                        + "\"description\":\"The one the PNG plots; default mean\"},"
+                        + "\"png\":{\"type\":\"boolean\",\"description\":\"Also write a PNG of the plot beside the CSV\"},"
+                        + "\"path\":{\"type\":\"string\",\"description\":\"Where to write the CSV; default a new file in the Exports folder\"}}",
+                        "layer_id", "region"),
+                out("{\"path\":{\"type\":\"string\"},\"png\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"region\":{\"type\":\"object\"},"
+                        + "\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"rows\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
+                DataCommands::regionStats, () -> true));
         CommandRegistry.add(new CommandSpec("previewRender",
                 "Render the scene as an export would, to a PNG in Studio's cache (not among the exports), and return its path", Effect.READ,
                 object("{\"long_side\":{\"type\":\"integer\",\"minimum\":16,\"description\":\"Pixels on the long side; omit for the export size in the settings\"}}"),
@@ -526,6 +542,29 @@ final class DataCommands {
         Task.submitBackground(() -> org.helioviewer.jhv.movie.TimeHeight.build(files, spec, n -> {}, () -> false), r -> {
             try {
                 done.complete(org.helioviewer.jhv.gui.dialog.TimeHeightWindow.write(r, points, order, grey, fits));
+            } catch (IOException | RuntimeException e) { // nom.tam's FitsException is a RuntimeException
+                done.completeExceptionally(e);
+            }
+        }, done::completeExceptionally);
+        return new Dispatch.Deferred(done);
+    }
+
+    private static JSONObject regionStats(JSONObject args) {
+        ImageLayer layer = layer(args);
+        List<File> files = org.helioviewer.jhv.io.FitsExport.fitsFiles(layer.getSourceUris(), org.helioviewer.jhv.io.NetFileCache::cachedFile);
+        if (files.isEmpty())
+            throw new IllegalArgumentException("regionStats reads the layer's FITS files on this computer; this layer has none");
+        org.helioviewer.jhv.image.RegionStats.Region region = org.helioviewer.jhv.image.RegionStats.Region.fromJson(args.getJSONObject("region"));
+        String stat = args.optString("statistic", "mean");
+        if (!org.helioviewer.jhv.image.RegionStats.STATISTICS.contains(stat))
+            throw new IllegalArgumentException("statistic is one of " + org.helioviewer.jhv.image.RegionStats.STATISTICS);
+        boolean png = args.optBoolean("png", false);
+        Path csv = args.has("path") ? Path.of(args.getString("path")) : Path.of(Directories.EXPORTS.getPath(), "region-"
+                + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.now()) + ".csv");
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        Task.submitBackground(() -> org.helioviewer.jhv.image.RegionStats.lightCurve(files, region, n -> {}, () -> false), s -> {
+            try {
+                done.complete(org.helioviewer.jhv.gui.dialog.LightCurveWindow.write(s, stat, csv, png));
             } catch (IOException | RuntimeException e) { // nom.tam's FitsException is a RuntimeException
                 done.completeExceptionally(e);
             }
