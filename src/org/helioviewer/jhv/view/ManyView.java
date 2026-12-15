@@ -55,6 +55,7 @@ public class ManyView implements View {
      */
     private static final int CLIP_SAMPLE = 8;
     private int clipFrames; // how many frames the current clipSet was computed over
+    private volatile TimeMap<FrameInfo> sampleFrames; // allFrames plus the frames nested movies skip: the contrast sample
 
     public ManyView(List<View> views) throws IOException {
         if (views.isEmpty())
@@ -62,12 +63,15 @@ public class ManyView implements View {
         firstView = views.getFirst();
 
         TimeMap<FrameInfo> map = new TimeMap<>();
+        TimeMap<FrameInfo> sample = new TimeMap<>();
         hasFITS = views.stream().anyMatch(View::hasFITS);
-        views.forEach(v -> putDates(map, v));
+        views.forEach(v -> putDates(map, sample, v));
         map.buildIndex();
+        sample.buildIndex();
         allFrames = map;
         frameMap = map;
-        recomputeClipSet(map);
+        sampleFrames = sample;
+        recomputeClipSet(sample);
         // unused J2KViews should be abolished by their reaper
     }
 
@@ -87,21 +91,25 @@ public class ManyView implements View {
 
         TimeMap<FrameInfo> map = new TimeMap<>();
         map.putAll(allFrames);
+        TimeMap<FrameInfo> sample = new TimeMap<>();
+        sample.putAll(sampleFrames);
         // The playhead is an index into a map ordered by time, so a frame that lands out of order
         // renumbers every frame after it. Remember where the viewer is by its moment, not its
         // number, or a download reshuffles the picture under them.
         JHVTime at = frameMap.key(targetFrame);
         for (View v : views) {
             hasFITS |= v.hasFITS();
-            putDates(map, v);
+            putDates(map, sample, v);
             if (dataHandler != null)
                 v.setDataHandler(dataHandler);
         }
         map.buildIndex();
+        sample.buildIndex();
         allFrames = map;
+        sampleFrames = sample;
         publish(at);
-        if (clipFrames < CLIP_SAMPLE)
-            recomputeClipSet(allFrames); // every frame, skipped ones too: a skip never changes the contrast
+        if (clipFrames < CLIP_SAMPLE) // the first CLIP_SAMPLE frames to arrive, skipped ones among them: a skip never changes the contrast
+            recomputeClipSet(sample);
     }
 
     // frameMap from allFrames less the skipped times; the playhead stays on its moment. Never empty:
@@ -171,15 +179,19 @@ public class ManyView implements View {
         clipSet = ClipSet.median(clipSets);
     }
 
-    private static void putDates(TimeMap<FrameInfo> map, View v) {
+    // map gets the frames this movie plays; sample also gets the frames a nested movie skips, for contrast.
+    private static void putDates(TimeMap<FrameInfo> map, TimeMap<FrameInfo> sample, View v) {
         if (v instanceof ManyView manyView) {
             map.putAll(manyView.frameMap); // its survivors: a frame it skips stays out of the movie built on it
+            sample.putAll(manyView.sampleFrames); // but still counts toward contrast, as it does in the nested movie
             return;
         }
         int m = v.getMaximumFrameNumber();
         for (int i = 0; i <= m; i++) {
             JHVTime t = v.getFrameTime(i);
-            map.put(t, new FrameInfo(v, t, i));
+            FrameInfo f = new FrameInfo(v, t, i);
+            map.put(t, f);
+            sample.put(t, f);
         }
     }
 

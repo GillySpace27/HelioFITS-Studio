@@ -39,6 +39,11 @@ public final class FrameSkipCheck {
         @Override public JHVTime getLowerTime(JHVTime t) { return time; }
         @Override public JHVTime getHigherTime(JHVTime t) { return time; }
         @Override public org.helioviewer.jhv.metadata.MetaData getMetaData(JHVTime t) { return null; }
+        // A contrast range that differs per frame (its time in seconds), so a sample that drops a frame shows.
+        @Override public org.helioviewer.jhv.view.ClipSet getClipSet() {
+            org.helioviewer.jhv.view.ClipSet.Range r = new org.helioviewer.jhv.view.ClipSet.Range(0, time.milli / 1000f);
+            return new org.helioviewer.jhv.view.ClipSet(r, r);
+        }
     }
 
     private static List<View> frames(long... ms) {
@@ -97,6 +102,11 @@ public final class FrameSkipCheck {
         ManyView outer = new ManyView(List.of(inner));
         expect("a movie built on one that skips frames takes only its survivors",
                 java.util.Arrays.equals(numbered(outer), new long[]{1000, 3000}));
+        ManyView innerSkip = new ManyView(frames(1000, 2000, 9000)); // medians: 5 s without 2000, 2 s with it
+        innerSkip.setSkipped(Set.of(2000L));
+        expect("its contrast is sampled over every frame, the inner skipped one too",
+                java.util.Objects.equals(new ManyView(List.of(innerSkip)).getClipSet(),
+                        new ManyView(List.of(new ManyView(frames(1000, 2000, 9000)))).getClipSet()));
 
         // The coverage track: the interval around a skipped frame is not an archive gap, a real one is.
         long[] all = {1000, 2000, 3000, 4000, 8000};
