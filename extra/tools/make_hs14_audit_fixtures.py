@@ -250,6 +250,15 @@ def punch_zeros():
     return {"file": name, "zeroFraction2to15": float((sub[sel] == 0).mean()), "note": "every 4th pixel in each axis"}
 
 
+def reader():
+    """What astropy decodes from the two quantized float fixtures, for FitsExport's physical reader."""
+    _, ccor = image_hdu(DATA / "CCOR2_1A_20260902T211514_V00_NC.fits")
+    _, punch = image_hdu(DATA / "PUNCH_L3_CAM_20260425001600_v0k.fits")
+    pixels = [(1200, 1500), (1953, 2271), (3208, 556), (2048, 2048), (0, 0)]  # (x, y); the last two are written as 0
+    return {"ccorNaN": int(np.isnan(ccor).sum()),
+            "punch": [{"x": x, "y": y, "value": float(punch[y, x])} for x, y in pixels]}
+
+
 def kinematics():
     """A CME-like track: heights in R_sun from v = 800 km/s, a = -20 m/s^2, uneven times, seeded noise."""
     rsun_km = 695700.0
@@ -287,6 +296,7 @@ def main():
         "aia": aia_regions(),
         "cor2Map": cor2_map(),
         "punchZeros": punch_zeros(),
+        "reader": reader(),
         "kinematics": kinematics(),
     }
     doc["infRegion"] = inf_region()

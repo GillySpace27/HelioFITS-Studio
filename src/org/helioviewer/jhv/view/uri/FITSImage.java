@@ -367,9 +367,10 @@ public final class FITSImage {
      * (and astropy, cfitsio) give i * ZSCALE + ZZERO, so every such pixel came out half a quantum high.
      * Seen on PUNCH L3 (CAM, PTM), where the quantum is about 1e-16 on pixels of 1e-15 to 3e-11.
      * Only the requested plane is in {@code all} from index plane * count; tiles whose ZSCALE is 0
-     * (lossless fallback rows) are left alone. Remove this when the library is fixed.
+     * (lossless fallback rows) are left alone. Remove this when the library is fixed. FitsExport's
+     * physical reader (Send to Python, the HS-14 analysis tools) corrects its pixels with this too.
      */
-    private static void removeHalfQuantum(CompressedImageHDU chdu, Object all, int[] axes, int plane) throws Exception {
+    public static void removeHalfQuantum(CompressedImageHDU chdu, Object all, int[] axes, int plane) throws nom.tam.fits.FitsException {
         Header th = chdu.getHeader();
         if (!(all instanceof float[]) && !(all instanceof double[]))
             return;

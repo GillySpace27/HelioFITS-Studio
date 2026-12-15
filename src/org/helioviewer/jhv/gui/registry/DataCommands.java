@@ -262,7 +262,7 @@ final class DataCommands {
                 DataCommands::timeHeightMap, () -> true));
         CommandRegistry.add(new CommandSpec("regionStats",
                 "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) "
-                        + "and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN pixels are left out (HS-14)",
+                        + "and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN and infinite pixels are left out (HS-14)",
                 Effect.WRITE,
                 object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList; its frames must be FITS files on this computer\"},"
                         + "\"region\":{\"type\":\"object\",\"description\":\"shape rectangle (tx_min, tx_max, ty_min, ty_max, arcsec), circle (tx, ty, radius, arcsec) "

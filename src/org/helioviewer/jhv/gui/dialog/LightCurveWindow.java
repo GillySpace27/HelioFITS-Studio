@@ -144,7 +144,7 @@ public final class LightCurveWindow {
         dialog.setContentPane(content);
         dialog.pack();
         dialog.setLocationRelativeTo(MainFrame.get());
-        status.setText(files.size() + " FITS file(s). A pixel counts when its centre is in the region; NaN pixels are left out.");
+        status.setText(files.size() + " FITS file(s). A pixel counts when its centre is in the region; NaN and infinite pixels are left out.");
     }
 
     /** Opens a window on the active image layer's FITS files. */

@@ -32,8 +32,10 @@ import org.json.JSONObject;
  *     the km a speed is made of. Position angle and (Tx, Ty) too.</li>
  * <li>The observation time of each real header, and a LASCO-style date (slashes, TIME-OBS apart).</li>
  * <li>Statistics of the real AIA sample, decoded by astropy; a COR2 time-height column.</li>
- * <li>Infinite pixels kept out of means; a note when many counted pixels are exactly 0 (PUNCH L3
- *     writes 0 where it has no data) or when exposures differ and BUNIT is not per second.</li>
+ * <li>The physical reader behind Send to Python and these tools, on the two quantized float
+ *     fixtures (PUNCH L3, CCOR-2): pixel values and null pixels as astropy decodes them.</li>
+ * <li>Infinite pixels kept out of means; a note when many counted pixels are 0 (PUNCH L3 writes
+ *     0 where it has no data) or when exposures differ and BUNIT is not per second.</li>
  * <li>A skipped movie frame (HS-20) left out while the time mode is Sun, where the movie's frame
  *     times are not the header's.</li>
  * <li>Speed and acceleration in km/s and m/s^2 against scipy's curve_fit.</li>
@@ -48,6 +50,7 @@ public class Hs14AuditCheck {
         // DisplaySettings.setTimeMode writes a setting: never into the real home
         System.setProperty("user.home", Files.createTempDirectory("hfs-hs14-audit").toString());
         JSONObject doc = new JSONObject(Files.readString(DATA.resolve("hs14-audit-expected.json")));
+        reader(doc.getJSONObject("reader"));
         geometry(doc.getJSONArray("geometry"));
         times(doc.getJSONArray("times"), doc.getJSONObject("synthetic"));
         kinematics(doc.getJSONObject("kinematics"));
@@ -72,6 +75,33 @@ public class Hs14AuditCheck {
             }
         }
         throw new IllegalArgumentException("no image in " + f);
+    }
+
+    private static void reader(JSONObject e) throws Exception {
+        File ccor = DATA.resolve("CCOR2_1A_20260902T211514_V00_NC.fits").toFile(), punch = DATA.resolve("PUNCH_L3_CAM_20260425001600_v0k.fits").toFile();
+        int nan = 0;
+        for (double[] row : org.helioviewer.jhv.io.FitsExport.readPhysical(ccor).data())
+            for (double v : row)
+                if (Double.isNaN(v))
+                    nan++;
+        check(nan == e.getInt("ccorNaN"), "CCOR-2 null pixels read as NaN: decoded " + nan + ", astropy " + e.getInt("ccorNaN"));
+        double[][] d = org.helioviewer.jhv.io.FitsExport.readPhysical(punch).data();
+        // and what Send to Python writes for the same file
+        Path out = Files.createTempDirectory("hfs-hs14-export");
+        org.helioviewer.jhv.io.FitsExport.export(List.of(punch), out, new JSONObject(), n -> {});
+        double[][] x;
+        try (Fits fits = new Fits(out.resolve(org.helioviewer.jhv.io.FitsExport.outputName(punch)).toFile())) {
+            x = (double[][]) fits.readHDU().getKernel();
+        }
+        JSONArray px = e.getJSONArray("punch");
+        for (int i = 0; i < px.length(); i++) {
+            JSONObject p = px.getJSONObject(i);
+            double want = p.getDouble("value"), got = d[p.getInt("y")][p.getInt("x")], sent = x[p.getInt("y")][p.getInt("x")];
+            // float32 is what the file stores: 2e-7 relative; a value written as 0 decodes to within 1e-24 of it
+            double tol = want == 0 ? 1e-24 : 2e-7 * Math.abs(want);
+            check(Math.abs(got - want) <= tol && Math.abs(sent - want) <= tol, "PUNCH L3 pixel (" + p.getInt("x") + ", " + p.getInt("y")
+                    + "): read " + got + ", sent to Python " + sent + ", astropy " + want);
+        }
     }
 
     private static void geometry(JSONArray files) throws Exception {
@@ -198,20 +228,20 @@ public class Hs14AuditCheck {
         List<File> files = ex.getJSONArray("files").toList().stream().map(o -> DATA.resolve((String) o).toFile()).toList();
         RegionStats.Series s = RegionStats.lightCurve(files, new RegionStats.Rect(-1e5, 1e5, -1e5, 1e5), n -> {}, () -> false);
         check(s.notes().stream().anyMatch(n -> n.contains("EXPTIME")), "DN frames of 2 s and 4 s: a note that the values are not per second: " + s.notes());
-        check(s.notes().stream().anyMatch(n -> n.contains("exactly 0")), "a frame with " + ex.getInt("zerosInFrame1")
+        check(s.notes().stream().anyMatch(n -> n.contains("are 0 (to a millionth")), "a frame with " + ex.getInt("zerosInFrame1")
                 + " pixels written as 0: a note says so: " + s.notes());
         TimeHeight.Result r = TimeHeight.build(files, new TimeHeight.Spec(0, 359.999, 0.1, 6, 10, TimeHeight.Axis.RSUN), n -> {}, () -> false);
-        check(r.notes().stream().anyMatch(n -> n.contains("EXPTIME")) && r.notes().stream().anyMatch(n -> n.contains("exactly 0")),
+        check(r.notes().stream().anyMatch(n -> n.contains("EXPTIME")) && r.notes().stream().anyMatch(n -> n.contains("are 0 (to a millionth")),
                 "and the time-height map has both notes: " + r.notes());
 
         // PUNCH L3 CAM: at the window's default 2 to 15 R_sun every pixel is 0 (sunpy: fraction " + ...)
         TimeHeight.Result p = TimeHeight.build(List.of(DATA.resolve(punch.getString("file")).toFile()),
                 new TimeHeight.Spec(0, 359.999, 2, 15, 13, TimeHeight.Axis.RSUN), n -> {}, () -> false);
-        check(p.notes().stream().anyMatch(n -> n.contains("exactly 0")), "PUNCH L3 at 2 to 15 R_sun (fraction of exact zeros there by numpy: "
+        check(p.notes().stream().anyMatch(n -> n.contains("are 0 (to a millionth")), "PUNCH L3 at 2 to 15 R_sun (fraction of exact zeros there by numpy: "
                 + punch.getDouble("zeroFraction2to15") + "): a note says the zeros are in the means: " + p.notes());
         TimeHeight.Result clean = TimeHeight.build(List.of(DATA.resolve("timeheight-frame-0.fits").toFile()),
                 new TimeHeight.Spec(60, 120, 1, 4, 12, TimeHeight.Axis.RSUN), n -> {}, () -> false);
-        check(clean.notes().stream().noneMatch(n -> n.contains("exactly 0") || n.contains("EXPTIME")),
+        check(clean.notes().stream().noneMatch(n -> n.contains("are 0 (to a millionth") || n.contains("EXPTIME")),
                 "a frame with no zeros and no EXPTIME gets neither note: " + clean.notes());
     }
 
@@ -221,7 +251,13 @@ public class Hs14AuditCheck {
         org.helioviewer.jhv.io.Directories.createPersistentDirs();
         org.helioviewer.jhv.io.Directories.createCacheDirs();
         org.helioviewer.jhv.io.Directories.SETTINGS.getFile().mkdirs();
-        org.helioviewer.jhv.app.AppInit.loadSpice();
+        try {
+            org.helioviewer.jhv.app.AppInit.loadSpice();
+        } catch (UnsatisfiedLinkError | ExceptionInInitializerError | NoClassDefFoundError e) {
+            // one part only, so lowercase: the rest of the check has run (CLAUDE.md, CI timing convention)
+            System.out.println("  skip time modes: SPICE natives are not available on this platform (" + e + ")");
+            return;
+        }
         TimeHeight.Spec spec = new TimeHeight.Spec(60, 120, 1, 4, 12, TimeHeight.Axis.RSUN);
         File other = DATA.resolve("timeheight-frame-1.fits").toFile();
         DisplaySettings.TimeMode before = DisplaySettings.getTimeMode();
