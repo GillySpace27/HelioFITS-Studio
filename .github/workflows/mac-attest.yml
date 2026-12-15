@@ -1,0 +1,37 @@
+name: mac-attest
+
+# Turns the status Gilly's Mac posts (context macos-arm64/local-signed) into the one branch rules
+# require (macos-arm64/local), but only when its Ed25519 signature verifies against
+# extra/ci/mac-attest/mac-ci.pub. Every cloud Claude session acts on GitHub as Gilly, so the
+# signature, not the token, is what shows the checks really ran on his Mac.
+#
+# A status event runs this file from the default branch, never from the pull request, so a branch
+# cannot change what verifies its own result. Statuses this job posts with GITHUB_TOKEN start no
+# further workflow runs. Event fields reach the script through env, never through ${{ }} in run.
+
+on: status
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  verify:
+    if: github.event.context == 'macos-arm64/local-signed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: extra/ci/mac-attest
+
+      - name: Verify the signature and post macos-arm64/local
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.sha }}
+          STATE: ${{ github.event.state }}
+          DESC: ${{ github.event.description }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -m pip install --quiet --user cryptography==50.0.1
+          python3 extra/ci/mac-attest/attest.py verify
