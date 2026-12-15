@@ -170,7 +170,8 @@ class ExportWriter {
 
     /**
      * As close(), with the processing record from ProcessingRecord.prepare (null for none) put
-     * inside the file beside the session: a tEXt chunk in each PNG, a metadata tag in a movie. An
+     * inside the file beside the session: a tEXt chunk in each PNG, ImageDescription in each TIFF,
+     * a metadata tag in a movie. An
      * EXR frame took its copy when it was captured.
      */
     @Nullable
@@ -192,12 +193,17 @@ class ExportWriter {
             } else {
                 outPath = prefix + format.extension;
             }
-            File meta = record == null || format.isSeries() ? null : movieMetadata(record);
-            try {
-                runFFmpeg(buildCommand(outPath, meta));
-            } finally {
-                if (meta != null)
-                    meta.delete();
+            if (format == ExportFormat.TIFF) { // written here from the same raw frames, no ffmpeg
+                TiffSeries.write(tempFile.toPath(), w, h, bytesPerPixel, seriesDir(),
+                        record == null ? null : ProcessingRecord.tiffText(record));
+            } else {
+                File meta = record == null || format.isSeries() ? null : movieMetadata(record);
+                try {
+                    runFFmpeg(buildCommand(outPath, meta));
+                } finally {
+                    if (meta != null)
+                        meta.delete();
+                }
             }
             if (format == ExportFormat.PNG)
                 stampPngSeries(record);

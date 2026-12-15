@@ -1991,6 +1991,14 @@ public final class ProcessingRecord {
         return Provenance.asciiJson(embedded(record, NATIVE_REF_PNG).toString());
     }
 
+    /**
+     * The embedded copy for a TIFF frame's ImageDescription. A TIFF frame carries no session chunk
+     * to refer to, so native (the session) stays inside; ASCII-escaped, as TIFF ASCII is 7-bit.
+     */
+    public static String tiffText(JSONObject record) {
+        return Provenance.asciiJson(embedded(record, null).toString());
+    }
+
     /** The embedded copy for an EXR frame: native by reference to the hfstudio attribute. */
     public static String exrText(JSONObject record) {
         return embedded(record, NATIVE_REF_EXR).toString();

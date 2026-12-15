@@ -88,7 +88,16 @@ public enum ExportFormat {
      *
      * <p>Falls back to 8-bit capture if the driver cannot render to RGBA16F.
      */
-    EXR("EXR series (layered, half float)", "%04d.exr", List.of(), null, null);
+    EXR("EXR series (layered, half float)", "%04d.exr", List.of(), null, null),
+    /**
+     * One baseline TIFF per frame, for planetarium and compositing pipelines that ask for a TIFF
+     * framestack rather than PNG (output-formats-plan.md, Phase 3). The same pixels as the PNG
+     * series, RGB at the capture's depth (16-bit, or 8 when the driver fell back), written by
+     * JHV itself through javax.imageio (TiffSeries) rather than ffmpeg. Clamped at SDR white, as
+     * the PNG series is; the extended range is the EXR series. Appended last so every earlier
+     * constant keeps its ordinal.
+     */
+    TIFF("TIFF series", "%04d.tif", List.of(), null, null);
 
     /** Bits per channel of the encoded output. Not the capture depth, which is 16 or 8. */
     public enum Depth {
@@ -140,7 +149,7 @@ public enum ExportFormat {
 
     /** Frame-per-file formats: numbered into their own directory rather than one video file. */
     public boolean isSeries() {
-        return this == PNG || this == EXR;
+        return this == PNG || this == EXR || this == TIFF;
     }
 
     /** A series carries its own depth and sampling; only the video formats take the two axes. */
@@ -171,7 +180,7 @@ public enum ExportFormat {
             case FFV1 -> !(chroma == Chroma.RGB && depth == Depth.EIGHT);
             // A series has exactly one answer rather than none. Reporting it lets the UI show what
             // the format will do, greyed out, instead of two empty boxes that read as broken.
-            case PNG, EXR -> chroma == Chroma.RGB && depth == Depth.SIXTEEN;
+            case PNG, EXR, TIFF -> chroma == Chroma.RGB && depth == Depth.SIXTEEN;
         };
     }
 
@@ -350,7 +359,7 @@ public enum ExportFormat {
      * because it is the capture format itself with no conversion in between.
      */
     public boolean isLossless() {
-        return this == FFV1 || this == PNG || this == EXR;
+        return this == FFV1 || this == PNG || this == EXR || this == TIFF;
     }
 
     /**
