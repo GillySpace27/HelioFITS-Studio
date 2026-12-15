@@ -150,6 +150,8 @@ public final class Band extends TimelineLayer {
         jo.put("yAuto", autoFit);
         jo.put("yMin", yAxis.start());
         jo.put("yMax", yAxis.end());
+        if (bandType.isComputed()) // HS-14: nothing to download it from again, so its values go with the session
+            bandCache.serialize(jo, 1);
     }
 
     public static TimelineLayer deserialize(JSONObject jo) { // has to be implemented for state
@@ -182,6 +184,8 @@ public final class Band extends TimelineLayer {
         band.spacecraftKey = jo.optString("spacecraft", null);
         band.restoreAxis(jo);
         band.setStackWeight((float) jo.optDouble("stackWeight", 1));
+        if (band.bandType.isComputed())
+            BandImporter.restoreComputed(band, jo.optJSONArray("data"));
         return band;
     }
 

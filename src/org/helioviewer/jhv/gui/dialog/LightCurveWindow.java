@@ -70,6 +70,7 @@ public final class LightCurveWindow {
 
     private final JDialog dialog;
     private final List<File> files;
+    private final String layerName;
     private final JComboBox<String> shape = new JComboBox<>(SHAPES);
     private final JComboBox<String> statistic = new JComboBox<>(RegionStats.STATISTICS.toArray(new String[0]));
     private final SpinnerNumberModel[] values = new SpinnerNumberModel[4];
@@ -83,9 +84,10 @@ public final class LightCurveWindow {
     private RegionStats.Series series;
     private boolean remember = true; // false for the API's off-screen copy, which never changes the person's settings
 
-    private LightCurveWindow(List<File> _files, String layerName) {
+    private LightCurveWindow(List<File> _files, String _layerName) {
         files = _files;
-        dialog = new JDialog(MainFrame.get(), "Measure Region: " + layerName, false);
+        layerName = _layerName;
+        dialog = new JDialog(MainFrame.get(), "Measure Region: " + _layerName, false);
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
         controls.add(shape);
         for (int i = 0; i < 4; i++) {
@@ -117,8 +119,12 @@ public final class LightCurveWindow {
         csv.addActionListener(e -> export("csv")); // api: regionStats
         JButton png = new JButton("PNG");
         png.addActionListener(e -> export("png")); // api: regionStats
+        JButton band = new JButton("Add to Timeline");
+        band.setToolTipText("The plotted statistic as a band in the timeline panel, kept in the session");
+        band.addActionListener(e -> addBand()); // api: regionStats.timeline
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 2));
-        actions.add(new JLabel("Export:"));
+        actions.add(band);
+        actions.add(new JLabel("  Export:"));
         actions.add(csv);
         actions.add(png);
         JPanel labelsPanel = new JPanel(new BorderLayout());
@@ -221,6 +227,25 @@ public final class LightCurveWindow {
                 });
     }
 
+    void addBand() {
+        RegionStats.Series s = series;
+        if (s == null) {
+            status.setText("Measure first.");
+            return;
+        }
+        String stat = (String) statistic.getSelectedItem();
+        addBand(s, stat, layerName);
+        status.setText("Added " + stat + " to the timeline.");
+    }
+
+    /** The statistic {@code stat} of a light curve as a computed timeline band. On the event thread. */
+    static void addBand(RegionStats.Series s, String stat, String layerName) {
+        long[] dates = s.rows().stream().mapToLong(RegionStats.Row::timeMs).toArray();
+        double[] v = s.rows().stream().mapToDouble(r -> RegionStats.pick(r.stats(), stat)).toArray();
+        org.helioviewer.jhv.timelines.band.BandImporter.addComputed(stat + " of " + layerName + ": " + s.region().describe(),
+                "valid".equals(stat) ? "pixels" : s.unit(), dates, v);
+    }
+
     void export(String kind) {
         RegionStats.Series s = series;
         if (s == null) {
@@ -240,8 +265,13 @@ public final class LightCurveWindow {
         }
     }
 
-    /** The regionStats command's files, on the event thread: the CSV at {@code csv} and, when {@code png}, the plot of {@code stat} beside it. */
-    public static JSONObject write(RegionStats.Series s, String stat, Path csv, boolean png) throws IOException {
+    /**
+     * The regionStats command's work, on the event thread: the CSV at {@code csv}; when {@code png},
+     * the plot of {@code stat} beside it; when {@code timeline}, {@code stat} as a timeline band.
+     */
+    public static JSONObject write(RegionStats.Series s, String stat, Path csv, boolean png, boolean timeline, String layerName) throws IOException {
+        if (timeline)
+            addBand(s, stat, layerName);
         if (csv.getParent() != null)
             Files.createDirectories(csv.getParent());
         Files.writeString(csv, RegionStats.csv(s), StandardCharsets.UTF_8);
