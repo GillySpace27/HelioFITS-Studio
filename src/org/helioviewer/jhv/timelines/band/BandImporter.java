@@ -97,6 +97,60 @@ public final class BandImporter {
         }
     }
 
+    /**
+     * The type of a band Studio computed: a fresh name (so two are never merged), its label and
+     * unit, and the data's own range. Values are kept as float, as every timeline band is.
+     */
+    static BandType computedType(String label, String unit, double[] values) {
+        double lo = Double.POSITIVE_INFINITY, hi = Double.NEGATIVE_INFINITY;
+        for (double v : values)
+            if (Double.isFinite(v)) {
+                lo = Math.min(lo, v);
+                hi = Math.max(hi, v);
+            }
+        if (!(hi >= lo)) {
+            lo = 0;
+            hi = 1;
+        } else if (hi == lo) {
+            lo -= 0.5 * Math.max(1, Math.abs(lo));
+            hi += 0.5 * Math.max(1, Math.abs(hi));
+        }
+        double pad = 0.05 * (hi - lo);
+        return new BandType(new JSONObject().put("name", "computed:" + java.util.UUID.randomUUID()).put("label", label)
+                .put("unitLabel", unit).put("baseUrl", "").put("scale", "linear").put("computed", true)
+                .put("range", new JSONArray().put(lo - pad).put(hi + pad)).put("groups", new JSONArray().put("Computed")));
+    }
+
+    /** Adds a computed band to the timelines (HS-14: a light curve, a time-height row). On the event thread; NaN values are left out. */
+    public static void addComputed(String label, String unit, long[] dates, double[] values) {
+        int n = 0;
+        for (double v : values)
+            if (Double.isFinite(v))
+                n++;
+        long[] d = new long[n];
+        float[] f = new float[n];
+        for (int i = 0, k = 0; i < values.length; i++)
+            if (Double.isFinite(values[i])) {
+                d[k] = dates[i];
+                f[k++] = (float) values[i];
+            }
+        acceptData(List.of(new BandData(computedType(label, unit, values), d, f)), true);
+    }
+
+    /** A computed band's values from its session entry, as Band.serialize wrote them: [[seconds, value], ...]. */
+    static void restoreComputed(Band band, @javax.annotation.Nullable JSONArray data) {
+        if (data == null)
+            return;
+        long[] dates = new long[data.length()];
+        float[] values = new float[data.length()];
+        for (int i = 0; i < dates.length; i++) {
+            JSONArray e = data.getJSONArray(i);
+            dates[i] = Math.round(e.getDouble(0) * 1000);
+            values[i] = (float) e.getDouble(1);
+        }
+        band.addToCache(values, dates);
+    }
+
     private static void onFailure(String logContext, Throwable t) {
         Log.error(logContext, t);
     }

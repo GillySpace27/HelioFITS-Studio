@@ -79,6 +79,11 @@ public class BandType {
         jo.put("bandType", json);
     }
 
+    /** A band Studio computed (HS-14 analysis), with no catalogue to download from: its values travel in the session. */
+    boolean isComputed() {
+        return json.optBoolean("computed", false);
+    }
+
     String getName() {
         return name;
     }

@@ -821,6 +821,42 @@
         "type": "object",
         "properties": {}
       },
+      "name": "timeHeight",
+      "description": "Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "measureRegion",
+      "description": "Statistics of the active layer's FITS physical values in a sky region (rectangle, circle or position-angle sector) per frame: a light curve; export CSV or PNG",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "newPointCloudLayer",
       "description": "New Point Cloud Layer...",
       "annotations": {
@@ -3052,6 +3088,197 @@
         "readOnlyHint": true
       },
       "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rsun_km": {"type": "number"},
+          "fit": {"type": "object"},
+          "path": {"type": "string"},
+          "bins": {"type": "integer"},
+          "unit": {"type": "string"},
+          "notes": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "frames": {"type": "integer"},
+          "fit_note": {"type": "string"},
+          "csv": {"type": "string"},
+          "png": {"type": "string"},
+          "timeline": {
+            "description": "added, or why the row was not",
+            "type": "string"
+          }
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "fit": {
+            "description": "Fit the points: line for speed, parabola for speed and acceleration",
+            "type": "string",
+            "enum": [
+              "line",
+              "parabola"
+            ]
+          },
+          "timeline_height": {
+            "description": "Also add the map's row at this height, against time, as a band in the timeline panel",
+            "type": "number"
+          },
+          "path": {
+            "description": "Where to write the FITS; the CSV and PNG go beside it. Default a new file in the Exports folder",
+            "type": "string"
+          },
+          "pa_from": {
+            "description": "Position angle where the wedge starts, degrees counter-clockwise from solar north through east",
+            "type": "number"
+          },
+          "bins": {
+            "maximum": 4000,
+            "description": "Height bins; default 200",
+            "type": "integer",
+            "minimum": 1
+          },
+          "layer_id": {
+            "description": "From layerAdd or layerList; its frames must be FITS files on this computer",
+            "type": "integer"
+          },
+          "h_max": {
+            "description": "Highest height, in the axis's unit",
+            "type": "number"
+          },
+          "axis": {
+            "description": "rsun: plane-of-sky height in solar radii (default); elongation: degrees from Sun centre",
+            "type": "string",
+            "enum": [
+              "rsun",
+              "elongation"
+            ]
+          },
+          "h_min": {
+            "description": "Lowest height, in the axis's unit",
+            "type": "number"
+          },
+          "pa_to": {
+            "description": "Where it ends; less than pa_from wraps through north",
+            "type": "number"
+          },
+          "points": {
+            "description": "[seconds from the first frame, height] pairs on a feature, drawn on the PNG and fitted when fit is given",
+            "type": "array",
+            "items": {
+              "minItems": 2,
+              "maxItems": 2,
+              "type": "array",
+              "items": {"type": "number"}
+            }
+          },
+          "grey": {
+            "description": "The PNG's grey: linear (default), log, or each height over its median in time",
+            "type": "string",
+            "enum": [
+              "linear",
+              "log",
+              "median"
+            ]
+          }
+        },
+        "required": [
+          "layer_id",
+          "pa_from",
+          "pa_to",
+          "h_min",
+          "h_max"
+        ]
+      },
+      "name": "timeHeightMap",
+      "description": "Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"},
+          "unit": {"type": "string"},
+          "notes": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "png": {"type": "string"},
+          "region": {"type": "object"},
+          "rows": {
+            "type": "array",
+            "items": {"type": "object"}
+          }
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Where to write the CSV; default a new file in the Exports folder",
+            "type": "string"
+          },
+          "statistic": {
+            "description": "The one the PNG plots; default mean",
+            "type": "string",
+            "enum": [
+              "mean",
+              "median",
+              "total",
+              "min",
+              "max",
+              "std",
+              "valid"
+            ]
+          },
+          "layer_id": {
+            "description": "From layerAdd or layerList; its frames must be FITS files on this computer",
+            "type": "integer"
+          },
+          "png": {
+            "description": "Also write a PNG of the plot beside the CSV",
+            "type": "boolean"
+          },
+          "timeline": {
+            "description": "Also add the statistic as a band in the timeline panel, kept in the session",
+            "type": "boolean"
+          },
+          "region": {
+            "description": "shape rectangle (tx_min, tx_max, ty_min, ty_max, arcsec), circle (tx, ty, radius, arcsec) or sector (pa_from, pa_to in degrees counter-clockwise from solar north; h_min, h_max in plane-of-sky R_sun)",
+            "type": "object",
+            "properties": {"shape": {
+              "type": "string",
+              "enum": [
+                "rectangle",
+                "circle",
+                "sector"
+              ]
+            }},
+            "required": ["shape"]
+          }
+        },
+        "required": [
+          "layer_id",
+          "region"
+        ]
+      },
+      "name": "regionStats",
+      "description": "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN pixels are left out (HS-14)",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
     },
     {
       "outputSchema": {

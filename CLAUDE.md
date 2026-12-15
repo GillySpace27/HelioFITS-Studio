@@ -135,6 +135,25 @@ Working notes for agents (and anyone new) in the HelioFITS Studio repository. Re
 `release/RELEASING.md` is authoritative for releases; it is linked here, never copied. This file is
 fork-only: never include it in a pull request to `Helioviewer-Project/JHelioviewer-SWHV`.
 
+## Naming initiatives and tasks for Gilly
+
+Plan IDs (HS-24, SB-24, RH-19, HF-23, MH-24, and task numbers inside them such as HS-24.3) mean
+nothing without the plan open, and Gilly should never have to hunt for one. In every chat reply,
+commit message, pull request, checklist and document written for him (Gilly, 2026-12-15):
+
+1. The first time an ID appears in a session, and the first time on each new day, give it with at
+   least three words saying what it is: "HS-24 Task 3 (migrate preference call sites to Pref)",
+   "HS-24 (typed preference registry)".
+2. For the next one or two mentions, keep a short gloss beside it: "HS-24.3, migrating call sites".
+3. Only after that use the bare ID.
+
+Take the words from the plan's own title, never from memory: Studio initiatives are the
+`### HS-<n>: <title>` headings in research-tasks
+`plans/heliosoftware-modernization-2026-09-28/design/heliofits-studio-initiatives.md`, tasks are
+the numbered steps under its **Approach.**, and the other products use the matching
+`design/<product>-initiatives.md`. If you cannot find an ID there, say so rather than print it bare.
+The same applies to pull request and issue numbers: "#415 (pixel sampling review fixes)".
+
 ## Identity
 
 People read **HelioFITS Studio**. The technical name stays **HFStudio**, so no released user has
