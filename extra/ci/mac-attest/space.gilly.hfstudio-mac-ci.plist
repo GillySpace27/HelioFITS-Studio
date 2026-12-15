@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- A LaunchDaemon (in /Library/LaunchDaemons) rather than an agent: it runs as the hfsci user
+     without that user being logged in. launchd never starts a second copy while one is running. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>space.gilly.hfstudio-mac-ci</string>
+  <key>UserName</key><string>hfsci</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/hfsci/hfstudio-mac-ci/venv/bin/python3</string>
+    <string>/Users/hfsci/hfstudio-mac-ci/tools/attest.py</string>
+    <string>poll</string>
+  </array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>StandardOutPath</key><string>/Users/hfsci/hfstudio-mac-ci/poll.log</string>
+  <key>StandardErrorPath</key><string>/Users/hfsci/hfstudio-mac-ci/poll.log</string>
+</dict>
+</plist>
