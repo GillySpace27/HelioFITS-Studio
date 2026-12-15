@@ -184,7 +184,7 @@ public final class Palette {
         String oldKey = "ui.palette." + from.replace(' ', '_');
         String newKey = "ui.palette." + to.replace(' ', '_');
         for (String suffix : new String[]{"", ".shown", ".sidebar", ".size"})
-            if (Settings.isSet(newKey + suffix))
+            if (Settings.isSet(newKey + suffix)) // pref: ui.palette.
                 return; // already carried over, or set since (a default from the layout preset is neither)
         for (String suffix : new String[]{"", ".shown", ".sidebar", ".size"})
             copyStored(oldKey + suffix, newKey + suffix);
@@ -201,9 +201,9 @@ public final class Palette {
     }
 
     private static void copyStored(String from, String to) {
-        String value = Settings.getProperty(from);
+        String value = Settings.getProperty(from); // pref: ui.palette., ui.section.
         if (value != null)
-            Settings.setProperty(to, value);
+            Settings.setProperty(to, value); // pref: ui.palette., ui.section.
     }
 
     /**
@@ -271,7 +271,7 @@ public final class Palette {
     /** The stored hand-set size, or null for a palette nobody has resized, which keeps packing. */
     @Nullable
     private Dimension readUserSize() {
-        String value = Settings.getProperty(sizeKey());
+        String value = Settings.getProperty(sizeKey()); // pref: ui.palette.
         if (value == null)
             return null;
         try {
@@ -285,6 +285,7 @@ public final class Palette {
 
     private void setUserSize(int width, int height) {
         userSize = new Dimension(width, height);
+        // pref: ui.palette.
         Settings.setProperty(sizeKey(), width + "x" + height); // so the next launch reopens it this big
     }
 
@@ -313,7 +314,7 @@ public final class Palette {
      */
     public void restoreHome(SectionHost fallback) {
         defaultHome = fallback;
-        String stored = Settings.getProperty(sidebarKey());
+        String stored = Settings.getProperty(sidebarKey()); // pref: ui.palette.
         SectionHost host = stored == null ? fallback : hostNamed(stored);
         if (host != null)
             dockInto(host);
@@ -342,12 +343,12 @@ public final class Palette {
                 // Where it lives is asked first and on its own: a palette whose home is a sidebar must
                 // not be opened as a window on the way past, which is what the open flag alone would
                 // do. Released there, it stays released, and its button with it.
-                SectionHost host = hostNamed(Settings.getProperty(p.sidebarKey()));
+                SectionHost host = hostNamed(Settings.getProperty(p.sidebarKey())); // pref: ui.palette.
                 if (host != null) {
                     p.dockInto(host);
                     if (p.toggle != null)
                         p.toggle.setSelected(p.isOpen());
-                } else if (!p.isOpen() && "true".equals(Settings.getProperty(p.key()))) {
+                } else if (!p.isOpen() && "true".equals(Settings.getProperty(p.key()))) { // pref: ui.palette.
                     if (p.toggle != null)
                         p.toggle();
                     else
@@ -419,10 +420,11 @@ public final class Palette {
             return;
         SectionHost was = home;
         home = host;
-        Settings.setProperty(sidebarKey(), host == null ? "window" : host.hostName());
+        Settings.setProperty(sidebarKey(), host == null ? "window" : host.hostName()); // pref: ui.palette.
         if (was != null)
             was.removeSection(title);
         if (host != null) {
+            // pref: ui.palette.
             Settings.setProperty(key(), "false"); // not a floating window now, so do not reopen as one
             dispose();
             setSidebarShown(true, true);
@@ -444,6 +446,7 @@ public final class Palette {
     private void setSidebarShown(boolean shown, boolean reveal) {
         if (home == null)
             return;
+        // pref: ui.palette.
         Settings.setProperty(shownKey(), Boolean.toString(shown)); // so the next launch shows what was showing
         if (!shown) {
             home.removeSection(title);
@@ -462,6 +465,7 @@ public final class Palette {
     }
 
     private void setOpen(boolean open) {
+        // pref: ui.palette.
         Settings.setProperty(key(), Boolean.toString(open)); // so the next launch opens what was open
         if (!open) {
             if (dialog != null)
