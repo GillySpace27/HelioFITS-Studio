@@ -466,6 +466,9 @@ public final class MenuBar extends JMenuBar {
         catalogItem(movieMenu, "trimStart");
         catalogItem(movieMenu, "trimEnd");
         catalogItem(movieMenu, "trimReset");
+        movieMenu.addSeparator();
+        catalogItem(movieMenu, "skipFrame");
+        catalogItem(movieMenu, "restoreSkippedFrames");
         add(movieMenu);
 
         // Every manager in one menu, on every platform. They were under Window on macOS and at

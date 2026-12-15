@@ -97,6 +97,31 @@ public final class Commands {
         setPlaybackRange(0, org.helioviewer.jhv.movie.Player.getMaximumFrameNumber());
     }
 
+    /**
+     * Skip the frame on screen in the layer holding the clock: playback and export pass over it.
+     * Nothing is deleted; the frame stays downloaded and is greyed in the coverage track (HS-20).
+     * False when that layer cannot skip frames or this is its last frame left.
+     */
+    public static boolean skipFrame() {
+        org.helioviewer.jhv.layers.ImageLayer layer = org.helioviewer.jhv.layers.Layers.getActiveImageLayer();
+        if (layer == null || layer.frameMovie() == null) {
+            Log.info("Skip Frame: the layer holding the clock is not a movie of separate frames");
+            return false;
+        }
+        long t = layer.getView().getFrameTime(org.helioviewer.jhv.movie.Player.getCurrentFrameNumber()).milli;
+        boolean done = layer.setFrameSkipped(t, true);
+        if (!done)
+            Log.info("Skip Frame: refused, it is the last frame of " + layer.getName());
+        return done;
+    }
+
+    /** Bring back every skipped frame of the layer holding the clock. */
+    public static void restoreSkippedFrames() {
+        org.helioviewer.jhv.layers.ImageLayer layer = org.helioviewer.jhv.layers.Layers.getActiveImageLayer();
+        if (layer != null)
+            layer.setSkippedFrames(java.util.Set.of());
+    }
+
     public static void play() {
         Player.play();
     }

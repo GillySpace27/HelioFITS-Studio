@@ -30,6 +30,7 @@ import org.json.JSONObject;
 //   dashed = a frame that was requested but failed to download — known to exist, retryable
 //            (a short tick at its parsed timestamp, drawn over any gap it falls inside),
 //   dotted = a gap in the archive itself (unavailable — no data was ever requested there).
+// A skipped frame (HS-20) is drawn greyed with a strike, never hidden; clicking it brings it back.
 // has to be public for state restore
 public final class CoverageTimelineLayer extends TimelineLayer {
 
@@ -44,6 +45,16 @@ public final class CoverageTimelineLayer extends TimelineLayer {
     private static final int BOTTOM_OFFSET = 6; // margin below the lowest coverage row
 
     private final YAxis yAxis = new YAxis(0, 0, new YAxisIdentityScale("Coverage"));
+
+    private static final Color SKIPPED_COLOR = new Color(150, 150, 150);
+    private static final int SKIP_HIT = 4; // pixels either side of a skipped mark that count as on it
+
+    // Where the last draw put each skipped frame, for hover and click. EDT only.
+    private record SkipMark(ImageLayer layer, long time, int x, int y0, int y1) {}
+
+    private List<SkipMark> skipMarks = List.of();
+    @Nullable
+    private SkipMark hovered;
 
     // While any layer is still downloading, coverage changes as frames arrive; nudge a redraw.
     private final Timer repaint = new Timer(1000, e -> {
@@ -125,6 +136,7 @@ public final class CoverageTimelineLayer extends TimelineLayer {
                 enabledCount++;
         int blockTop = reserved != null ? reserved.y + LANE_GAP / 2 : bottom - BOTTOM_OFFSET - enabledCount * rowH;
 
+        List<SkipMark> marks = new java.util.ArrayList<>();
         int lane = 0;
         for (ImageLayer layer : layers) {
             if (!layer.isEnabled())
@@ -155,6 +167,7 @@ public final class CoverageTimelineLayer extends TimelineLayer {
 
             if (max == 0) { // single frame: a downloaded/missing tick
                 drawSegment(g, x.toPixel(times[0]) - 1, x.toPixel(times[0]) + 1, yBar, color, isComplete(view, 0), graphArea.x, right);
+                drawSkipped(g, layer, color, x, yBar, barH, graphArea.x, right, marks);
                 continue;
             }
             for (int i = 0; i < max; i++) {
@@ -182,10 +195,58 @@ public final class CoverageTimelineLayer extends TimelineLayer {
                 g.setStroke(DASHED);
                 g.drawLine(fx, yBar - barH / 2, fx, yBar + barH / 2);
             }
+            drawSkipped(g, layer, color, x, yBar, barH, graphArea.x, right, marks);
         }
+        skipMarks = marks;
         g.setStroke(savedStroke);
         g.setFont(savedFont);
         g.setClip(savedClip);
+    }
+
+    // Each skipped frame as a grey tick struck through, taller than the bar so it reads over it. The
+    // hovered one is drawn in the lane's colour: a click on it brings the frame back.
+    private void drawSkipped(Graphics2D g, ImageLayer layer, Color color, TimeAxis.Mapper x, int yBar, int barH, int left, int right, List<SkipMark> marks) {
+        if (layer.getSkippedFrames().isEmpty() || layer.frameMovie() == null)
+            return;
+        int half = Math.max(3, barH / 2 + 2);
+        g.setStroke(new BasicStroke(1.4f));
+        for (long t : layer.frameMovie().allFrameTimes()) {
+            if (!layer.frameMovie().isSkipped(t))
+                continue;
+            int sx = x.toPixel(t);
+            if (sx < left || sx > right)
+                continue;
+            SkipMark mark = new SkipMark(layer, t, sx, yBar - half, yBar + half);
+            marks.add(mark);
+            boolean hot = hovered != null && hovered.layer == layer && hovered.time == t;
+            g.setColor(hot ? color : SKIPPED_COLOR);
+            g.drawLine(sx, mark.y0, sx, mark.y1);
+            g.drawLine(sx - half / 2, mark.y1, sx + half / 2, mark.y0); // the strike
+        }
+    }
+
+    @Override
+    public boolean highlightChanged(Point p) {
+        SkipMark found = null;
+        if (p != null)
+            for (SkipMark m : skipMarks)
+                if (Math.abs(p.x - m.x) <= SKIP_HIT && p.y >= m.y0 - 1 && p.y <= m.y1 + 1)
+                    found = m;
+        boolean changed = !java.util.Objects.equals(found, hovered);
+        hovered = found;
+        return changed;
+    }
+
+    @Nullable
+    @Override
+    public org.helioviewer.jhv.timelines.draw.ClickableDrawable getDrawableUnderMouse() {
+        SkipMark m = hovered;
+        if (m == null)
+            return null;
+        return (locationOnScreen, timestamp) -> {
+            m.layer.setFrameSkipped(m.time, false);
+            hovered = null;
+        };
     }
 
     // Best-effort timestamp for each failed URI: PUNCH (and most solar-archive) filenames embed a

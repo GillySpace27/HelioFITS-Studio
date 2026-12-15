@@ -1037,6 +1037,42 @@
         "type": "object",
         "properties": {}
       },
+      "name": "skipFrame",
+      "description": "Leave the frame on screen out of playback and export; nothing is deleted",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "restoreSkippedFrames",
+      "description": "Bring back every skipped frame of the layer holding the clock",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "windowMinimize",
       "description": "Minimize",
       "annotations": {

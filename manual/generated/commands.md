@@ -345,6 +345,12 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Movie > Reset Trim
   -
   - `trimReset`
+* - Movie > Skip This Frame
+  - Leave the frame on screen out of playback and export; nothing is deleted
+  - `skipFrame`
+* - Movie > Restore Skipped Frames
+  - Bring back every skipped frame of the layer holding the clock
+  - `restoreSkippedFrames`
 * - Movie > Save View to Study
   - Add the view on screen to the Study table as a new row
   - `studySaveView`
