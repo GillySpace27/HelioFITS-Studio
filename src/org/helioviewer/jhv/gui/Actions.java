@@ -90,6 +90,31 @@ public final class Actions {
         }
     }
 
+    // Skip the frame on screen in playback and export; nothing is deleted (HS-20). No default key:
+    // Delete and Backspace already belong to the canvas, and Edit > Undo brings a frame back.
+    public static class SkipFrame extends AbstractAction {
+        public SkipFrame() {
+            super("Skip This Frame");
+            putValue(SHORT_DESCRIPTION, "Leave the frame on screen out of playback and export. It stays downloaded, and greyed in the coverage track");
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            Commands.skipFrame();
+        }
+    }
+
+    public static class RestoreSkippedFrames extends AbstractAction {
+        public RestoreSkippedFrames() {
+            super("Restore Skipped Frames");
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            Commands.restoreSkippedFrames();
+        }
+    }
+
     public abstract static class AbstractKeyAction extends AbstractAction {
         public AbstractKeyAction(String name, KeyStroke key) {
             super(name);

@@ -3,6 +3,7 @@ package org.helioviewer.jhv.view;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.annotation.Nonnull;
@@ -29,6 +30,14 @@ public class ManyView implements View {
      * reader holding something internally consistent. Each method below snapshots it once.
      */
     private volatile TimeMap<FrameInfo> frameMap;
+    /**
+     * Every frame, skipped ones included. frameMap is this less the skipped times, so the transport,
+     * the export and the sequence filters all see only the survivors through the one map they
+     * already read, while the coverage track can still draw the skipped frames greyed (HS-20).
+     * Skipping filters nothing at load: a skipped frame stays downloaded, cached and listed.
+     */
+    private volatile TimeMap<FrameInfo> allFrames;
+    private volatile Set<Long> skipped = Set.of(); // frame times in epoch ms
     private volatile boolean hasFITS;
     private volatile @Nullable ClipSet clipSet;
     private final @Nullable View firstView;
@@ -56,6 +65,7 @@ public class ManyView implements View {
         hasFITS = views.stream().anyMatch(View::hasFITS);
         views.forEach(v -> putDates(map, v));
         map.buildIndex();
+        allFrames = map;
         frameMap = map;
         recomputeClipSet(map);
         // unused J2KViews should be abolished by their reaper
@@ -76,7 +86,7 @@ public class ManyView implements View {
             return;
 
         TimeMap<FrameInfo> map = new TimeMap<>();
-        map.putAll(frameMap);
+        map.putAll(allFrames);
         // The playhead is an index into a map ordered by time, so a frame that lands out of order
         // renumbers every frame after it. Remember where the viewer is by its moment, not its
         // number, or a download reshuffles the picture under them.
@@ -88,10 +98,68 @@ public class ManyView implements View {
                 v.setDataHandler(dataHandler);
         }
         map.buildIndex();
+        allFrames = map;
+        publish(at);
+        if (clipFrames < CLIP_SAMPLE)
+            recomputeClipSet(frameMap);
+    }
+
+    // frameMap from allFrames less the skipped times; the playhead stays on its moment. Never empty:
+    // if every frame were skipped the movie would keep them all (setSkipped refuses that anyway).
+    private void publish(JHVTime at) {
+        TimeMap<FrameInfo> all = allFrames;
+        Set<Long> skip = skipped;
+        TimeMap<FrameInfo> map = all;
+        if (!skip.isEmpty()) {
+            TimeMap<FrameInfo> survivors = new TimeMap<>();
+            for (FrameInfo f : all.values())
+                if (!skip.contains(f.timeView.milli))
+                    survivors.put(f.timeView, f);
+            if (!survivors.isEmpty()) {
+                survivors.buildIndex();
+                map = survivors;
+            }
+        }
         frameMap = map;
         targetFrame = map.nearestIndex(at);
-        if (clipFrames < CLIP_SAMPLE)
-            recomputeClipSet(map);
+    }
+
+    /**
+     * Skip these frames (epoch ms) in playback and export. Times that name no frame are kept, so a
+     * skip saved in a session still applies to a frame that has not arrived yet. Refused, returning
+     * false, when it would leave no frame to show. Call on the EDT.
+     */
+    public boolean setSkipped(Set<Long> times) {
+        int survivors = 0;
+        for (FrameInfo f : allFrames.values())
+            if (!times.contains(f.timeView.milli))
+                survivors++;
+        if (survivors == 0)
+            return false;
+        JHVTime at = frameMap.key(targetFrame);
+        skipped = Set.copyOf(times);
+        publish(at);
+        return true;
+    }
+
+    /** The number of the surviving frame nearest this moment. */
+    public int nearestFrame(JHVTime time) {
+        return frameMap.nearestIndex(time);
+    }
+
+    /** Whether the frame at this time is skipped. */
+    public boolean isSkipped(long milli) {
+        return skipped.contains(milli);
+    }
+
+    /** Every frame's time in epoch ms, skipped ones included, in time order. */
+    public long[] allFrameTimes() {
+        TimeMap<FrameInfo> all = allFrames;
+        long[] times = new long[all.maxIndex() + 1];
+        int i = 0;
+        for (FrameInfo f : all.values())
+            times[i++] = f.timeView.milli;
+        return times;
     }
 
     private void recomputeClipSet(TimeMap<FrameInfo> map) {
@@ -105,7 +173,7 @@ public class ManyView implements View {
 
     private static void putDates(TimeMap<FrameInfo> map, View v) {
         if (v instanceof ManyView manyView) {
-            map.putAll(manyView.frameMap);
+            map.putAll(manyView.allFrames);
             return;
         }
         int m = v.getMaximumFrameNumber();
@@ -117,22 +185,22 @@ public class ManyView implements View {
 
     @Override
     public void abolish() {
-        frameMap.values().forEach(frameInfo -> frameInfo.view.abolish());
+        allFrames.values().forEach(frameInfo -> frameInfo.view.abolish());
     }
 
     @Override
     public void clearCache() {
-        frameMap.values().forEach(frameInfo -> frameInfo.view.clearCache());
+        allFrames.values().forEach(frameInfo -> frameInfo.view.clearCache());
     }
 
     @Override
     public void setFilter(ImageFilter.Type t) {
-        frameMap.values().forEach(frameInfo -> frameInfo.view.setFilter(t));
+        allFrames.values().forEach(frameInfo -> frameInfo.view.setFilter(t)); // skipped frames too: an unskipped one comes back filtered
     }
 
     @Override
     public void setRange(double min, double max) {
-        frameMap.values().forEach(frameInfo -> frameInfo.view.setRange(min, max));
+        allFrames.values().forEach(frameInfo -> frameInfo.view.setRange(min, max));
     }
 
     @Override
@@ -225,7 +293,7 @@ public class ManyView implements View {
     @Override
     public void setDataHandler(View.DataHandler _dataHandler) {
         dataHandler = _dataHandler; // kept, so frames added later are wired up the same way
-        frameMap.values().forEach(frameInfo -> frameInfo.view.setDataHandler(_dataHandler));
+        allFrames.values().forEach(frameInfo -> frameInfo.view.setDataHandler(_dataHandler));
     }
 
     @Nullable

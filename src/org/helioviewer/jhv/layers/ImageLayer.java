@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -12,6 +13,7 @@ import javax.annotation.Nullable;
 import org.helioviewer.jhv.astronomy.Position;
 import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.app.Log;
+import org.helioviewer.jhv.app.state.ViewState;
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.MapView;
 import org.helioviewer.jhv.display.Viewport;
@@ -36,6 +38,7 @@ import org.helioviewer.jhv.opengl.GLSLImageShader;
 import org.helioviewer.jhv.opengl.Transform;
 import org.helioviewer.jhv.view.BaseView;
 import org.helioviewer.jhv.view.ComputedView;
+import org.helioviewer.jhv.view.ManyView;
 import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.wcs.WcsHeader;
@@ -158,6 +161,8 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
             if (sequenceParams != null)
                 jo.put("sequence", sequenceParams.toJson());
         }
+        if (!skippedFrames.isEmpty()) // only when there are any, so a session with none is byte-for-byte what it was
+            jo.put(SKIPPED_FRAMES_KEY, new JSONArray(skippedFrames));
     }
 
     // Beside "filter", and only when there is a chain, so a single-filter session is byte-for-byte what it was.
@@ -202,6 +207,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (jo != null) {
             applySavedImageParams(jo.optJSONObject("imageParams"));
             sequenceParams = SequenceParams.fromJson(jo.optJSONObject("sequence")); // applied once the full movie arrives
+            skippedFrames.addAll(readSkippedFrames(jo)); // applied as the frames arrive
             try {
                 // Stage 1 in "filter", the rest in "filterChain": an older build reads the first and ignores
                 // the second. A missing or unreadable chain is a single filter.
@@ -580,6 +586,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     private void frameArrived() {
         if (removed)
             return;
+        syncSkippedFrames();
         // The transport reads the movie's length once, when the layer is handed the clock; a
         // movie that grows has to say so or it stays at 1/1 for the whole download. The coverage
         // timeline re-reads on its own second-by-second while anything is downloading.
@@ -626,9 +633,112 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         }
         if (fixedRange != null) // re-apply a pending shared display range to the freshly loaded view
             _view.setRange(fixedRange[0], fixedRange[1]);
+        syncSkippedFrames(); // before the sequence below, which computes over the survivors
         activateView();
         if (sequenceParams != null) // the one-frame preview fails the frame gate inside; the full movie passes it
             setSequence(sequenceParams);
+    }
+
+    // ---- skipped frames (HS-20) -------------------------------------------------------------
+    // A frame can be skipped in playback and export: greyed in the coverage track, never hidden,
+    // and never removed. It stays downloaded, cached and listed, and the skip is saved in the
+    // session and undone like any other change. Only a movie of separate frames (a ManyView, which
+    // is every FITS movie) can skip one; a single JPEG 2000 movie from the Helioviewer server cannot.
+
+    /** Session key: the skipped frames' times in epoch ms. Absent when none is skipped. */
+    public static final String SKIPPED_FRAMES_KEY = "skippedFrames";
+
+    private final TreeSet<Long> skippedFrames = new TreeSet<>();
+
+    /** The skipped frames in a saved layer entry, or none. */
+    public static Set<Long> readSkippedFrames(@Nullable JSONObject jo) {
+        TreeSet<Long> out = new TreeSet<>();
+        JSONArray arr = jo == null ? null : jo.optJSONArray(SKIPPED_FRAMES_KEY);
+        if (arr != null)
+            for (int i = 0; i < arr.length(); i++) {
+                long t = arr.optLong(i, Long.MIN_VALUE);
+                if (t != Long.MIN_VALUE)
+                    out.add(t);
+            }
+        return out;
+    }
+
+    /** The movie of separate frames under this layer's view, through a sequence filter if one wraps it. */
+    @Nullable
+    public ManyView frameMovie() {
+        View v = view instanceof ComputedView computed ? computed.wrapped() : view;
+        return v instanceof ManyView many ? many : null;
+    }
+
+    /** The skipped frames' times in epoch ms, in time order. */
+    public Set<Long> getSkippedFrames() {
+        return java.util.Collections.unmodifiableSet(skippedFrames);
+    }
+
+    /**
+     * Skip exactly these frames (epoch ms). False, changing nothing, when the layer cannot skip frames
+     * or the set would leave no frame to show.
+     */
+    public boolean setSkippedFrames(Set<Long> times) {
+        if (skippedFrames.equals(times))
+            return true;
+        ManyView movie = frameMovie();
+        if (movie == null)
+            return false;
+        JHVTime[] trim = trimMoments(); // read before the frames renumber
+        if (!movie.setSkipped(times))
+            return false;
+        skippedFrames.clear();
+        skippedFrames.addAll(times);
+        skippedFramesChanged(trim);
+        return true;
+    }
+
+    // The trim's first and last moments while this layer holds the clock and the movie is trimmed, else null.
+    @Nullable
+    private JHVTime[] trimMoments() {
+        if (Layers.getActiveImageLayer() != this)
+            return null;
+        ViewState.PlaybackData d = ViewState.playbackData();
+        int max = view.getMaximumFrameNumber();
+        if (d.firstFrame() <= 0 && d.lastFrame() >= max)
+            return null;
+        return new JHVTime[]{view.getFrameTime(Math.clamp(d.firstFrame(), 0, max)), view.getFrameTime(Math.clamp(d.lastFrame(), 0, max))};
+    }
+
+    /** Skip or restore one frame. False when refused (see setSkippedFrames). */
+    public boolean setFrameSkipped(long time, boolean skip) {
+        TreeSet<Long> next = new TreeSet<>(skippedFrames);
+        if (skip)
+            next.add(time);
+        else
+            next.remove(time);
+        return setSkippedFrames(next);
+    }
+
+    // Push the layer's set into the movie: a restored session names frames before they arrive, and a
+    // new view (a reload, the streaming movie replacing its preview) starts with none skipped.
+    private void syncSkippedFrames() {
+        if (skippedFrames.isEmpty())
+            return;
+        ManyView movie = frameMovie();
+        if (movie != null)
+            movie.setSkipped(skippedFrames); // refused while every frame that has arrived is skipped; the next arrival retries
+    }
+
+    // The survivors changed: the transport's length, the trim, a sequence filter and the coverage track follow.
+    private void skippedFramesChanged(@Nullable JHVTime[] trim) {
+        if (sequenceParams != null && viewLoaded)
+            setSequence(sequenceParams); // recomputed over the survivors, from the frames in memory
+        if (Layers.getActiveImageLayer() == this) {
+            org.helioviewer.jhv.movie.Player.movieLengthChanged(); // resets the trim to the whole movie
+            ManyView movie = frameMovie();
+            if (trim != null && movie != null) // so put it back by its moments
+                ViewState.setPlaybackRange(movie.nearestFrame(trim[0]), movie.nearestFrame(trim[1]));
+        }
+        DisplayController.render(1);
+        Layers.fireLayerUpdated(this);
+        org.helioviewer.jhv.timelines.draw.DrawController.drawRequest();
     }
 
     // ---- sequence filters --------------------------------------------------------------------

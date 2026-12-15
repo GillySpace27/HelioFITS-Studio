@@ -69,7 +69,7 @@ public final class CommandRegistry {
             Map.entry("rotate90X", Effect.WRITE), Map.entry("rotate90Y", Effect.WRITE), Map.entry("rotate90Z", Effect.WRITE),
             Map.entry("playPause", Effect.WRITE), Map.entry("previousFrame", Effect.WRITE), Map.entry("nextFrame", Effect.WRITE),
             Map.entry("record", Effect.WRITE), Map.entry("trimStart", Effect.WRITE), Map.entry("trimEnd", Effect.WRITE),
-            Map.entry("trimReset", Effect.WRITE), Map.entry("copyFrame", Effect.WRITE), Map.entry("copyProvenance", Effect.WRITE),
+            Map.entry("trimReset", Effect.WRITE), Map.entry("skipFrame", Effect.WRITE), Map.entry("restoreSkippedFrames", Effect.WRITE), Map.entry("copyFrame", Effect.WRITE), Map.entry("copyProvenance", Effect.WRITE),
             Map.entry("quickShare", Effect.WRITE), Map.entry("shareScene", Effect.WRITE), Map.entry("sendToPython", Effect.WRITE),
             Map.entry("openDemo", Effect.DESTRUCTIVE), Map.entry("punchLatest", Effect.WRITE),
             Map.entry("identifyUnderCursor", Effect.WRITE), Map.entry("identifyTooltip", Effect.WRITE), Map.entry("identifyStars", Effect.WRITE));

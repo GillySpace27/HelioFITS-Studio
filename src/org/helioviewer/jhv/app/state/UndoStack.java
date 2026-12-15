@@ -183,7 +183,7 @@ public final class UndoStack {
 
     // An image layer's entry, cut to what State.apply changes in place. Its source (request, files,
     // pointing, fixed range) is left out on purpose: see the class comment.
-    private static final List<String> IMAGE_DATA = List.of("imageParams", "filter", "filterChain", "sequence");
+    private static final List<String> IMAGE_DATA = List.of("imageParams", "filter", "filterChain", "sequence", "skippedFrames");
     // Written by the loader from the file itself, not chosen by anyone.
     private static final String PLANES = "planes";
 
@@ -317,6 +317,8 @@ public final class UndoStack {
             what.add("Filter change");
         if (!same(a.opt("sequence"), b.opt("sequence")))
             what.add("Sequence filter change");
+        if (!same(a.opt("skippedFrames"), b.opt("skippedFrames")))
+            what.add("Skip frame");
         JSONObject pa = a.optJSONObject("imageParams");
         JSONObject pb = b.optJSONObject("imageParams");
         if (pa == null || pb == null) {
