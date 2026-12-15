@@ -26,7 +26,11 @@ package org.helioviewer.jhv.app;
  * SECRET.
  *
  * <p>A key ending in a dot is a prefix family: the code makes the rest of the key at run time from an
- * id or a title, so the family stands for all of them.
+ * id or a title, so the family stands for all of them. A family's type and scope are those of most of
+ * its members, not a promise about each: {@code ui.palette.} holds booleans, sidebar names and sizes,
+ * and a {@code ui.section.} key named after a layer ("LASCO C2 Layer Options") follows the data, so
+ * GlobalPreferences holds it back although the family is SHARED. For one member, ask
+ * {@link GlobalPreferences#classify}.
  */
 public enum Pref {
 
@@ -151,7 +155,7 @@ public enum Pref {
     MLSO_USERNAME("mlso.username", Type.STRING, Scope.SECRET),
     PATH_LOCAL("path.local", Type.STRING, Scope.PATH),
     PATH_STATE("path.state", Type.STRING, Scope.PATH),
-    PLAYBACK_CLOCK("playback.clock", Type.STRING, Scope.SHARED),
+    PLAYBACK_CLOCK("playback.clock", Type.CHOICE, Scope.SHARED),
     PLAYER_SHOW_FPS_READOUT("player.show_fps_readout", Type.BOOL, Scope.SHARED),
     PREFERENCES_BACKUP_ON_EXIT("preferences.backupOnExit", Type.BOOL, Scope.SHARED),
     PRESENTATION_CONTROLS_SCREEN("presentation.controlsScreen", Type.STRING, Scope.MACHINE),
@@ -178,7 +182,7 @@ public enum Pref {
     STARTUP_WELCOME_SEEN("startup.welcomeSeen", Type.BOOL, Scope.SHARED),
     STARTUP_WELCOME_VERSION("startup.welcomeVersion", Type.STRING, Scope.SHARED),
     STATE_OFFLINE_SESSIONS("state.offlineSessions", Type.BOOL, Scope.MACHINE),
-    STREAM_CHOICE("stream.choice", Type.STRING, Scope.MACHINE),
+    STREAM_CHOICE("stream.choice", Type.CHOICE, Scope.MACHINE),
     STREAM_DISK_GB("stream.diskGB", Type.INT, Scope.MACHINE),
     STREAM_MEMORY_MB("stream.memoryMB", Type.INT, Scope.MACHINE),
     STUDY_PREVIEW_ON_SELECT("study.previewOnSelect", Type.BOOL, Scope.SHARED),
@@ -244,7 +248,7 @@ public enum Pref {
             return switch (this) {
                 case STRING -> true;
                 case BOOL -> v.equals("true") || v.equals("false");
-                case INT -> v.matches("-?\\d+");
+                case INT -> v.matches("-?\\d{1,18}"); // read as int or long: at most 18 digits fits a long
                 case DOUBLE -> v.matches("[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?");
                 case CHOICE -> v.matches("[A-Za-z0-9_\\-]+");
             };
