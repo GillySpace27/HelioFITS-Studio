@@ -36,6 +36,8 @@ public enum Pref {
 
     ACTIVITY_LIGHTS("activity.lights", Type.BOOL, Scope.SHARED),
     ACTIVITY_OS_COUNTERS("activity.osCounters", Type.BOOL, Scope.SHARED),
+    ANALYSIS_REGION("analysis.region", Type.STRING, Scope.MACHINE),
+    ANALYSIS_STATISTIC("analysis.statistic", Type.CHOICE, Scope.MACHINE),
     ANNOTATION_SHIFT_HINT_SHOWN("annotation.shiftHint.shown", Type.BOOL, Scope.MACHINE),
     API_APPROVE_MINUTES("api.approveMinutes", Type.INT, Scope.SHARED),
     API_CONFIRM_DESTRUCTIVE("api.confirmDestructive", Type.BOOL, Scope.SHARED),

@@ -97,8 +97,13 @@ public final class PrefRegistryCheck {
         for (Map.Entry<Path, List<String>> e : files.entrySet()) {
             String cls = className(e.getKey());
             Matcher m = CONST.matcher(String.join("\n", e.getValue()));
-            while (m.find())
-                constants.put(cls + "." + m.group(1), m.group(2).strip());
+            while (m.find()) { // one declaration may hold several: A = "a", B = "b"
+                String[] parts = (m.group(1) + " = " + m.group(2)).split(",\\s*(?=[A-Za-z_]\\w*\\s*=[^=])");
+                for (String part : parts) {
+                    int eq = part.indexOf('=');
+                    constants.put(cls + "." + part.substring(0, eq).strip(), part.substring(eq + 1).strip());
+                }
+            }
         }
 
         Set<String> named = new TreeSet<>(); // every exact key or prefix the code names, for the stale check
