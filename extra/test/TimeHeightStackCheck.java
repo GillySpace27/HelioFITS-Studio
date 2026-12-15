@@ -101,6 +101,17 @@ public class TimeHeightStackCheck {
             check(countsOk, "frame " + i + " pixels per bin, decoded/expected: " + counts.toString().trim());
             check(meansOk, "frame " + i + " mean per bin, decoded/expected: " + means.toString().trim());
         }
+
+        // HS-20: a frame skipped in the movie stays out of the map. One pass: after each file the map so far, in time order.
+        long middle = r.frames().get(1).timeMs();
+        List<TimeHeight.Result> partials = new ArrayList<>();
+        TimeHeight.Result s2 = TimeHeight.build(files, spec, java.util.Set.of(middle), n -> {}, () -> false, partials::add);
+        check(s2.frames().size() == 2 && s2.frames().stream().noneMatch(f -> f.timeMs() == middle),
+                "a skipped frame is left out (frames " + s2.frames().stream().map(TimeHeight.Frame::source).toList() + ")");
+        check(s2.notes().contains("1 skipped frame(s) left out"), "and named in the notes: " + s2.notes());
+        check(partials.size() == 2 && partials.get(0).frames().size() == 1 && partials.get(1).frames().size() == 2,
+                "a partial map after each frame read, growing by one (sizes " + partials.stream().map(p -> p.frames().size()).toList() + ")");
+        check(partials.getLast().frames().equals(s2.frames()), "the last partial map is the final one");
     }
 
     private static void wrap() {

@@ -70,6 +70,7 @@ public final class LightCurveWindow {
 
     private final JDialog dialog;
     private final List<File> files;
+    private java.util.function.Supplier<java.util.Set<Long>> skipped = java.util.Set::of; // the layer's skipped frames (HS-20), read at each measure
     private final String layerName;
     private final JComboBox<String> shape = new JComboBox<>(SHAPES);
     private final JComboBox<String> statistic = new JComboBox<>(RegionStats.STATISTICS.toArray(new String[0]));
@@ -159,7 +160,9 @@ public final class LightCurveWindow {
                     + "The statistics are of physical values, which only FITS files carry.");
             return;
         }
-        new LightCurveWindow(files, layer.getName()).dialog.setVisible(true);
+        LightCurveWindow w = new LightCurveWindow(files, layer.getName());
+        w.skipped = () -> java.util.Set.copyOf(layer.getSkippedFrames());
+        w.dialog.setVisible(true);
     }
 
     private void setRegion(RegionStats.Region r) {
@@ -213,7 +216,8 @@ public final class LightCurveWindow {
         Settings.setProperty(REGION_KEY, r.toJson().toString());
         build.setEnabled(false);
         int total = files.size();
-        Task.submitBackground("measure-region", () -> RegionStats.lightCurve(files, r,
+        java.util.Set<Long> skip = skipped.get();
+        Task.submitBackground("measure-region", () -> RegionStats.lightCurve(files, r, skip,
                         n -> SwingUtilities.invokeLater(() -> status.setText("Reading " + n + " of " + total + "...")), () -> !dialog.isDisplayable()),
                 s -> {
                     build.setEnabled(true);
