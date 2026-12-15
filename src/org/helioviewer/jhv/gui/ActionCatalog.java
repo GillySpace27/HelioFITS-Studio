@@ -155,6 +155,10 @@ public final class ActionCatalog {
         put("trimStart", Actions.TRIM_START, "Movie/Trim Start Here (I)", "");
         put("trimEnd", Actions.TRIM_END, "Movie/Trim End Here (O)", "");
         put("trimReset", Actions.TRIM_RESET, "Movie/Reset Trim", "");
+        put("skipFrame", new Actions.SkipFrame(), "Movie/Skip This Frame",
+                "Leave the frame on screen out of playback and export; nothing is deleted");
+        put("restoreSkippedFrames", new Actions.RestoreSkippedFrames(), "Movie/Restore Skipped Frames",
+                "Bring back every skipped frame of the layer holding the clock");
         // Window (macOS only as a menu)
         put("windowMinimize", new Actions.WindowMinimize(), mac ? "Window/Minimize" : "", "");
         put("windowZoom", new Actions.WindowZoom(), mac ? "Window/Zoom" : "", "");
