@@ -70,6 +70,7 @@ public final class TimeHeightWindow {
 
     private final JDialog dialog;
     private final List<File> files;
+    private final java.util.function.Supplier<java.util.Set<Long>> skipped; // the layer's skipped frames (HS-20), read at each build
     private final String layerName;
     private final SpinnerNumberModel paFrom = new SpinnerNumberModel(80., 0., 360., 1.);
     private final SpinnerNumberModel paTo = new SpinnerNumberModel(100., 0., 360., 1.);
@@ -88,9 +89,15 @@ public final class TimeHeightWindow {
     private TimeHeight.Result result;
     @Nullable
     private TimeHeight.HeightFit fit;
+    private int generation; // bumped by each build; a partial map from an older one is dropped. Event thread only.
 
     private TimeHeightWindow(List<File> _files, String _layerName) {
+        this(_files, java.util.Set::of, _layerName);
+    }
+
+    private TimeHeightWindow(List<File> _files, java.util.function.Supplier<java.util.Set<Long>> _skipped, String _layerName) {
         files = _files;
+        skipped = _skipped;
         layerName = _layerName;
         dialog = new JDialog(MainFrame.get(), "Time-Height Map: " + layerName, false);
 
@@ -199,7 +206,7 @@ public final class TimeHeightWindow {
                     + "The map is built from physical values, which only FITS files carry.");
             return;
         }
-        new TimeHeightWindow(files, layer.getName()).dialog.setVisible(true);
+        new TimeHeightWindow(files, () -> java.util.Set.copyOf(layer.getSkippedFrames()), layer.getName()).dialog.setVisible(true);
     }
 
     /** A window on given files, not shown: for checks and scripted use. */
@@ -218,19 +225,40 @@ public final class TimeHeightWindow {
         }
         build.setEnabled(false);
         int total = files.size();
+        int gen = ++generation;
+        java.util.Set<Long> skip = skipped.get();
+        result = null;
+        points.clear();
+        fit = null;
+        fitText.setText(" ");
+        map.render();
         status.setText("Reading 0 of " + total + "...");
-        Task.submitBackground("time-height", () -> TimeHeight.build(files, spec,
-                        n -> SwingUtilities.invokeLater(() -> status.setText("Reading " + n + " of " + total + "...")), () -> !dialog.isDisplayable()),
+        // One pass: the map is drawn after each file, so it fills in column by column like a timeline.
+        // Only the newest partial is drawn; one that lands after the final map, or after another build, is dropped.
+        java.util.concurrent.atomic.AtomicReference<TimeHeight.Result> latest = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.function.Consumer<TimeHeight.Result> partial = r -> {
+            if (latest.getAndSet(r) == null)
+                SwingUtilities.invokeLater(() -> {
+                    TimeHeight.Result p = latest.getAndSet(null);
+                    if (p != null && gen == generation && !build.isEnabled()) {
+                        result = p;
+                        map.render();
+                    }
+                });
+        };
+        Task.submitBackground("time-height", () -> TimeHeight.build(files, spec, skip,
+                        n -> SwingUtilities.invokeLater(() -> status.setText("Reading " + n + " of " + total + "...")), () -> !dialog.isDisplayable(), partial),
                 r -> {
+                    if (gen != generation)
+                        return;
                     build.setEnabled(true);
                     result = r;
-                    points.clear();
-                    fit = null;
-                    fitText.setText(" ");
                     map.render();
                     status.setText(r.frames().size() + " frame(s), " + r.spec().bins() + " bins. " + String.join("; ", r.notes()));
                 },
                 (ctx, t) -> {
+                    if (gen != generation)
+                        return;
                     build.setEnabled(true);
                     status.setText("Cannot build: " + t.getMessage());
                 });
@@ -477,8 +505,11 @@ public final class TimeHeightWindow {
 
         void render() {
             TimeHeight.Result r = result;
-            if (r == null)
+            if (r == null) { // a new build has started: clear the old map
+                image = null;
+                repaint();
                 return;
+            }
             int nt = r.frames().size(), nb = r.spec().bins();
             double[][] shown = shown(r, scale.getSelectedIndex());
             double[] all = new double[nt * nb];

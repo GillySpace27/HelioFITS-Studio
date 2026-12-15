@@ -7,6 +7,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
@@ -270,7 +272,18 @@ public final class TimeHeight {
      * is left out and named in the notes; the frames that share a geometry share one bin index.
      */
     public static Result build(List<File> files, Spec spec, IntConsumer progress, BooleanSupplier cancelled) throws IOException {
+        return build(files, spec, Set.of(), progress, cancelled, r -> {});
+    }
+
+    /**
+     * As above, in one pass: a file whose time (epoch ms) is in {@code skip}, a frame skipped in the
+     * movie (HS-20), is left out, and {@code partial} gets the map so far, in time order, after each
+     * frame is added, so a window can draw it column by column as the files are read.
+     */
+    public static Result build(List<File> files, Spec spec, Set<Long> skip, IntConsumer progress, BooleanSupplier cancelled,
+                               Consumer<Result> partial) throws IOException {
         List<Frame> frames = new ArrayList<>();
+        int skipped = 0;
         List<String> notes = new ArrayList<>();
         String unit = null;
         boolean unitsDiffer = false;
@@ -285,6 +298,11 @@ public final class TimeHeight {
             try {
                 FitsExport.Physical p = FitsExport.readPhysical(f);
                 FitsHeaderContainer m = new FitsHeaderContainer(p.header());
+                long t = time(m);
+                if (skip.contains(t)) {
+                    skipped++;
+                    continue;
+                }
                 String k = SkyGeometry.key(m);
                 if (!k.equals(key)) {
                     SkyGeometry g = SkyGeometry.of(m);
@@ -304,14 +322,19 @@ public final class TimeHeight {
                     unit = u;
                 else if (!unit.equals(u))
                     unitsDiffer = true;
-                frames.add(sampleFrame(p.data(), index, spec.bins(), time(m), f.getName()));
+                frames.add(sampleFrame(p.data(), index, spec.bins(), t, f.getName()));
                 for (String s : p.steps())
                     if (s.startsWith("subtracted") && !notes.contains("LASCO OFFSET subtracted"))
                         notes.add("LASCO OFFSET subtracted");
+                List<Frame> sofar = new ArrayList<>(frames);
+                sofar.sort(Comparator.comparingLong(Frame::timeMs));
+                partial.accept(new Result(spec, List.copyOf(sofar), unit, rsunKm, List.copyOf(notes)));
             } catch (IOException | RuntimeException e) { // FitsException is a RuntimeException here
                 notes.add(f.getName() + " left out: " + e.getMessage());
             }
         }
+        if (skipped > 0)
+            notes.add(skipped + " skipped frame(s) left out");
         if (frames.isEmpty())
             throw new IOException("no frame could be read: " + String.join("; ", notes));
         if (unitsDiffer)

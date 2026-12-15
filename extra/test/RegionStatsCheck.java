@@ -57,6 +57,13 @@ public class RegionStatsCheck {
                 }
             }
         }
+        RegionStats.Region first = RegionStats.Region.fromJson(regions.getJSONObject(0).getJSONObject("region"));
+        RegionStats.Series full = RegionStats.lightCurve(files, first, n -> {}, () -> false);
+        long skip = full.rows().get(1).timeMs();
+        RegionStats.Series cut = RegionStats.lightCurve(files, first, java.util.Set.of(skip), n -> {}, () -> false);
+        check(cut.rows().size() == full.rows().size() - 1 && cut.rows().stream().noneMatch(r -> r.timeMs() == skip),
+                "a frame skipped in the movie is left out of the light curve (" + cut.rows().size() + " of " + full.rows().size() + " rows)");
+        check(cut.notes().contains("1 skipped frame(s) left out"), "and named in the notes: " + cut.notes());
         check(RegionStats.parseOrNull("{\"shape\":\"hexagon\"}") == null && RegionStats.parseOrNull(null) == null, "an unknown saved region reads as none");
         if (failed > 0) {
             System.out.println("RegionStatsCheck: " + failed + " failed");

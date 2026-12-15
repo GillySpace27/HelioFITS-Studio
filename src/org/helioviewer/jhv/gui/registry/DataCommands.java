@@ -542,7 +542,8 @@ final class DataCommands {
         Path fits = args.has("path") ? Path.of(args.getString("path")) : Path.of(Directories.EXPORTS.getPath(), "timeheight-"
                 + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.now()) + ".fits");
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
-        Task.submitBackground(() -> org.helioviewer.jhv.movie.TimeHeight.build(files, spec, n -> {}, () -> false), r -> {
+        java.util.Set<Long> skip = java.util.Set.copyOf(layer.getSkippedFrames());
+        Task.submitBackground(() -> org.helioviewer.jhv.movie.TimeHeight.build(files, spec, skip, n -> {}, () -> false, x -> {}), r -> {
             try {
                 done.complete(org.helioviewer.jhv.gui.dialog.TimeHeightWindow.write(r, points, order, grey, fits,
                         args.has("timeline_height") ? args.getDouble("timeline_height") : null, layer.getName()));
@@ -566,7 +567,8 @@ final class DataCommands {
         Path csv = args.has("path") ? Path.of(args.getString("path")) : Path.of(Directories.EXPORTS.getPath(), "region-"
                 + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.now()) + ".csv");
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
-        Task.submitBackground(() -> org.helioviewer.jhv.image.RegionStats.lightCurve(files, region, n -> {}, () -> false), s -> {
+        java.util.Set<Long> skip = java.util.Set.copyOf(layer.getSkippedFrames());
+        Task.submitBackground(() -> org.helioviewer.jhv.image.RegionStats.lightCurve(files, region, skip, n -> {}, () -> false), s -> {
             try {
                 done.complete(org.helioviewer.jhv.gui.dialog.LightCurveWindow.write(s, stat, csv, png, args.optBoolean("timeline", false), layer.getName()));
             } catch (IOException | RuntimeException e) { // nom.tam's FitsException is a RuntimeException

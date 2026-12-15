@@ -192,7 +192,13 @@ public final class RegionStats {
 
     /** The light curve of a set of FITS files, in time order; files that cannot be read are named in the notes. */
     public static Series lightCurve(List<File> files, Region region, IntConsumer progress, BooleanSupplier cancelled) throws IOException {
+        return lightCurve(files, region, java.util.Set.of(), progress, cancelled);
+    }
+
+    /** As above, leaving out a file whose time (epoch ms) is in {@code skip}: a frame skipped in the movie (HS-20). */
+    public static Series lightCurve(List<File> files, Region region, java.util.Set<Long> skip, IntConsumer progress, BooleanSupplier cancelled) throws IOException {
         List<Row> rows = new ArrayList<>();
+        int skipped = 0;
         List<String> notes = new ArrayList<>();
         String unit = null;
         boolean unitsDiffer = false;
@@ -206,6 +212,11 @@ public final class RegionStats {
             try {
                 FitsExport.Physical p = FitsExport.readPhysical(f);
                 FitsHeaderContainer m = new FitsHeaderContainer(p.header());
+                long t = TimeHeight.time(m);
+                if (skip.contains(t)) {
+                    skipped++;
+                    continue;
+                }
                 String k = SkyGeometry.key(m);
                 if (!k.equals(key)) {
                     SkyGeometry g = SkyGeometry.of(m);
@@ -222,11 +233,13 @@ public final class RegionStats {
                 Statistics s = compute(p.data(), mask);
                 if (s.pixels() == 0 && !notes.contains("the region holds no pixel of some frames"))
                     notes.add("the region holds no pixel of some frames");
-                rows.add(new Row(TimeHeight.time(m), f.getName(), s));
+                rows.add(new Row(t, f.getName(), s));
             } catch (IOException | RuntimeException e) { // FitsException is a RuntimeException here
                 notes.add(f.getName() + " left out: " + e.getMessage());
             }
         }
+        if (skipped > 0)
+            notes.add(skipped + " skipped frame(s) left out");
         if (rows.isEmpty())
             throw new IOException("no frame could be read: " + String.join("; ", notes));
         if (unitsDiffer)
