@@ -1,3 +1,14 @@
 {
-  "themes": []
+  "themes": [
+    {
+      "id": "midnight-garden",
+      "name": "Midnight Garden",
+      "base": "sunset-dark",
+      "colors": {
+        "HeaderFill": "#267D52",
+        "ChildHeaderFill": "#3B775D",
+        "HeaderTextStrong": "#FFD18C"
+      }
+    }
+  ]
 }

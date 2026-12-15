@@ -16,7 +16,7 @@ import java.util.List;
  * <p>So this asserts the two rules Gilly settled on, WCAG 2.1 non-text contrast for the band and
  * text contrast for the title, over the whole table, including the nested-header fill, which is
  * derived and therefore the one most likely to drift out of range when a colour above it moves.
- * It is pure arithmetic over {@code Theme.builtIns()} and touches no window and no settings file.
+ * It is pure arithmetic over the built-in and bundled themes and touches no window and no real settings file.
  *
  * <p>Also checks the settings migration, because it is a branch: the theme key used to hold the
  * old two-valued switch, and the two old values have to land on the Classic themes rather than on
@@ -31,11 +31,35 @@ public final class ThemeContrastCheck {
     private static final double SEPARATOR_ON_PANEL = 3;
     private static final double BODY_ON_PANEL = 4.5;
 
+    /**
+     * Bundled themes allowed below the ratios, each with the reason. A waived shortfall is printed
+     * as "waived" and does not fail the check; every other theme, the four in the table included,
+     * is held to the rules.
+     */
+    private static final java.util.Map<String, String> WAIVED = java.util.Map.of();
+
     private static int failures;
 
-    public static void main(String[] args) {
-        List<Theme> themes = Theme.builtIns();
+    public static void main(String[] args) throws java.io.IOException {
+        // Theme.all() reads the user's themes.json too; a temp home keeps that out of the check.
+        // (The filter below drops user themes anyway; the temp home only keeps the read cheap.)
+        java.nio.file.Path home = java.nio.file.Files.createTempDirectory("themecontrast");
+        home.toFile().deleteOnExit();
+        System.setProperty("user.home", home.toString());
+        // The four in the table and every one resources/themes/bundled.json ships: a bundled
+        // theme is listed as built-in, so it is held to the same rules.
+        List<Theme> themes = Theme.all().stream().filter(Theme::builtIn).toList();
         expect(themes.size() >= 4, "there are built-in themes");
+        // A bundled file that fails to load would leave only the table, and every rule would pass
+        // over fewer themes than ship. Count the entries in the file and require them all.
+        int bundled;
+        try (var in = ThemeContrastCheck.class.getResourceAsStream("/themes/bundled.json")) {
+            expect(in != null, "resources/themes/bundled.json is on the classpath");
+            bundled = in == null ? 0 : new org.json.JSONObject(new org.json.JSONTokener(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))).getJSONArray("themes").length();
+        }
+        expect(themes.size() == Theme.builtIns().size() + bundled,
+                "every bundled theme loaded: " + (themes.size() - Theme.builtIns().size()) + " of " + bundled);
         expect(Theme.byIdOrDefault(Theme.DEFAULT_ID).id().equals(Theme.DEFAULT_ID), "the default id names a real theme");
 
         for (Theme theme : themes) {
@@ -83,8 +107,14 @@ public final class ThemeContrastCheck {
 
     private static void ratio(Theme theme, String what, Color a, Color b, double minimum) {
         double r = Theme.contrast(a, b);
-        expect(r >= minimum, String.format("%s: %s is %.2f:1, needs %.1f:1 (%s on %s)",
-                theme.name(), what, r, minimum, Theme.hex(a), Theme.hex(b)));
+        String line = String.format("%s: %s is %.2f:1, needs %.1f:1 (%s on %s)",
+                theme.name(), what, r, minimum, Theme.hex(a), Theme.hex(b));
+        // Only a bundled theme can be waived: the four in the table are always held to the rules.
+        boolean table = Theme.builtIns().contains(theme);
+        if (r < minimum && !table && WAIVED.containsKey(theme.id()))
+            System.out.println("waived: " + line + "; " + WAIVED.get(theme.id()));
+        else
+            expect(r >= minimum, line);
     }
 
     private static void expect(boolean ok, String what) {
