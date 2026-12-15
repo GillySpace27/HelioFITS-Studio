@@ -415,7 +415,7 @@ public class CollapsiblePane extends JComponent implements ActionListener {
 
     /** How this section was last left by a click, or the fallback when it never was. */
     public boolean remembered(boolean fallback) {
-        String stored = Settings.getProperty(key());
+        String stored = Settings.getProperty(key()); // pref: ui.section.
         return stored == null ? fallback : Boolean.parseBoolean(stored);
     }
 
@@ -432,6 +432,7 @@ public class CollapsiblePane extends JComponent implements ActionListener {
             return;
         boolean expanded = !managed.isVisible();
         setExpanded(expanded);
+        // pref: ui.section.
         Settings.setProperty(key(), Boolean.toString(expanded)); // a click is a preference; setExpanded from code is not
         Palette.syncToggles(); // a palette's toolbar button shows this fold state and was not told
         // A palette is packed to its contents and nothing in Swing repacks a window by itself, so

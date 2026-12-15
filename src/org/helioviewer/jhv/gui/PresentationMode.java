@@ -244,11 +244,12 @@ public final class PresentationMode {
 
     /** The saved id for a screen role, or "" when it is on Automatic. */
     public static String preference(String key) {
-        String saved = org.helioviewer.jhv.app.Settings.getProperty(key);
+        String saved = org.helioviewer.jhv.app.Settings.getProperty(key); // pref: presentation.outputScreen, presentation.controlsScreen
         return saved == null ? "" : saved;
     }
 
     public static void setPreference(String key, String id) {
+        // pref: presentation.outputScreen, presentation.controlsScreen
         org.helioviewer.jhv.app.Settings.setProperty(key, id == null ? "" : id); // setProperty NPEs on null
     }
 
