@@ -839,6 +839,24 @@
         "type": "object",
         "properties": {}
       },
+      "name": "measureRegion",
+      "description": "Statistics of the active layer's FITS physical values in a sky region (rectangle, circle or position-angle sector) per frame: a light curve; export CSV or PNG",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "newPointCloudLayer",
       "description": "New Point Cloud Layer...",
       "annotations": {
@@ -3134,6 +3152,80 @@
       },
       "name": "timeHeightMap",
       "description": "Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {"type": "string"},
+          "unit": {"type": "string"},
+          "notes": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "png": {"type": "string"},
+          "region": {"type": "object"},
+          "rows": {
+            "type": "array",
+            "items": {"type": "object"}
+          }
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Where to write the CSV; default a new file in the Exports folder",
+            "type": "string"
+          },
+          "statistic": {
+            "description": "The one the PNG plots; default mean",
+            "type": "string",
+            "enum": [
+              "mean",
+              "median",
+              "total",
+              "min",
+              "max",
+              "std",
+              "valid"
+            ]
+          },
+          "layer_id": {
+            "description": "From layerAdd or layerList; its frames must be FITS files on this computer",
+            "type": "integer"
+          },
+          "png": {
+            "description": "Also write a PNG of the plot beside the CSV",
+            "type": "boolean"
+          },
+          "region": {
+            "description": "shape rectangle (tx_min, tx_max, ty_min, ty_max, arcsec), circle (tx, ty, radius, arcsec) or sector (pa_from, pa_to in degrees counter-clockwise from solar north; h_min, h_max in plane-of-sky R_sun)",
+            "type": "object",
+            "properties": {"shape": {
+              "type": "string",
+              "enum": [
+                "rectangle",
+                "circle",
+                "sector"
+              ]
+            }},
+            "required": ["shape"]
+          }
+        },
+        "required": [
+          "layer_id",
+          "region"
+        ]
+      },
+      "name": "regionStats",
+      "description": "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN pixels are left out (HS-14)",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false
