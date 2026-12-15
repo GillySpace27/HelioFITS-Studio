@@ -97,8 +97,13 @@ public final class PrefRegistryCheck {
         for (Map.Entry<Path, List<String>> e : files.entrySet()) {
             String cls = className(e.getKey());
             Matcher m = CONST.matcher(String.join("\n", e.getValue()));
-            while (m.find())
-                constants.put(cls + "." + m.group(1), m.group(2).strip());
+            while (m.find()) { // one declaration may hold several: A = "a", B = "b"
+                String[] parts = (m.group(1) + " = " + m.group(2)).split(",\\s*(?=[A-Za-z_]\\w*\\s*=[^=])");
+                for (String part : parts) {
+                    int eq = part.indexOf('=');
+                    constants.put(cls + "." + part.substring(0, eq).strip(), part.substring(eq + 1).strip());
+                }
+            }
         }
 
         Set<String> named = new TreeSet<>(); // every exact key or prefix the code names, for the stale check
@@ -112,7 +117,8 @@ public final class PrefRegistryCheck {
             boolean inSettings = cls.equals("Settings") && file.toString().replace('\\', '/').endsWith("jhv/app/Settings.java");
             List<String> lines = e.getValue();
             String text = String.join("\n", lines);
-            Matcher m = (inSettings ? CALL : QUALIFIED_CALL).matcher(text);
+            boolean staticImport = text.contains("import static org.helioviewer.jhv.app.Settings.");
+            Matcher m = (inSettings || staticImport ? CALL : QUALIFIED_CALL).matcher(text);
             while (m.find()) {
                 int line = lineOf(text, m.start());
                 String code = lines.get(line - 1).strip();
@@ -131,14 +137,14 @@ public final class PrefRegistryCheck {
                                 : Pref.lookup(key) != null || Pref.family(key) != null;
                         if (!ok)
                             badMarks.add(where + " marks '" + key + "'");
-                        if (!key.endsWith("*"))
-                            named.add(key);
+                        named.add(key.endsWith("*") ? key.substring(0, key.length() - 1) : key);
                     }
                     if (dump)
                         System.out.println("    " + where + "  " + arg + "  -> marked " + mark);
-                    continue;
                 }
                 List<Resolved> rs = resolveAt(file, text, m.start(), arg, 0);
+                if (rs == null && mark != null)
+                    continue; // covered by its marker
                 if (dump)
                     System.out.println("    " + where + "  " + arg + "  -> " + (rs == null ? "UNRESOLVED" : rs));
                 if (rs == null) {
@@ -369,8 +375,11 @@ public final class PrefRegistryCheck {
         if (name == null)
             return null;
         // A local assigned once from something resolvable.
-        Matcher local = Pattern.compile("\\bString\\s+" + arg + "\\s*=\\s*([^;]+);").matcher(text.substring(declEnd, pos));
+        String body = text.substring(declEnd, pos);
+        Matcher local = Pattern.compile("\\bString\\s+" + arg + "\\s*=\\s*([^;]+);").matcher(body);
         if (local.find()) {
+            if (Pattern.compile("(?<![\\w.])" + arg + "\\s*[+]?=(?!=)").matcher(body.substring(local.end())).find())
+                return null; // reassigned before the call: needs a marker
             Resolved r = resolve(local.group(1).strip(), cls, 0);
             return r == null || (r.prefix && r.text.isEmpty()) ? null : List.of(r);
         }
