@@ -5,8 +5,9 @@
       "name": "Midnight Garden",
       "base": "sunset-dark",
       "colors": {
-        "HeaderFill": "#006633",
-        "HeaderTextStrong": "#FF9900"
+        "HeaderFill": "#267D52",
+        "ChildHeaderFill": "#3B775D",
+        "HeaderTextStrong": "#FFD18C"
       }
     }
   ]

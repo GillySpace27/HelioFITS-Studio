@@ -26,7 +26,7 @@ Or write the entry by hand. The shape:
   "id": "midnight-garden",
   "name": "Midnight Garden",
   "base": "sunset-dark",
-  "colors": { "HeaderFill": "#006633", "HeaderTextStrong": "#FF9900" }
+  "colors": { "HeaderFill": "#267D52", "ChildHeaderFill": "#3B775D", "HeaderTextStrong": "#FFD18C" }
 }
 ```
 

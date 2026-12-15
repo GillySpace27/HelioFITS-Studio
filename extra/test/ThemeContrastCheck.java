@@ -36,8 +36,7 @@ public final class ThemeContrastCheck {
      * as "waived" and does not fail the check; every other theme, the four in the table included,
      * is held to the rules.
      */
-    private static final java.util.Map<String, String> WAIVED = java.util.Map.of(
-            "midnight-garden", "Gilly's own colours kept exactly as he uses them (2026-12-15): green bands and orange titles on the Sunset Dark purple");
+    private static final java.util.Map<String, String> WAIVED = java.util.Map.of();
 
     private static int failures;
 
