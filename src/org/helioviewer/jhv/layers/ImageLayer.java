@@ -683,8 +683,13 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (skippedFrames.equals(times))
             return true;
         ManyView movie = frameMovie();
-        if (movie == null)
-            return false;
+        if (movie == null) {
+            if (viewLoaded)
+                return false; // a movie that cannot skip frames
+            skippedFrames.clear(); // still the placeholder: kept, and pushed into the movie when it arrives
+            skippedFrames.addAll(times);
+            return true;
+        }
         JHVTime[] trim = trimMoments(); // read before the frames renumber
         if (!movie.setSkipped(times))
             return false;
@@ -704,6 +709,21 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (d.firstFrame() <= 0 && d.lastFrame() >= max)
             return null;
         return new JHVTime[]{view.getFrameTime(Math.clamp(d.firstFrame(), 0, max)), view.getFrameTime(Math.clamp(d.lastFrame(), 0, max))};
+    }
+
+    /**
+     * Skip exactly these frames from a saved state or an undo step. While frames are still arriving a
+     * set the movie refuses now (every frame so far is in it) is kept anyway and applied as more
+     * arrive, as a set naming frames not yet loaded already is. False when refused for good.
+     */
+    public boolean applySavedSkippedFrames(Set<Long> times) {
+        if (setSkippedFrames(times))
+            return true;
+        if (viewLoaded || frameMovie() == null)
+            return false;
+        skippedFrames.clear();
+        skippedFrames.addAll(times);
+        return true;
     }
 
     /** Skip or restore one frame. False when refused (see setSkippedFrames). */

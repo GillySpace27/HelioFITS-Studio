@@ -101,7 +101,7 @@ public class ManyView implements View {
         allFrames = map;
         publish(at);
         if (clipFrames < CLIP_SAMPLE)
-            recomputeClipSet(frameMap);
+            recomputeClipSet(allFrames); // every frame, skipped ones too: a skip never changes the contrast
     }
 
     // frameMap from allFrames less the skipped times; the playhead stays on its moment. Never empty:
@@ -173,7 +173,7 @@ public class ManyView implements View {
 
     private static void putDates(TimeMap<FrameInfo> map, View v) {
         if (v instanceof ManyView manyView) {
-            map.putAll(manyView.allFrames);
+            map.putAll(manyView.frameMap); // its survivors: a frame it skips stays out of the movie built on it
             return;
         }
         int m = v.getMaximumFrameNumber();

@@ -91,6 +91,22 @@ public final class FrameSkipCheck {
         expect("restoring every frame is accepted", movie.setSkipped(Set.of()));
         expect("every frame is numbered again", numbered(movie).length == 7);
 
+        // A movie built on a movie that skips frames leaves those frames out (an export of a stack).
+        ManyView inner = new ManyView(frames(1000, 2000, 3000));
+        inner.setSkipped(Set.of(2000L));
+        ManyView outer = new ManyView(List.of(inner));
+        expect("a movie built on one that skips frames takes only its survivors",
+                java.util.Arrays.equals(numbered(outer), new long[]{1000, 3000}));
+
+        // The coverage track: the interval around a skipped frame is not an archive gap, a real one is.
+        long[] all = {1000, 2000, 3000, 4000, 8000};
+        expect("an interval with a skipped frame inside is not a gap",
+                !org.helioviewer.jhv.timelines.CoverageTimelineLayer.isGap(1000, 3000, all, 1000));
+        expect("an interval with no frame inside is a gap",
+                org.helioviewer.jhv.timelines.CoverageTimelineLayer.isGap(4000, 8000, all, 1000));
+        expect("an interval of one cadence is not a gap",
+                !org.helioviewer.jhv.timelines.CoverageTimelineLayer.isGap(3000, 4000, all, 1000));
+
         // The session key reads back what it writes and ignores what is not a time.
         JSONObject saved = new JSONObject().put(ImageLayer.SKIPPED_FRAMES_KEY, new JSONArray().put(5000L).put("junk").put(1000L));
         expect("readSkippedFrames reads the times and drops junk", ImageLayer.readSkippedFrames(saved).equals(Set.of(1000L, 5000L)));

@@ -159,7 +159,10 @@ public final class CoverageTimelineLayer extends TimelineLayer {
             long[] times = new long[max + 1];
             for (int i = 0; i <= max; i++)
                 times[i] = view.getFrameTime(i).milli;
-            long cadence = medianCadence(times);
+            // Cadence and gaps over every frame, skipped ones included: a skipped frame was downloaded,
+            // so the interval around it is not an archive gap.
+            long[] all = layer.frameMovie() != null ? layer.frameMovie().allFrameTimes() : times;
+            long cadence = medianCadence(all);
 
             // dataset label directly above its own bar so the two always align
             g.setColor(color);
@@ -175,8 +178,7 @@ public final class CoverageTimelineLayer extends TimelineLayer {
                 int x1 = x.toPixel(times[i + 1]);
                 if (x1 < graphArea.x || x0 > right) // off-screen
                     continue;
-                long dt = times[i + 1] - times[i];
-                if (cadence > 0 && dt > cadence * 1.8) { // gap larger than cadence: unavailable
+                if (isGap(times[i], times[i + 1], all, cadence)) { // gap larger than cadence: unavailable
                     g.setColor(GAP_COLOR);
                     g.setStroke(DOTTED);
                     g.drawLine(Math.max(x0, graphArea.x), yBar, Math.min(x1, right), yBar);
@@ -289,7 +291,19 @@ public final class CoverageTimelineLayer extends TimelineLayer {
         return done != null && done.get();
     }
 
-    private static long medianCadence(long[] times) {
+    /**
+     * Whether the interval between two numbered frames is an archive gap: longer than 1.8 cadences
+     * with no frame of the full list (a skipped one) inside it. {@code all} is sorted.
+     */
+    public static boolean isGap(long from, long to, long[] all, long cadence) {
+        if (cadence <= 0 || to - from <= cadence * 1.8)
+            return false;
+        int i = Arrays.binarySearch(all, from);
+        int next = i >= 0 ? i + 1 : -i - 1;
+        return next >= all.length || all[next] >= to;
+    }
+
+    static long medianCadence(long[] times) {
         if (times.length < 2)
             return 0;
         long[] diffs = new long[times.length - 1];
