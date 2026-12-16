@@ -44,7 +44,12 @@ public final class MovieBackground {
 
     public record Source(File file, long milli) {}
 
-    public record Recipe(TemporalRank.Spec spec, long windowMillis, long strideMillis, Scope scope) {}
+    /** {@code channel}: which plane, or opB, of a cube each frame contributes (feedback #39). */
+    public record Recipe(TemporalRank.Spec spec, long windowMillis, long strideMillis, Scope scope, FrameBackground.Channel channel) {
+        public Recipe(TemporalRank.Spec spec, long windowMillis, long strideMillis, Scope scope) {
+            this(spec, windowMillis, strideMillis, scope, FrameBackground.Channel.PLAIN);
+        }
+    }
 
     /** The centres of a built set, read back from its manifest. */
     public record Series(long[] milli, String[] names, File dir) {
@@ -103,7 +108,7 @@ public final class MovieBackground {
         long[] milli = sorted.stream().mapToLong(Source::milli).toArray();
         Files.createDirectories(dir.toPath());
 
-        FrameBackground.Loaded first = FrameBackground.read(sorted.get(0).file());
+        FrameBackground.Loaded first = FrameBackground.read(sorted.get(0).file(), recipe.channel());
         int width = first.width(), height = first.height();
         long[] centres = centres(milli, recipe);
         JSONArray entries = new JSONArray();
@@ -113,7 +118,7 @@ public final class MovieBackground {
                 int near = nearest(milli, centres[c]);
                 w = new int[]{near, near + 1};
             }
-            float[] out = statistic(sorted, w[0], w[1], width, height, recipe.spec(), STRIP_BYTES);
+            float[] out = statistic(sorted, w[0], w[1], width, height, recipe.spec(), STRIP_BYTES, recipe.channel());
             String name = String.format(Locale.US, "bg_%d.fits", centres[c]);
             write(new File(dir, name), out, width, height, centres[c], w[1] - w[0], recipe, first.bunit());
             entries.put(new JSONObject().put("milli", centres[c]).put("file", name).put("frames", w[1] - w[0]));
@@ -134,6 +139,11 @@ public final class MovieBackground {
     /** Of the frames [from, to), the statistic per pixel, read strip by strip. */
     static float[] statistic(List<Source> sources, int from, int to, int width, int height, TemporalRank.Spec spec, long stripBytes)
             throws IOException {
+        return statistic(sources, from, to, width, height, spec, stripBytes, FrameBackground.Channel.PLAIN);
+    }
+
+    static float[] statistic(List<Source> sources, int from, int to, int width, int height, TemporalRank.Spec spec, long stripBytes,
+                             FrameBackground.Channel channel) throws IOException {
         int count = to - from;
         float[] out = new float[width * height];
         int rows = (int) Math.max(1, Math.min(height, stripBytes / ((long) count * width * Float.BYTES)));
@@ -141,7 +151,7 @@ public final class MovieBackground {
         for (int y0 = 0; y0 < height; y0 += rows) {
             int y1 = Math.min(height, y0 + rows);
             for (int t = 0; t < count; t++) {
-                FrameBackground.Loaded frame = FrameBackground.read(sources.get(from + t).file());
+                FrameBackground.Loaded frame = FrameBackground.read(sources.get(from + t).file(), channel);
                 if (frame.width() != width || frame.height() != height)
                     throw new IOException(String.format(Locale.US, "%s is %d x %d, the first frame %d x %d",
                             sources.get(from + t).file().getName(), frame.width(), frame.height(), width, height));
