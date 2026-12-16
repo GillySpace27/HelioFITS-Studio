@@ -1,5 +1,6 @@
 package org.helioviewer.jhv.io;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -126,9 +127,43 @@ public final class SoarClient {
         void setSoarResponseSoops(List<String> list);
     }
 
+    private static final int QUERY_TRIES = 3;
+    private static final long QUERY_PAUSE_MILLIS = 1500;
+
+    /** One request for a JSON answer; the seam {@link #query(URI, Fetch, int, long)} retries through. */
+    interface Fetch {
+        JSONObject get(URI uri) throws IOException;
+    }
+
     private static JSONObject query(String adql) throws Exception {
         URI uri = new URI(queryTemplate.expand(UriTemplate.vars().set("QUERY", adql)));
-        return JSONUtils.get(uri);
+        return query(uri, JSONUtils::get, QUERY_TRIES, QUERY_PAUSE_MILLIS);
+    }
+
+    /**
+     * The archive's TAP server drops connections now and then (feedback #36 and #37: "Connection
+     * reset", four in a minute). Asking again, with a growing pause, usually gets through; after the
+     * last try the error says whose server it was, where "Connection reset" says nothing.
+     */
+    static JSONObject query(URI uri, Fetch fetch, int tries, long pauseMillis) throws IOException {
+        IOException last = null;
+        for (int attempt = 1; attempt <= tries; attempt++) {
+            try {
+                return fetch.get(uri);
+            } catch (IOException e) {
+                last = e;
+                if (attempt < tries) {
+                    try {
+                        Thread.sleep(pauseMillis * attempt);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+        }
+        throw new IOException("The Solar Orbiter Archive (soar.esac.esa.int) did not answer after " + tries
+                + " tries: " + (last == null ? "interrupted" : last.getMessage()) + ". Try again in a minute.", last);
     }
 
     private record QueryItems(String adql) implements Callable<List<DataItem>> {
