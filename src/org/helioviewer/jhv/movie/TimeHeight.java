@@ -15,9 +15,11 @@ import java.util.stream.IntStream;
 
 import javax.annotation.Nullable;
 
+import org.helioviewer.jhv.app.DisplaySettings;
 import org.helioviewer.jhv.io.FitsExport;
 import org.helioviewer.jhv.io.FitsHeaderContainer;
 import org.helioviewer.jhv.math.Vec2;
+import org.helioviewer.jhv.metadata.FitsMetaData;
 import org.helioviewer.jhv.metadata.MetaDataContainer;
 import org.helioviewer.jhv.metadata.SkyGeometry;
 
@@ -26,8 +28,8 @@ import org.helioviewer.jhv.metadata.SkyGeometry;
  * position angle, binned by height. Physical values come from the FITS files themselves (the same
  * reader as Send to Python), so no colour table, filter, clipping or RHEF is in them, and each
  * pixel is placed on the sky by its own header (see {@link SkyGeometry} for the conventions). Every
- * pixel inside the wedge counts once, in the bin its centre falls in; NaN pixels are left out and
- * the count of those used is kept beside each mean.
+ * pixel inside the wedge counts once, in the bin its centre falls in; NaN and infinite pixels are
+ * left out and the count of those used is kept beside each mean.
  */
 public final class TimeHeight {
 
@@ -243,7 +245,7 @@ public final class TimeHeight {
             for (int col = 0; col < w; col++) {
                 int b = index[row * w + col];
                 double v = line[col];
-                if (b >= 0 && !Double.isNaN(v)) {
+                if (b >= 0 && Double.isFinite(v)) {
                     sum[b] += v;
                     count[b]++;
                 }
@@ -255,16 +257,99 @@ public final class TimeHeight {
         return new Frame(timeMs, source, mean, count);
     }
 
-    /** The observation time in ms (UTC): DATE-AVG first, as the decode dump reads it, then DATE-OBS. */
+    /**
+     * The observation time in ms (UTC), read as the viewer reads it ({@link FitsMetaData#observationTime}):
+     * DATE-AVG first, then DATE_AVG, DATE_OBS and DATE-OBS; LASCO's slashed date with its TIME-OBS; a
+     * date alone is midnight. Always the header's own time, whatever the display time mode.
+     */
     public static long time(MetaDataContainer m) {
-        for (String k : new String[]{"DATE-AVG", "DATE_AVG", "DATE_OBS", "DATE-OBS"}) {
-            String s = m.getString(k).orElse(null);
-            if (s == null)
-                continue;
-            String v = s.endsWith("Z") ? s.substring(0, s.length() - 1) : s;
-            return LocalDateTime.parse(v).toInstant(ZoneOffset.UTC).toEpochMilli();
+        return FitsMetaData.observationTime(m).milli;
+    }
+
+    /**
+     * Whether the frame of file {@code f} is one the movie skips (HS-20). The movie keys its frames
+     * by the viewer's frame time, which the display time mode (Sun, Earth) moves away from the
+     * header's time by the light travel time, so the viewer's own metadata gives that time too. In
+     * the Observer mode the two are the same.
+     */
+    public static boolean skipped(MetaDataContainer m, File f, long headerTime, Set<Long> skip) {
+        if (skip.isEmpty())
+            return false;
+        if (skip.contains(headerTime))
+            return true;
+        if (DisplaySettings.getTimeMode() == DisplaySettings.TimeMode.Observer)
+            return false;
+        try {
+            return skip.contains(new FitsMetaData(m, f.toURI()).getViewpoint().time.milli);
+        } catch (RuntimeException e) { // a header the viewer cannot place has no other frame time to match
+            return false;
         }
-        throw new IllegalArgumentException("no DATE-AVG or DATE-OBS");
+    }
+
+    /** How many of the pixels counted ({@code index[i] >= 0}) are 0, to within {@link #zeroTolerance}. */
+    public static long zeros(double[][] data, int[] index) {
+        double tol = zeroTolerance(data);
+        long n = 0;
+        int w = data.length == 0 ? 0 : data[0].length;
+        for (int row = 0; row < data.length; row++)
+            for (int col = 0; col < w; col++)
+                if (index[row * w + col] >= 0 && Math.abs(data[row][col]) <= tol)
+                    n++;
+        return n;
+    }
+
+    /**
+     * What counts as 0 in a frame: a millionth of its largest finite |value|. A quantized float image
+     * (PUNCH L3) decodes the 0 it was written with as a few 1e-25, not exactly 0, from the float
+     * rounding of i * ZSCALE + ZZERO; its real values are 1e-15 and up.
+     */
+    public static double zeroTolerance(double[][] data) {
+        double max = 0;
+        for (double[] line : data)
+            for (double v : line)
+                if (Double.isFinite(v))
+                    max = Math.max(max, Math.abs(v));
+        return 1e-6 * max;
+    }
+
+    /**
+     * Notes on what a map's or a light curve's values are made of, gathered frame by frame: zeros
+     * among the pixels used (some products write 0 where they have no data), and raw counts (BUNIT
+     * DN or counts, not per second) from frames of different exposure.
+     */
+    public static final class ValueNotes {
+        private long used, zeros;
+        private int exposures;
+        private double expMin = Double.POSITIVE_INFINITY, expMax = Double.NEGATIVE_INFINITY;
+
+        public void frame(MetaDataContainer m, long usedPixels, long zeroPixels) {
+            used += usedPixels;
+            zeros += zeroPixels;
+            m.getDouble("EXPTIME").filter(e -> e > 0).ifPresent(e -> {
+                exposures++;
+                expMin = Math.min(expMin, e);
+                expMax = Math.max(expMax, e);
+            });
+        }
+
+        /** The notes, for values in {@code unit} (the first frame's BUNIT). */
+        public List<String> notes(String unit) {
+            List<String> out = new ArrayList<>();
+            if (used > 0 && zeros >= 0.01 * used)
+                out.add(String.format(java.util.Locale.ROOT, "%d of the %d pixels used (%.1f%%) are 0 (to a millionth of the frame's largest value), and are in the values;"
+                        + " some products write 0 where they have no data (the PUNCH L3 sample does, inside its occulter and outside its field)",
+                        zeros, used, 100. * zeros / used));
+            if (exposures >= 2 && expMax > 1.01 * expMin && rawCounts(unit))
+                out.add(String.format(java.util.Locale.ROOT, "EXPTIME differs between frames (%.4g to %.4g s) and BUNIT '%s' is not per second:"
+                        + " the values are not normalised by exposure", expMin, expMax, unit));
+            return out;
+        }
+
+        static boolean rawCounts(String unit) {
+            String u = unit.toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+            boolean perSecond = u.contains("/s") || u.contains("s-1") || u.contains("s^-1") || u.contains("s**-1");
+            return !perSecond && u.matches(".*\\b(dn|counts?|ct)\\b.*");
+        }
     }
 
     /**
@@ -290,6 +375,7 @@ public final class TimeHeight {
         String key = null;
         int[] index = null;
         double rsunKm = SkyGeometry.NOMINAL_RSUN_KM;
+        ValueNotes values = new ValueNotes();
         int done = 0;
         for (File f : files) {
             if (cancelled.getAsBoolean())
@@ -299,7 +385,7 @@ public final class TimeHeight {
                 FitsExport.Physical p = FitsExport.readPhysical(f);
                 FitsHeaderContainer m = new FitsHeaderContainer(p.header());
                 long t = time(m);
-                if (skip.contains(t)) {
+                if (skipped(m, f, t, skip)) {
                     skipped++;
                     continue;
                 }
@@ -322,7 +408,9 @@ public final class TimeHeight {
                     unit = u;
                 else if (!unit.equals(u))
                     unitsDiffer = true;
-                frames.add(sampleFrame(p.data(), index, spec.bins(), t, f.getName()));
+                Frame frame = sampleFrame(p.data(), index, spec.bins(), t, f.getName());
+                frames.add(frame);
+                values.frame(m, java.util.Arrays.stream(frame.count()).asLongStream().sum(), zeros(p.data(), index));
                 for (String s : p.steps())
                     if (s.startsWith("subtracted") && !notes.contains("LASCO OFFSET subtracted"))
                         notes.add("LASCO OFFSET subtracted");
@@ -339,6 +427,7 @@ public final class TimeHeight {
             throw new IOException("no frame could be read: " + String.join("; ", notes));
         if (unitsDiffer)
             notes.add("BUNIT differs between frames; the unit shown is the first frame's");
+        notes.addAll(values.notes(unit));
         frames.sort(Comparator.comparingLong(Frame::timeMs));
         return new Result(spec, frames, unit, rsunKm, notes);
     }

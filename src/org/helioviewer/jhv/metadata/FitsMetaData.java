@@ -72,6 +72,16 @@ public final class FitsMetaData extends CommonMetaData {
                 meta.detector, meta.measurement, meta.identityTime);
     }
 
+    /**
+     * The observation time alone, read as {@link #observation} reads it, without building any
+     * metadata: nothing here needs SPICE or the Sun's ephemeris. The header's own time, whatever
+     * the display time mode.
+     */
+    @Nonnull
+    public static JHVTime observationTime(@Nonnull MetaDataContainer m) {
+        return retrieveTime(m);
+    }
+
     private static final Object IDENTITY_ONLY = new Object();
 
     private JHVTime identityTime = new JHVTime(0);

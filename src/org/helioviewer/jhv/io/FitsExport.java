@@ -97,7 +97,7 @@ public final class FitsExport {
                 boolean integer = h.getIntValue("BITPIX", -64) > 0;
                 boolean hasBlank = h.containsKey("BLANK");
                 long blank = hasBlank ? h.getLongValue("BLANK") : 0;
-                Object raw = compressed ? ((CompressedImageHDU) hdu).asImageHDU().getKernel() : hdu.getKernel();
+                Object raw = kernel(hdu);
                 Object phys = toDouble(raw, integer, bzero, bscale, hasBlank, blank);
                 ImageHDU w = (ImageHDU) Fits.makeHDU(phys);
                 Header wh = w.getHeader();
@@ -218,7 +218,7 @@ public final class FitsExport {
             boolean integer = h.getIntValue("BITPIX", -64) > 0;
             boolean hasBlank = h.containsKey("BLANK");
             long blank = hasBlank ? h.getLongValue("BLANK") : 0;
-            Object raw = compressed ? ((CompressedImageHDU) hdu).asImageHDU().getKernel() : hdu.getKernel();
+            Object raw = kernel(hdu);
             Object phys = toDouble(raw, integer, bzero, bscale, hasBlank, blank);
             java.util.List<String> steps = new java.util.ArrayList<>();
             steps.add("read as double from " + src.getName());
@@ -340,6 +340,44 @@ public final class FitsExport {
             if (hdu instanceof ImageHDU ihdu && ihdu.getAxes() != null && ihdu.getAxes().length >= 2)
                 return ihdu;
         throw new IOException("No image found");
+    }
+
+    /**
+     * The image's pixels, nested as the library gives them ([row][col], or [plane][row][col] for a
+     * cube). A tile-compressed float image that is not dithered is corrected as the viewer corrects
+     * it ({@link org.helioviewer.jhv.view.uri.FITSImage#removeHalfQuantum}): nom-tam-fits 1.22.0
+     * returns each of its pixels half a quantum high and its null pixels as finite values, where
+     * astropy and cfitsio give i * ZSCALE + ZZERO and NaN (PUNCH L3 and CCOR-2 files are such images).
+     */
+    static Object kernel(BasicHDU<?> hdu) throws FitsException {
+        if (!(hdu instanceof CompressedImageHDU chdu))
+            return hdu.getKernel();
+        Object k = chdu.asImageHDU().getKernel();
+        java.util.List<Object> rows = new java.util.ArrayList<>();
+        leaves(k, rows);
+        if (rows.isEmpty() || !(rows.getFirst() instanceof float[] || rows.getFirst() instanceof double[]))
+            return k; // integers: no quantization to undo
+        int w = java.lang.reflect.Array.getLength(rows.getFirst());
+        int h = k instanceof Object[] top && top.length > 0 && top[0] instanceof Object[] ? ((Object[]) top[0]).length : rows.size();
+        int planes = rows.size() / h;
+        boolean single = rows.getFirst() instanceof float[];
+        Object flat = single ? new float[rows.size() * w] : new double[rows.size() * w];
+        for (int i = 0; i < rows.size(); i++)
+            System.arraycopy(rows.get(i), 0, flat, i * w, w);
+        for (int p = 0; p < planes; p++)
+            org.helioviewer.jhv.view.uri.FITSImage.removeHalfQuantum(chdu, flat, new int[]{h, w}, p);
+        for (int i = 0; i < rows.size(); i++)
+            System.arraycopy(flat, i * w, rows.get(i), 0, w);
+        return k;
+    }
+
+    // The innermost arrays (the rows) of a nested array, in order.
+    private static void leaves(Object a, java.util.List<Object> out) {
+        if (a instanceof Object[] arr && arr.length > 0 && arr[0] != null && arr[0].getClass().isArray()) {
+            for (Object o : arr)
+                leaves(o, out);
+        } else if (a != null && a.getClass().isArray())
+            out.add(a);
     }
 
     // The same nested-array shape in double; the physical value is bzero + bscale * stored.

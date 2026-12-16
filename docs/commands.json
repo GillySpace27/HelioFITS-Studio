@@ -3273,7 +3273,7 @@
         ]
       },
       "name": "regionStats",
-      "description": "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN pixels are left out (HS-14)",
+      "description": "Statistics of a layer's FITS physical values in a region of the sky, per frame (a light curve): mean, median, total, min, max, std (ddof 0) and the valid pixel count, written as CSV and returned; a pixel counts when its centre is in the region, NaN and infinite pixels are left out (HS-14)",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false

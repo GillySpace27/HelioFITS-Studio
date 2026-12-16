@@ -305,17 +305,24 @@ public final class TimeHeightWindow {
         String speed;
         String accel = "";
         if (r.spec().axis() == TimeHeight.Axis.RSUN) {
-            speed = String.format(Locale.ROOT, "v = %.1f ± %.1f km/s", f.velocityKms(r.rsunKm()), f.sigmaVKms(r.rsunKm()));
+            speed = "v = " + pm("%.1f", f.velocityKms(r.rsunKm()), f.sigmaVKms(r.rsunKm())) + " km/s";
             if (f.order() == 2)
-                accel = String.format(Locale.ROOT, ", a = %.2f ± %.2f m/s²", f.accelerationMs2(r.rsunKm()), f.sigmaAMs2(r.rsunKm()));
+                accel = ", a = " + pm("%.2f", f.accelerationMs2(r.rsunKm()), f.sigmaAMs2(r.rsunKm())) + " m/s²";
         } else {
-            speed = String.format(Locale.ROOT, "%.4f ± %.4f deg/h", f.v() * 3600, f.sigmaV() * 3600);
+            speed = pm("%.4f", f.v() * 3600, f.sigmaV() * 3600) + " deg/h";
             if (f.order() == 2)
-                accel = String.format(Locale.ROOT, ", %.5f ± %.5f deg/h²", f.a() * 3600 * 3600, f.sigmaA() * 3600 * 3600);
+                accel = ", " + pm("%.5f", f.a() * 3600 * 3600, f.sigmaA() * 3600 * 3600) + " deg/h²";
         }
-        return "<html>" + speed + accel + " (computed: least squares on " + f.n() + " clicked points, 1-sigma"
+        String sigma = Double.isFinite(f.sigmaV()) ? ", 1-sigma"
+                : ", no 1-sigma: " + f.n() + " points for " + (f.order() + 1) + " parameters leave no residual to estimate it from";
+        return "<html>" + speed + accel + " (computed: least squares on " + f.n() + " clicked points" + sigma
                 + (f.order() == 2 ? "; speed at the points' mean time" : "") + "; plane-of-sky"
                 + (r.spec().axis() == TimeHeight.Axis.RSUN ? ", R = " + r.rsunKm() + " km" : "") + ")</html>";
+    }
+
+    // a value and its 1-sigma, or the value alone when there is no 1-sigma
+    private static String pm(String format, double v, double sigma) {
+        return Double.isFinite(sigma) ? String.format(Locale.ROOT, format + " ± " + format, v, sigma) : String.format(Locale.ROOT, format, v);
     }
 
     void export(String kind) {

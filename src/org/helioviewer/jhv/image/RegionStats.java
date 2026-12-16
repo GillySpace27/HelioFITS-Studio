@@ -24,8 +24,8 @@ import org.json.JSONObject;
  * Statistics of the physical values in a region of the sky, per frame: a light curve. Values come
  * from the FITS files (the Send to Python reader), so no colour table, filter, clipping or RHEF is
  * in them. A region is given on the sky, not on the screen, and each frame's own header places
- * its pixels (see {@link SkyGeometry}): a pixel is in the region when its centre is. NaN pixels
- * are left out and counted apart.
+ * its pixels (see {@link SkyGeometry}): a pixel is in the region when its centre is. NaN and
+ * infinite pixels are left out and counted apart.
  */
 public final class RegionStats {
 
@@ -128,9 +128,9 @@ public final class RegionStats {
     }
 
     /**
-     * One frame's statistics over the valid (non-NaN) pixels of the region: mean, median (the mean
+     * One frame's statistics over the valid (finite) pixels of the region: mean, median (the mean
      * of the two middle values when their number is even, as numpy), total, min, max, standard
-     * deviation with ddof 0. {@code pixels} counts the region's pixels, NaN ones included. With no
+     * deviation with ddof 0. {@code pixels} counts the region's pixels, NaN and infinite ones included. With no
      * valid pixel every statistic is NaN and {@code valid} is 0.
      */
     public record Statistics(double mean, double median, double total, double min, double max, double std, int valid, int pixels) {}
@@ -170,7 +170,7 @@ public final class RegionStats {
                     continue;
                 pixels++;
                 double v = data[row][col];
-                if (Double.isNaN(v))
+                if (!Double.isFinite(v))
                     continue;
                 if (n == values.length)
                     values = Arrays.copyOf(values, 2 * n);
@@ -190,6 +190,18 @@ public final class RegionStats {
         return new Statistics(mean, median, total, values[0], values[n - 1], Math.sqrt(ss / n), n, pixels);
     }
 
+    /** How many pixels of the region are 0, to within {@link TimeHeight#zeroTolerance}. */
+    static long zeros(double[][] data, boolean[] mask) {
+        double tol = TimeHeight.zeroTolerance(data);
+        long n = 0;
+        int w = data.length == 0 ? 0 : data[0].length;
+        for (int row = 0; row < data.length; row++)
+            for (int col = 0; col < w; col++)
+                if (mask[row * w + col] && Math.abs(data[row][col]) <= tol)
+                    n++;
+        return n;
+    }
+
     /** The light curve of a set of FITS files, in time order; files that cannot be read are named in the notes. */
     public static Series lightCurve(List<File> files, Region region, IntConsumer progress, BooleanSupplier cancelled) throws IOException {
         return lightCurve(files, region, java.util.Set.of(), progress, cancelled);
@@ -204,6 +216,7 @@ public final class RegionStats {
         boolean unitsDiffer = false;
         String key = null;
         boolean[] mask = null;
+        TimeHeight.ValueNotes values = new TimeHeight.ValueNotes();
         int done = 0;
         for (File f : files) {
             if (cancelled.getAsBoolean())
@@ -213,7 +226,7 @@ public final class RegionStats {
                 FitsExport.Physical p = FitsExport.readPhysical(f);
                 FitsHeaderContainer m = new FitsHeaderContainer(p.header());
                 long t = TimeHeight.time(m);
-                if (skip.contains(t)) {
+                if (TimeHeight.skipped(m, f, t, skip)) {
                     skipped++;
                     continue;
                 }
@@ -231,6 +244,7 @@ public final class RegionStats {
                 else if (!unit.equals(u))
                     unitsDiffer = true;
                 Statistics s = compute(p.data(), mask);
+                values.frame(m, s.valid(), zeros(p.data(), mask));
                 if (s.pixels() == 0 && !notes.contains("the region holds no pixel of some frames"))
                     notes.add("the region holds no pixel of some frames");
                 rows.add(new Row(t, f.getName(), s));
@@ -244,6 +258,7 @@ public final class RegionStats {
             throw new IOException("no frame could be read: " + String.join("; ", notes));
         if (unitsDiffer)
             notes.add("BUNIT differs between frames; the unit shown is the first frame's");
+        notes.addAll(values.notes(unit));
         rows.sort(Comparator.comparingLong(Row::timeMs));
         return new Series(region, rows, unit, notes);
     }
@@ -252,7 +267,7 @@ public final class RegionStats {
     public static String csv(Series s) {
         StringBuilder sb = new StringBuilder();
         sb.append("# region statistics of physical values (").append(s.unit()).append("): ").append(s.region().describe())
-                .append("; a pixel counts when its centre is in the region; NaN pixels left out; std with ddof 0\n");
+                .append("; a pixel counts when its centre is in the region; NaN and infinite pixels left out; std with ddof 0\n");
         for (String n : s.notes())
             sb.append("# ").append(n).append('\n');
         sb.append("time_utc,mean,median,total,min,max,std,valid_pixels,region_pixels,source\n");
