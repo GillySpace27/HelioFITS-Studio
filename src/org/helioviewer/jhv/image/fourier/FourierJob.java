@@ -45,7 +45,9 @@ final class FourierJob implements SequenceJob {
 
     @Override
     public DecodedImage[] run(View source, Consumer<String> status, DoubleConsumer progress) throws Exception {
+        long t0 = System.nanoTime();
         Prepared prep = build(source, params, params.nR(), params.nPhi(), status, progress, 0.4);
+        long buildNs = System.nanoTime() - t0;
         PolarCube cube = prep.cube();
         long[] times = prep.times();
         double dt = prep.dt(), dInner = prep.dInner();
@@ -53,7 +55,9 @@ final class FourierJob implements SequenceJob {
 
         // 4. Transform, mask, invert.
         status.accept("Fourier filter: transforming " + cube.nR + " x " + cube.nPhi + " x " + cube.nT);
+        long t1 = System.nanoTime();
         spectrum = FourierFilter.filterCube(cube, params, dInner, dt);
+        long filterNs = System.nanoTime() - t1;
         if (Thread.currentThread().isInterrupted())
             throw new InterruptedException();
         progress.accept(0.8);
@@ -69,6 +73,7 @@ final class FourierJob implements SequenceJob {
         // 6. Back to each original frame.
         DecodedImage[] out = new DecodedImage[n];
         boolean notch = params.mode() == FourierParams.Mode.NOTCH;
+        long projectNs = 0, maskNs = 0, packNs = 0, heldBytes = 0;
         for (int k = 0; k < n; k++) {
             if (Thread.currentThread().isInterrupted())
                 throw new InterruptedException();
@@ -77,19 +82,44 @@ final class FourierJob implements SequenceJob {
                 throw new Exception("frame " + k + " unavailable");
             float[] values = new float[f.width() * f.height()];
             double u = (times[k] - times[0]) / 1000. / dt;
+            long a = System.nanoTime();
             cube.toCartesian(values, f.width(), f.height(), f.sunCentred(), u, notch);
+            long b = System.nanoTime();
             float[] original = FrameStack.physical(f);
             for (int i = 0; i < values.length; i++)
                 if (Float.isNaN(original[i]))
                     values[i] = Float.NaN; // the source's own mask wins
+            long c = System.nanoTime();
             ImageBuffer buffer = notch ? FrameStack.packLike(f, values) : FrameStack.packSigned(f, values, amplitude);
+            packNs += System.nanoTime() - c;
+            maskNs += c - b;
+            projectNs += b - a;
+            heldBytes += buffer.byteSize();
             out[k] = new DecodedImage(buffer, f.decoded().region());
             if (k % 4 == 0) {
                 status.accept("Fourier filter: writing " + (k + 1) + "/" + n);
                 progress.accept(0.8 + 0.2 * (k + 1) / n);
             }
         }
+        org.helioviewer.jhv.app.Log.info(timingLine(n, cube.nR, cube.nPhi, cube.nT, buildNs, filterNs, projectNs, maskNs, packNs, heldBytes));
         return out;
+    }
+
+    /**
+     * One log line per run with what HS-22 (velocity filter on the GPU) has to be judged on,
+     * measured rather than estimated: each stage's wall time, the bytes the materialised frames
+     * hold, and what the same cube would take on the GPU as an R16F array texture (2 bytes per
+     * nR x nPhi x nT cell). The NaN mask time includes reading each original frame back to physical
+     * units. Times are wall clock on whatever else the machine is doing, so run it isolated.
+     */
+    static String timingLine(int frames, int nR, int nPhi, int nT, long buildNs, long filterNs,
+                             long projectNs, long maskNs, long packNs, long heldBytes) {
+        long cubeBytes = 2L * nR * nPhi * nT;
+        return String.format(java.util.Locale.ROOT,
+                "Fourier filter timing: %d frames, grid %d x %d x %d; read and resample %.2f s, transform %.2f s, "
+                        + "back-projection %.2f s, NaN mask %.2f s, packing %.2f s; frames held %.1f MB, R16F cube would be %.1f MB",
+                frames, nR, nPhi, nT, buildNs / 1e9, filterNs / 1e9, projectNs / 1e9, maskNs / 1e9, packNs / 1e9,
+                heldBytes / 1e6, cubeBytes / 1e6);
     }
 
 

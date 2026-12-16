@@ -117,6 +117,37 @@ samples and a mix, which is what `toCartesian` does today.
   the Linux and Windows launchers ship untried, and this would be another thing untried on
   them.
 
+## Measuring before deciding (Gilly, 2026-12-16: "measure first")
+
+The 17.8 s, the per-stage split and the 8.2 GB above were measured once, on 2026-09-05; the
+roughly 5 s and 268 MB are estimates. Before any render-path change, measure the current CPU
+filter on the real movie. Every run now logs one line (`FourierJob.timingLine`, pinned by
+`FourierTimingCheck`):
+
+```
+Fourier filter timing: N frames, grid nR x nPhi x nT; read and resample .. s, transform .. s,
+back-projection .. s, NaN mask .. s, packing .. s; frames held .. MB, R16F cube would be .. MB
+```
+
+Back-projection, NaN mask (which includes reading each original frame back to physical units)
+and packing are what the GPU path would remove; "frames held" against "R16F cube would be" is
+the memory argument. Recipe, on Gilly's Mac:
+
+1. Quit everything heavy (the vault rule: benchmarks run isolated), plug in power.
+2. `ant jar && DEV_HOME=/tmp/hs22-bench extra/dev-run.sh`, so the run cannot touch `~/HFStudio`
+   but still sees the download cache.
+3. Load the PUNCH mosaic movie used on 2026-09-05 (245 frames, 4096 x 4096) or the nearest one
+   in the cache, and let every frame download first.
+4. Layer options, Sequence: radial PASS 100 to 500 km/s, Apply. Wait for "ready".
+5. Apply twice more (three runs; the first warms the caches), then turn the filter off.
+6. `grep "Fourier filter timing" /tmp/hs22-bench/HFStudio/Logs/*` and paste the three lines
+   here, with the date, the machine and the build.
+
+Decision rule to bring to Gilly with the numbers: if back-projection plus mask plus packing is
+under about half the run, or "frames held" fits comfortably in memory for the movies in use,
+stop here (the recommendation above already allows that). Otherwise the GPU path has a measured
+case. No numbers have been recorded yet.
+
 ## Recommendation
 
 Worth doing, in this order, and not before the following two questions are answered:
