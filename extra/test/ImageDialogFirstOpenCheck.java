@@ -52,22 +52,23 @@ public final class ImageDialogFirstOpenCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        if (GraphicsEnvironment.isHeadless()) {
-            System.out.println("SKIP: ImageDialogFirstOpenCheck needs a display (xvfb)");
-            return;
-        }
         Path src = Path.of("src/org/helioviewer/jhv/gui/dialog/ImageDialog.java");
         if (!Files.exists(src)) {
             System.out.println("SKIP: run from the repository root");
             return;
         }
-        Probe p = new Probe();
-        check(p.tabs.getTabCount() == 0, "JIDE leaves the tabs empty until the first pack or show");
-        p.initialize();
-        check(p.tabs.getTabCount() == 1, "initialize() builds the content");
-        p.initialize();
-        check(p.tabs.getTabCount() == 1, "initialize() twice builds it once");
-        p.dispose();
+        if (GraphicsEnvironment.isHeadless()) {
+            // A JDialog cannot be built headless; the source-order assertion below still runs.
+            System.out.println("  skip the JIDE lazy-content probe: needs a display");
+        } else {
+            Probe p = new Probe();
+            check(p.tabs.getTabCount() == 0, "JIDE leaves the tabs empty until the first pack or show");
+            p.initialize();
+            check(p.tabs.getTabCount() == 1, "initialize() builds the content");
+            p.initialize();
+            check(p.tabs.getTabCount() == 1, "initialize() twice builds it once");
+            p.dispose();
+        }
 
         String code = Files.readString(src);
         int open = code.indexOf("public void showDialog(boolean changeMode)");
