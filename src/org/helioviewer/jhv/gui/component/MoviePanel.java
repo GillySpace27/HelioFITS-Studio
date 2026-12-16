@@ -410,7 +410,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         recordDepthComboBox.setToolTipText("<html>Bits per channel <b>in the file</b>. The render is always captured at 16-bit float, "
                 + "so this is what survives being written, not what was drawn.<br><br>"
                 + "The lossy codecs stop where the standard does: H.264 at 10 bits, H.265 at 12. Sixteen is reachable only "
-                + "losslessly, in FFV1 or the PNG and EXR series, which is why an HDR video is 10 or 12 and not 16.<br><br>"
+                + "losslessly, in FFV1 or the PNG, TIFF and EXR series, which is why an HDR video is 10 or 12 and not 16.<br><br>"
                 + "For HDR, 10 bits is the broadcast standard and is not the same as 10 bits of a plain ramp: the PQ and HLG "
                 + "curves spend their code words where the eye can tell them apart, so ten bits through one of those holds "
                 + "more visible steps than ten bits of linear would.<br><br>"

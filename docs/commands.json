@@ -4207,7 +4207,8 @@
               "h265_pq",
               "ffv1",
               "png",
-              "exr"
+              "exr",
+              "tiff"
             ]
           },
           "chroma": {

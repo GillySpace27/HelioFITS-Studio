@@ -94,6 +94,14 @@ before the capture fails rather than after.
 16-bit PNG, and TIFF support is in the JDK. Wire them into the existing recording modes as
 alternatives to the video encoder.
 
+TIFF framestack **[DONE 2026-12-15, 16-bit only]**: `ExportFormat.TIFF` ("TIFF series"), written
+by `movie/TiffSeries.java` through the JDK's TIFF plugin from the same raw frames the PNG series
+hands ffmpeg: RGB, 16-bit (8 when the capture fell back to 8), Deflate, one `frameNNNN.tif` per
+frame, the embedded processing record in ImageDescription. Checked sample for sample by
+`extra/test/TiffSeriesCheck.java`. Still open: 32-bit float TIFF, which would need the float
+composite that the EXR capture reads, not this integer dump; the EXR series already carries
+that range.
+
 ### Phase 4 — EXR  **[DONE 2026-09-01]**
 
 Outcome: option 2, `movie/ExrWriter.java` (single-part scanline, half, ZIP, 31-byte names,

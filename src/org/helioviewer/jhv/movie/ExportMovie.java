@@ -691,8 +691,9 @@ public final class ExportMovie {
                 return null;
             boolean shot = mode == ViewState.RecordingMode.SHOT;
             ExportFormat format = writer.format();
-            String kind = shot ? "still" : format == ExportFormat.EXR ? "exr_series" : format == ExportFormat.PNG ? "frame_series" : "movie";
-            String media = format == ExportFormat.EXR ? "image/x-exr" : format.isSeries() || shot ? "image/png"
+            String kind = shot ? "still" : format == ExportFormat.EXR ? "exr_series" : format.isSeries() ? "frame_series" : "movie";
+            String media = format == ExportFormat.EXR ? "image/x-exr" : format == ExportFormat.TIFF && !shot ? "image/tiff"
+                    : format.isSeries() || shot ? "image/png"
                     : format.extension.endsWith(".mkv") ? "video/x-matroska" : "video/mp4";
             int frames = format == ExportFormat.EXR ? exrFrameIndex : framesQueued.get();
             ProcessingRecord.Output output = new ProcessingRecord.Output(kind, media, width, height, shot ? 1 : frames,
