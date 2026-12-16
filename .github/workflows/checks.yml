@@ -98,10 +98,8 @@ jobs:
             exit 1
           fi
 
-  # Pull requests and pushes to dev are checked on Gilly's Mac instead (extra/ci/mac-attest, the
-  # signed macos-arm64/local status), because this runner is scarce and queued for minutes. This
-  # job still runs on pushes to master and by hand, so the shipped dylib is exercised on a clean
-  # machine before a release.
+  # Runs on every push and pull request again (2026-12-15): the Mac-based replacement in
+  # extra/ci/mac-attest is on hold until Gilly has cleared it with NWRA, and is not set up.
   #
   # macOS was left out at first on the grounds that it is tested by hand every day. That was wrong
   # in one specific way: OpenJpeg.lookup() prefers /opt/homebrew/opt/openjpeg before anything else,
@@ -109,7 +107,6 @@ jobs:
   # exercised. These jobs name the shipped one outright. The setup action picks the natives jar
   # from runner.arch.
   macos-arm64:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
     runs-on: macos-latest
     timeout-minutes: 30
 
