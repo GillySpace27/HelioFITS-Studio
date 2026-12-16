@@ -259,7 +259,7 @@ public final class FITSImage {
      * {pB, pBp}, or null when either name is absent. By name, never by position.
      */
     @Nullable
-    static int[] polarPlanes(Header header) {
+    public static int[] polarPlanes(Header header) {
         List<String> labels = planeLabels(header);
         int pb = labels.indexOf("Polar_pB"), pbp = labels.indexOf("Polar_pBp");
         return pb < 0 || pbp < 0 ? null : new int[]{pb, pbp};

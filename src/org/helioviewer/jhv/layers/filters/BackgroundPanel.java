@@ -26,6 +26,7 @@ import org.helioviewer.jhv.image.ImageBuffer;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
 import org.helioviewer.jhv.io.BackgroundFiles;
 import org.helioviewer.jhv.io.Directories;
+import org.helioviewer.jhv.io.FrameBackground;
 import org.helioviewer.jhv.io.LascoBackground;
 import org.helioviewer.jhv.io.MovieBackground;
 import org.helioviewer.jhv.image.fourier.TemporalRank;
@@ -297,9 +298,11 @@ public final class BackgroundPanel {
         TemporalRank.Spec spec = statistic.getSelectedIndex() == 0 ? TemporalRank.Spec.percentile(((Number) value.getValue()).doubleValue())
                 : TemporalRank.Spec.rank(((Number) value.getValue()).intValue());
         MovieBackground.Scope kind = MovieBackground.Scope.values()[scope.getSelectedIndex()];
+        var shown = layer.getProcessingSettings().fitsParameters(); // the plane or opB the layer shows is the one to build from
+        FrameBackground.Channel channel = new FrameBackground.Channel(shown.plane(), ImageProcessingSettings.OPB.equals(shown.derived()));
         long hour = 3_600_000L;
         MovieBackground.Recipe recipe = new MovieBackground.Recipe(spec, Math.round(((Number) window.getValue()).doubleValue() * hour),
-                Math.round(((Number) stride.getValue()).doubleValue() * hour), kind);
+                Math.round(((Number) stride.getValue()).doubleValue() * hour), kind, channel);
         String id = String.format("movie_%08x", (sources.getFirst().file().getPath() + sources.size() + recipe).hashCode());
         File dir = new File(new File(Directories.FILECACHE.getFile(), "Backgrounds"), id);
         build.setEnabled(false);

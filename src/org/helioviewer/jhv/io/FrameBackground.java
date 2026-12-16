@@ -8,6 +8,8 @@ import java.util.Map;
 
 import javax.annotation.Nullable;
 
+import org.helioviewer.jhv.view.uri.FITSImage;
+
 import nom.tam.fits.BasicHDU;
 import nom.tam.fits.Fits;
 import nom.tam.fits.FitsException;
@@ -118,7 +120,21 @@ public final class FrameBackground {
         return loaded;
     }
 
+    /**
+     * Which image of the file a background is made from: a cube's plane (feedback #39: a PUNCH PTM
+     * cube is 4096 x 4096 x 3) or, with {@code opB}, the polarized brightness built from its two
+     * polarized planes, the same channel the layer shows. {@link #PLAIN} is plane 0, for a file that
+     * is one image.
+     */
+    public record Channel(int plane, boolean opB) {
+        public static final Channel PLAIN = new Channel(0, false);
+    }
+
     static Loaded read(File file) {
+        return read(file, Channel.PLAIN);
+    }
+
+    static Loaded read(File file, Channel channel) {
         try (Fits fits = new Fits(file)) {
             for (BasicHDU<?> hdu : fits.read()) {
                 ImageHDU image = hdu instanceof CompressedImageHDU c ? c.asImageHDU()
@@ -127,11 +143,25 @@ public final class FrameBackground {
                     continue;
                 Header h = image.getHeader();
                 int[] axes = image.getAxes();
-                if (axes.length != 2)
-                    throw new LascoBackground.Refused(file.getName() + " is not a single 2-D image");
-                int width = axes[1], height = axes[0];
-                float[] data = LascoBackground.flatten(image.getKernel(), width * height,
-                        h.getDoubleValue("BZERO", 0), h.getDoubleValue("BSCALE", 1), 0, 1);
+                if (axes.length < 2)
+                    throw new LascoBackground.Refused(file.getName() + " is not an image");
+                int width = axes[axes.length - 1], height = axes[axes.length - 2];
+                int planes = 1;
+                for (int d = 0; d < axes.length - 2; d++)
+                    planes *= Math.max(1, axes[d]);
+                int plane = channel.plane() < 0 || channel.plane() >= planes ? 0 : channel.plane();
+                double bzero = h.getDoubleValue("BZERO", 0), bscale = h.getDoubleValue("BSCALE", 1);
+                int[] polar = channel.opB() ? FITSImage.polarPlanes(h) : null;
+                float[] data;
+                if (polar != null) { // opB = sqrt(pB^2 + pB'^2), as the layer builds it
+                    float[] a = flatPlane(image, axes, polar[0], planes, width * height, bzero, bscale);
+                    float[] b = flatPlane(image, axes, polar[1], planes, width * height, bzero, bscale);
+                    data = a == null || b == null ? null : new float[a.length];
+                    for (int i = 0; data != null && i < a.length; i++)
+                        data[i] = (float) Math.sqrt((double) a[i] * a[i] + (double) b[i] * b[i]);
+                } else {
+                    data = flatPlane(image, axes, plane, planes, width * height, bzero, bscale);
+                }
                 if (data == null)
                     throw new LascoBackground.Refused(file.getName() + " has a pixel type that cannot be read");
                 return new Loaded(data, width, height, LocalBackground.date(h), text(h, "BUNIT"));
@@ -140,6 +170,23 @@ public final class FrameBackground {
         } catch (IOException | FitsException e) {
             throw new LascoBackground.Refused(file.getName() + " could not be read: " + e.getMessage());
         }
+    }
+
+    /** One plane of the image as scaled floats in FITS row order; the cube's slowest axis comes first in {@code axes}. */
+    @Nullable
+    private static float[] flatPlane(ImageHDU image, int[] axes, int plane, int planes, int pixels, double bzero, double bscale)
+            throws FitsException {
+        Object kernel = image.getKernel();
+        int rest = plane, stride = planes;
+        for (int d = 0; d < axes.length - 2; d++) { // plane = i3 + n3 * i4 ...: the outer array is the slowest axis
+            stride /= Math.max(1, axes[d]);
+            int i = rest / stride;
+            rest %= stride;
+            if (!(kernel instanceof Object[] outer) || i >= outer.length)
+                return null;
+            kernel = outer[i];
+        }
+        return LascoBackground.flatten(kernel, pixels, bzero, bscale, 0, 1);
     }
 
     private static String text(Header h, String key) {
