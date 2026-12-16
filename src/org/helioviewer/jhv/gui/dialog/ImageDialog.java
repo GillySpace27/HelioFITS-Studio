@@ -222,6 +222,10 @@ public final class ImageDialog extends StandardDialog implements DataSources.Lis
     }
 
     public void showDialog(boolean changeMode) {
+        // JIDE builds the content (the tabs) on the first pack() or show(), not in the constructor.
+        // Change Dataset as the very first open reached setSelectedIndex(0) with no tabs yet:
+        // feedback#38, "Index: 0, Tab count: 0". initialize() is idempotent.
+        initialize();
         setTitle(changeMode ? "Change Dataset" : "New Image Layer");
         actionButton.setText(changeMode ? "Change" : "Add");
         sourcesTree.getSelectionModel().setSelectionMode(
