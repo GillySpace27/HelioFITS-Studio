@@ -45,13 +45,15 @@ public final class MacAngleBridge {
     private static final MethodHandle EDR_POTENTIAL = downcall("jhv_metal_host_edr_potential",
             FunctionDescriptor.of(ValueLayout.JAVA_DOUBLE, ValueLayout.ADDRESS));
 
-    private static final MethodHandle MIRROR_PREPARE = downcall("jhv_mirror_prepare",
+    // The HDR projector mirror is an extra: a library built before it (the committed one can be older
+    // than these sources) must cost that feature, not the whole canvas. Null when the symbol is missing.
+    private static final MethodHandle MIRROR_PREPARE = optional("jhv_mirror_prepare",
             FunctionDescriptor.of(ValueLayout.JAVA_DOUBLE, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    private static final MethodHandle MIRROR_HEADROOM = downcall("jhv_mirror_headroom",
+    private static final MethodHandle MIRROR_HEADROOM = optional("jhv_mirror_headroom",
             FunctionDescriptor.of(ValueLayout.JAVA_DOUBLE));
-    private static final MethodHandle MIRROR_POTENTIAL = downcall("jhv_mirror_potential",
+    private static final MethodHandle MIRROR_POTENTIAL = optional("jhv_mirror_potential",
             FunctionDescriptor.of(ValueLayout.JAVA_DOUBLE));
-    private static final MethodHandle MIRROR_PRESENT = downcall("jhv_mirror_present",
+    private static final MethodHandle MIRROR_PRESENT = optional("jhv_mirror_present",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
                     ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
                     ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
@@ -176,6 +178,8 @@ public final class MacAngleBridge {
     // Make a projector window's layer an EDR layer; returns its screen's potential headroom
     // (above 1: that screen can show HDR now).
     public static double mirrorPrepare(long layer, int displayId) {
+        if (MIRROR_PREPARE == null || MIRROR_HEADROOM == null || MIRROR_POTENTIAL == null || MIRROR_PRESENT == null)
+            return 1; // no mirror in this library: HdrMirror falls back to the SDR one
         return call("Failed to prepare the projector mirror layer",
                 () -> (double) MIRROR_PREPARE.invokeExact(MemorySegment.ofAddress(layer), displayId));
     }
@@ -208,6 +212,10 @@ public final class MacAngleBridge {
         } catch (Throwable t) {
             throw new RuntimeException(what, t);
         }
+    }
+
+    private static MethodHandle optional(String symbol, FunctionDescriptor descriptor) {
+        return LOOKUP.find(symbol).map(function -> LINKER.downcallHandle(function, descriptor)).orElse(null);
     }
 
     private static MethodHandle downcall(String symbol, FunctionDescriptor descriptor) {

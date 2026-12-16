@@ -3,6 +3,12 @@
 
 Each new entry ends with a `[docs: ...]` pointer to where it is documented (`release/RELEASING.md`, "Docs pointers in the changelog"); the app and the release notes hide them.
 
+## HelioFITS Studio 0.9.5 (unreleased)
+
+### Fixed
+- Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer. [docs: none]
+- macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror. [docs: none]
+
 ## HelioFITS Studio 0.9.4 (pre-release, 2026-11-26)
 
 Includes the changes prepared as 0.9.3, which was never released. They are listed separately below; the git tag snapshot/0.9.3 marks that state.
