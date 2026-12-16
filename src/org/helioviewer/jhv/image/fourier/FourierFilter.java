@@ -140,11 +140,12 @@ public final class FourierFilter {
             }
         }
 
+        Thread job = Thread.currentThread(); // Cancel interrupts it; the pool's workers are never interrupted
         ParallelRange.run(cube.nSlices, (from, to) -> {
             float[] re = new float[nInnerP * nTp], im = new float[nInnerP * nTp];
             double[] lpos = new double[SPECTRUM_BINS], lneg = new double[SPECTRUM_BINS];
             for (int s = from; s < to; s++) {
-                if (Thread.currentThread().isInterrupted())
+                if (job.isInterrupted())
                     return;
                 float[] d = cube.data[s];
                 java.util.Arrays.fill(re, 0);

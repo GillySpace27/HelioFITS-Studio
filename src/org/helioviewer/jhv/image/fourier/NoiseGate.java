@@ -393,6 +393,7 @@ public final class NoiseGate {
         boolean shot = p.model() == NoiseGateParams.Model.SHOT;
         double gamma = p.gamma();
         int rowsPerPhase = (H - n) / n + 1; // y starts y0 = phase * stride + row * n
+        Thread job = Thread.currentThread(); // Cancel interrupts it; the pool's workers are never interrupted
         for (int phase = 0; phase < 4; phase++) {
             int ph = phase;
             ParallelRange.run(rowsPerPhase, (from, to) -> {
@@ -401,7 +402,7 @@ public final class NoiseGate {
                     int y0 = ph * stride + row * n;
                     if (y0 + n > H)
                         continue;
-                    if (Thread.currentThread().isInterrupted())
+                    if (job.isInterrupted())
                         return;
                     for (int x0 = 0; x0 + n <= W; x0 += stride) {
                         thresholdAt(noise, radial, x0 + n / 2., y0 + n / 2., thr);
