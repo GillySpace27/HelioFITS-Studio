@@ -286,6 +286,15 @@ public class J2KView extends BaseView {
         }
     }
 
+    private static final int PREFETCH_AHEAD = 6;
+    private static final int PREFETCH_QUEUE_MAX = 32;
+    private static final java.util.concurrent.ExecutorService j2kPrefetchPool = AppThread.createIdleExecutor(
+            "J2K-Prefetch", Math.max(1, org.helioviewer.jhv.thread.DecodePool.width() / 2));
+    private static final java.util.Set<J2KDecodeKey> j2kPrefetching = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private int lastDecodedFrame = -1;
+    private int playbackStep = 1;
+
     @Override
     public void decode(Position viewpoint, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
         J2KParams.Decode decodeParams = getDecodeParams(targetFrame, pixFactor, factor);
@@ -302,9 +311,70 @@ public class J2KView extends BaseView {
             // Mark running decodes stale before publishing this cached result.
             executor.invalidate();
             sendDataToHandler(decodeParams.frame, viewpoint, image, decodeParams.level, () -> sameFilter(key));
-            return;
+        } else {
+            submitDecode(decodeParams, viewpoint, cacheResult);
         }
-        submitDecode(decodeParams, viewpoint, cacheResult);
+        prefetchAhead(decodeParams.frame, pixFactor, factor);
+    }
+
+    // Lookahead decode for already-arrived J2K/JPX frames in the playhead's direction so playback
+    // hits ImageBufferCache instead of stalling one frame at a time. Never triggers network fetches.
+    private void prefetchAhead(int currentFrame, double pixFactor, float factor) {
+        if (maxFrame <= 0)
+            return;
+        int frames = maxFrame + 1;
+        if (lastDecodedFrame >= 0 && currentFrame != lastDecodedFrame)
+            playbackStep = Math.floorMod(currentFrame - lastDecodedFrame, frames) <= frames / 2 ? 1 : -1;
+        lastDecodedFrame = currentFrame;
+
+        int limit = Math.min(PREFETCH_AHEAD, maxFrame);
+        org.helioviewer.jhv.image.ImageFilter.Type filterType = processingSettings.getFilter();
+        org.helioviewer.jhv.image.FilterChain chain = processingSettings.getFilterChain();
+        OpjSource opjSource = source.source();
+        if (opjSource == null)
+            return;
+
+        for (int i = 1; i <= limit; i++) {
+            if (j2kPrefetching.size() >= PREFETCH_QUEUE_MAX)
+                break;
+            int nextFrame = Math.floorMod(currentFrame + playbackStep * i, frames);
+            if (nextFrame > source.getPartialUntil())
+                continue;
+            J2KParams.Decode nextParams = getDecodeParams(nextFrame, pixFactor, factor);
+            AtomicBoolean st = source.getFrameStatus(nextFrame, nextParams.level);
+            if (st == null || !st.get())
+                continue;
+            J2KDecodeKey prefKey = new J2KDecodeKey(serial, nextParams, filterType, chain);
+            if (ImageBufferCache.get(prefKey) != null || !j2kPrefetching.add(prefKey))
+                continue;
+            ResolutionSet resSet = source.resolutionSet(nextFrame);
+            if (resSet == null) {
+                j2kPrefetching.remove(prefKey);
+                continue;
+            }
+            int numComps = resSet.numComps;
+            ResolutionSet.Level resolution = getResolutionLevel(nextFrame, nextParams.level);
+            OpjDecoder decoder = new OpjDecoder(opjSource, nextParams, numComps, filterType, chain, metaData[nextFrame],
+                    resolution.factorX(), resolution.factorY());
+            try {
+                j2kPrefetchPool.execute(() -> {
+                    try {
+                        if (ImageBufferCache.get(prefKey) == null) {
+                            DecodedImage decoded = decoder.call();
+                            if (!decoded.imageBuffer().isProvisional())
+                                ImageBufferCache.put(prefKey, decoded);
+                        }
+                    } catch (RuntimeException ignored) {
+                        // On-demand decode will retry and report if needed.
+                    } finally {
+                        j2kPrefetching.remove(prefKey);
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                j2kPrefetching.remove(prefKey);
+                break;
+            }
+        }
     }
 
     /** Level 0 and the full-resolution data complete: a level-0 decode on incomplete JPIP data still publishes. */

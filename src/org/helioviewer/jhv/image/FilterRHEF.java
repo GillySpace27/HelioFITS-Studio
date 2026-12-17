@@ -30,6 +30,18 @@ class FilterRHEF implements ImageFilter.Algorithm {
     /** Which annulus each pixel is in, and the pixels grouped by annulus: what both paths rank over. */
     private record Annuli(int numBins, int[] offset, int[] order) {}
 
+    private record AnnuliKey(int width, int height, long pixX, long pixY, long llx, long lly) {}
+
+    // Small soft-referenced 2-entry LRU so consecutive movie frames with identical geometry reuse
+    // the exact annulus partition instead of allocating 32-128 MiB and running millions of sqrts per frame.
+    private static final java.util.LinkedHashMap<AnnuliKey, java.lang.ref.SoftReference<Annuli>> ANNULI_CACHE =
+            new java.util.LinkedHashMap<>(4, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<AnnuliKey, java.lang.ref.SoftReference<Annuli>> eldest) {
+                    return size() > 2;
+                }
+            };
+
     private Annuli annuli(int width, int height) {
         // Buffer geometry in physical units; the region origin sits at the Sun center.
         // Without a region, assume the Sun at the image center with pixel units.
@@ -45,6 +57,14 @@ class FilterRHEF implements ImageFilter.Algorithm {
             pixY = region.height / height;
             llx = region.llx;
             lly = region.lly;
+        }
+        AnnuliKey key = new AnnuliKey(width, height, Double.doubleToLongBits(pixX), Double.doubleToLongBits(pixY),
+                Double.doubleToLongBits(llx), Double.doubleToLongBits(lly));
+        synchronized (ANNULI_CACHE) {
+            java.lang.ref.SoftReference<Annuli> ref = ANNULI_CACHE.get(key);
+            Annuli cached = ref != null ? ref.get() : null;
+            if (cached != null)
+                return cached;
         }
         double invBinWidth = 1 / Math.min(pixX, pixY); // ~1-pixel-wide annuli
 
@@ -101,7 +121,11 @@ class FilterRHEF implements ImageFilter.Algorithm {
                     order[cursor[binOf[i]]++] = i;
             }
         });
-        return new Annuli(numBins, offset, order);
+        Annuli built = new Annuli(numBins, offset, order);
+        synchronized (ANNULI_CACHE) {
+            ANNULI_CACHE.put(key, new java.lang.ref.SoftReference<>(built));
+        }
+        return built;
     }
 
     private static final int PROCESSORS = Runtime.getRuntime().availableProcessors();
@@ -286,6 +310,116 @@ class FilterRHEF implements ImageFilter.Algorithm {
             }
         });
         return out;
+    }
+
+    /**
+     * Direct half-float-to-ShortBuffer RHEF path: produces the exact same clamped [0, 1] half-float
+     * buffer as {@code fromFloats(filterHalf(halves))} without allocating a 16-64 MiB intermediate
+     * {@code float[]} or converting millions of pixels twice.
+     */
+    void filterHalfToBuffer(short[] halves, int width, int height, java.nio.ShortBuffer dst) {
+        int length = width * height;
+        short zeroHalf = Float.floatToFloat16(0f);
+        short oneHalf = Float.floatToFloat16(1f);
+        // Clamp non-ranked pixels to [0, 1] in half-float, matching ImageBuffer.fromFloats.
+        ParallelRange.run(height, (from, to) -> {
+            short[] row = new short[width];
+            for (int y = from; y < to; y++) {
+                int base = y * width;
+                for (int x = 0; x < width; x++) {
+                    short h = halves[base + x];
+                    int bits = h & 0xFFFF;
+                    // Positive finite in [0, 1]: 0x0000..0x3C00; > 1 or +Inf: 0x3C01..0x7C00;
+                    // NaN: (bits & 0x7FFF) > 0x7C00 (preserved as NaN, matching Math.clamp); negative: clamped to 0.
+                    if (bits <= 0x3C00)
+                        row[x] = h;
+                    else if (bits <= 0x7C00)
+                        row[x] = oneHalf;
+                    else if ((bits & 0x7FFF) > 0x7C00)
+                        row[x] = h;
+                    else
+                        row[x] = zeroHalf;
+                }
+                dst.put(base, row, 0, width);
+            }
+        });
+        if (width < 1 || height < 1)
+            return;
+
+        Annuli a = annuli(width, height);
+        int numBins = a.numBins();
+        int[] offset = a.offset();
+        int[] order = a.order();
+
+        int parts = Math.min(PROCESSORS * 4, numBins);
+        int[] firstBin = new int[parts + 1];
+        for (int k = 1, bin = 0; k < parts; k++) {
+            long target = (long) length * k / parts;
+            while (bin < numBins && offset[bin] < target)
+                bin++;
+            firstBin[k] = bin;
+        }
+        firstBin[parts] = numBins;
+
+        ParallelRange.run(parts, (from, to) -> {
+            int[] counts = new int[1 << 16];
+            short[] rankHalf = new short[1 << 16];
+            long[] present = new long[1 << 10];
+            short[] ring = new short[0];
+            for (int k = from; k < to; k++) {
+                for (int bin = firstBin[k]; bin < firstBin[k + 1]; bin++) {
+                    int lo = offset[bin];
+                    int hi = offset[bin + 1];
+                    if (hi - lo < MIN_BIN_COUNT)
+                        continue;
+                    if (ring.length < hi - lo)
+                        ring = new short[hi - lo];
+
+                    int n = 0, minWord = Integer.MAX_VALUE, maxWord = -1;
+                    for (int j = lo; j < hi; j++) {
+                        short h = halves[order[j]];
+                        ring[j - lo] = h;
+                        int bits = h & 0xFFFF;
+                        if (((bits - 1) & 0xFFFF) >= 0x7C00)
+                            continue;
+                        if (counts[bits]++ == 0) {
+                            int w = bits >>> 6;
+                            present[w] |= 1L << bits;
+                            minWord = Math.min(minWord, w);
+                            maxWord = Math.max(maxWord, w);
+                        }
+                        n++;
+                    }
+
+                    boolean rank = n >= MIN_BIN_COUNT;
+                    float invRange = 1f / (n - 1);
+                    int cumulative = 0;
+                    for (int w = minWord; w <= maxWord; w++) {
+                        long word = present[w];
+                        present[w] = 0;
+                        while (word != 0) {
+                            int bits = w << 6 | Long.numberOfTrailingZeros(word);
+                            word &= word - 1;
+                            int c = counts[bits];
+                            counts[bits] = 0;
+                            if (rank) {
+                                float r = .5f * (2 * cumulative + c - 1) * invRange;
+                                rankHalf[bits] = Float.floatToFloat16(Math.clamp(r, 0f, 1f));
+                                cumulative += c;
+                            }
+                        }
+                    }
+                    if (!rank)
+                        continue;
+
+                    for (int j = lo; j < hi; j++) {
+                        int bits = ring[j - lo] & 0xFFFF;
+                        if (((bits - 1) & 0xFFFF) < 0x7C00)
+                            dst.put(order[j], rankHalf[bits]);
+                    }
+                }
+            }
+        });
     }
 
 }

@@ -35,29 +35,29 @@ public class GLSLImage {
 
     private final ImageDisplaySettings settings;
 
-    private GLStreamingTexture2D tex;
-    private GLStreamingTexture2D diffTex;
+    private int mainTexId = -1;
+    private int diffTexId = -1;
     private GLStreamingTexture2D maskTex;
     private GLTexture lutTex;
 
     private LUT lastLut;
     private boolean lastInverted;
     private DetectorMask uploadedMask = DetectorMask.NONE;
-    private ImageBuffer uploadedImageBuffer;
-    private ImageBuffer uploadedDiffBuffer;
+    private long uploadedImageId = -1;
+    private long uploadedDiffId = -1;
 
     public GLSLImage(ImageDisplaySettings _settings) {
         settings = _settings;
     }
 
     public void streamImages(ImageBuffer imageBuffer, @Nullable ImageBuffer differenceBuffer) {
-        if (uploadedImageBuffer != imageBuffer) {
-            tex.upload(imageBuffer);
-            uploadedImageBuffer = imageBuffer;
-        }
-        if (differenceBuffer != null && uploadedDiffBuffer != differenceBuffer) {
-            diffTex.upload(differenceBuffer);
-            uploadedDiffBuffer = differenceBuffer;
+        GLTextureCache cache = GLTextureCache.instance();
+        int keepDiff = differenceBuffer != null && uploadedDiffId == differenceBuffer.id ? diffTexId : -1;
+        mainTexId = cache.ensureUploaded(imageBuffer, GL.NEAREST, keepDiff);
+        uploadedImageId = imageBuffer.id;
+        if (differenceBuffer != null) {
+            diffTexId = cache.ensureUploaded(differenceBuffer, GL.NEAREST, mainTexId);
+            uploadedDiffId = differenceBuffer.id;
         }
     }
 
@@ -178,9 +178,9 @@ public class GLSLImage {
             return; // the legend binds its own ramp on unit ZERO and a blank mask on unit THREE
         applyMask(metaData.getDetectorMask());
         maskTex.bind();
-        tex.bind();
+        GLTextureCache.bind(GLTexture.Unit.ZERO, mainTexId);
         if (cmp || settings.getDifferenceMode() != DifferenceMode.None)
-            diffTex.bind();
+            GLTextureCache.bind(GLTexture.Unit.TWO, diffTexId);
     }
 
     private void applyLUT(boolean compare) {
@@ -215,16 +215,14 @@ public class GLSLImage {
     }
 
     public void init() {
-        if (tex != null)
+        if (lutTex != null)
             return;
         try {
             // Image pixels are never interpolated: what is drawn are the samples the data has. A
             // smoothing filter invents values between them, and faint small-scale coronal
             // structure is exactly what an invented value imitates. It also keeps a categorical
             // LUT from ever sampling a blended half-index between two category IDs.
-            tex = new GLStreamingTexture2D(GLTexture.Unit.ZERO, GL.NEAREST);
             lutTex = new GLTexture(GL.TEXTURE_2D, GLTexture.Unit.ONE);
-            diffTex = new GLStreamingTexture2D(GLTexture.Unit.TWO, GL.NEAREST);
             maskTex = new GLStreamingTexture2D(GLTexture.Unit.THREE, GL.NEAREST);
             maskTex.upload(uploadedMask.getImageBuffer());
         } catch (RuntimeException | Error e) {
@@ -234,20 +232,16 @@ public class GLSLImage {
     }
 
     public void dispose() {
-        if (tex != null)
-            tex.delete();
         if (lutTex != null)
             lutTex.delete();
-        if (diffTex != null)
-            diffTex.delete();
         if (maskTex != null)
             maskTex.delete();
-        tex = null;
+        mainTexId = -1;
+        diffTexId = -1;
         lutTex = null;
-        diffTex = null;
         maskTex = null;
-        uploadedImageBuffer = null;
-        uploadedDiffBuffer = null;
+        uploadedImageId = -1;
+        uploadedDiffId = -1;
         uploadedMask = DetectorMask.NONE;
         lastLut = null;
     }

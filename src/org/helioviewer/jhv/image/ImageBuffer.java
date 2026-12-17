@@ -61,6 +61,84 @@ public final class ImageBuffer {
     }
 
     private static final Cleaner cleaner = Cleaner.create();
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_ID = new java.util.concurrent.atomic.AtomicLong();
+    private static final NativePool NATIVE_POOL = new NativePool();
+
+    /**
+     * Small size-bucketed slab pool for native ImageBuffer allocations. Reusing recently freed
+     * buffers avoids macOS MALLOC_LARGE mmap/munmap page-fault storms (~1.2 ms per 32 MiB frame)
+     * during streaming playback and filter changes, while staying under a tight byte cap and
+     * draining completely on {@link ImageBufferCache#clear()}.
+     */
+    private static final class NativePool {
+        private static final int MAX_PER_SIZE = 4;
+        private static final long MAX_BYTES = maxBytes();
+        private final java.util.HashMap<Integer, long[]> buckets = new java.util.HashMap<>();
+        private final java.util.HashMap<Integer, Integer> counts = new java.util.HashMap<>();
+        private long pooledBytes;
+
+        private static long maxBytes() {
+            String prop = System.getProperty("jhv.nativePoolMB");
+            if (prop != null && !prop.isBlank()) {
+                try {
+                    long mb = Long.parseLong(prop.trim());
+                    return mb <= 0 ? 0L : mb << 20;
+                } catch (RuntimeException ignored) {
+                }
+            }
+            return 128L << 20; // 128 MiB cap: holds 4 x 4K Gray16F frames without inflating RSS
+        }
+
+        synchronized long borrow(int byteSize) {
+            if (MAX_BYTES <= 0 || byteSize <= 0)
+                return 0L;
+            Integer count = counts.get(byteSize);
+            if (count == null || count <= 0)
+                return 0L;
+            int next = count - 1;
+            long[] stack = buckets.get(byteSize);
+            long addr = stack[next];
+            stack[next] = 0L;
+            counts.put(byteSize, next);
+            pooledBytes -= byteSize;
+            return addr;
+        }
+
+        synchronized boolean release(long addr, int byteSize) {
+            if (addr == 0L || byteSize <= 0 || MAX_BYTES <= 0 || byteSize > MAX_BYTES)
+                return false;
+            if (pooledBytes + byteSize > MAX_BYTES)
+                return false;
+            int count = counts.getOrDefault(byteSize, 0);
+            if (count >= MAX_PER_SIZE)
+                return false;
+            long[] stack = buckets.computeIfAbsent(byteSize, k -> new long[MAX_PER_SIZE]);
+            stack[count] = addr;
+            counts.put(byteSize, count + 1);
+            pooledBytes += byteSize;
+            return true;
+        }
+
+        synchronized void drain() {
+            for (var entry : buckets.entrySet()) {
+                int count = counts.getOrDefault(entry.getKey(), 0);
+                long[] stack = entry.getValue();
+                for (int i = 0; i < count; i++) {
+                    if (stack[i] != 0L) {
+                        MemoryUtil.nmemFree(stack[i]);
+                        stack[i] = 0L;
+                    }
+                }
+            }
+            buckets.clear();
+            counts.clear();
+            pooledBytes = 0;
+        }
+    }
+
+    static void drainNativePool() {
+        NATIVE_POOL.drain();
+    }
 
     public enum Format {
         Gray8(1), Gray16F(2), RGBA32(4);
@@ -72,6 +150,7 @@ public final class ImageBuffer {
         }
     }
 
+    public final long id = NEXT_ID.incrementAndGet();
     public final int width;
     public final int height;
     public final Format format;
@@ -132,39 +211,95 @@ public final class ImageBuffer {
         return measuredLevels >= 0;
     }
 
+    /** Record an already-known level count (e.g. from a StreamStore header), avoiding a disk page-fault scan. */
+    public void setMeasuredLevels(int levels) {
+        if (levels >= 0)
+            measuredLevels = levels;
+    }
+
     public int measuredLevels() {
         if (measuredLevels < 0)
             measuredLevels = countLevels();
         return measuredLevels;
     }
 
+    private static final int SAMPLE_BLOCK = 16; // 32 bytes for Gray16F: half a cache line, cuts random TLB/cache misses 16x
+
     private int countLevels() {
         switch (format) {
             case Gray16F -> {
                 ShortBuffer shorts = (ShortBuffer) buffer;
                 int limit = Math.min(width * height, shorts.limit());
-                boolean[] seen = new boolean[1 << 16]; // half-float bit patterns, so exact and small
+                if (limit <= 0)
+                    return 0;
+                long[] seen = new long[1 << 10]; // 8 KiB L1-resident bitset over all 65536 half-float bit patterns
                 int distinct = 0;
-                for (int i = 0, at = 0, n = sampleCount(limit); i < n; i++, at = nextSample(at, limit)) {
-                    int bits = shorts.get(at) & 0xFFFF;
-                    if (!seen[bits]) {
-                        seen[bits] = true;
-                        distinct++;
+                if (limit <= MAX_SAMPLES) {
+                    for (int i = 0; i < limit; i++) {
+                        int bits = shorts.get(i) & 0xFFFF;
+                        int word = bits >>> 6;
+                        long mask = 1L << bits;
+                        if ((seen[word] & mask) == 0L) {
+                            seen[word] |= mask;
+                            distinct++;
+                        }
                     }
+                    return distinct;
+                }
+                int blocks = MAX_SAMPLES / SAMPLE_BLOCK;
+                int step = limit % SAMPLE_STEP == 0 ? SAMPLE_BLOCK : SAMPLE_STEP % limit;
+                for (int b = 0, at = 0; b < blocks; b++) {
+                    int end = Math.min(at + SAMPLE_BLOCK, limit);
+                    for (int idx = at; idx < end; idx++) {
+                        int bits = shorts.get(idx) & 0xFFFF;
+                        int word = bits >>> 6;
+                        long mask = 1L << bits;
+                        if ((seen[word] & mask) == 0L) {
+                            seen[word] |= mask;
+                            distinct++;
+                        }
+                    }
+                    at += step;
+                    if (at >= limit)
+                        at -= limit;
                 }
                 return distinct;
             }
             case Gray8 -> {
                 ByteBuffer bytes = (ByteBuffer) buffer;
                 int limit = Math.min(width * height, bytes.limit());
-                boolean[] seen = new boolean[1 << 8];
+                if (limit <= 0)
+                    return 0;
+                long[] seen = new long[4]; // 256 bits
                 int distinct = 0;
-                for (int i = 0, at = 0, n = sampleCount(limit); i < n; i++, at = nextSample(at, limit)) {
-                    int v = bytes.get(at) & 0xFF;
-                    if (!seen[v]) {
-                        seen[v] = true;
-                        distinct++;
+                if (limit <= MAX_SAMPLES) {
+                    for (int i = 0; i < limit; i++) {
+                        int v = bytes.get(i) & 0xFF;
+                        int word = v >>> 6;
+                        long mask = 1L << v;
+                        if ((seen[word] & mask) == 0L) {
+                            seen[word] |= mask;
+                            distinct++;
+                        }
                     }
+                    return distinct;
+                }
+                int blocks = MAX_SAMPLES / SAMPLE_BLOCK;
+                int step = limit % SAMPLE_STEP == 0 ? SAMPLE_BLOCK : SAMPLE_STEP % limit;
+                for (int b = 0, at = 0; b < blocks; b++) {
+                    int end = Math.min(at + SAMPLE_BLOCK, limit);
+                    for (int idx = at; idx < end; idx++) {
+                        int v = bytes.get(idx) & 0xFF;
+                        int word = v >>> 6;
+                        long mask = 1L << v;
+                        if ((seen[word] & mask) == 0L) {
+                            seen[word] |= mask;
+                            distinct++;
+                        }
+                    }
+                    at += step;
+                    if (at >= limit)
+                        at -= limit;
                 }
                 return distinct;
             }
@@ -173,17 +308,6 @@ public final class ImageBuffer {
                 return 0;
             }
         }
-    }
-
-    private static int sampleCount(int limit) {
-        return Math.max(0, Math.min(limit, MAX_SAMPLES));
-    }
-
-    private static int nextSample(int at, int limit) {
-        // Coprime with limit except when limit is a multiple of the prime, where the walk would
-        // revisit one index forever; a contiguous run is the honest fallback there.
-        int step = limit % SAMPLE_STEP == 0 ? 1 : SAMPLE_STEP % limit;
-        return (at + step) % limit;
     }
 
     public static ImageBuffer fromBytes(int width, int height, Format format, byte[] data) {
@@ -203,6 +327,11 @@ public final class ImageBuffer {
             throw new IllegalArgumentException("Only Gray16F image buffers can be created from half-float data");
         if (canUseDirectBuffer(format, filter))
             return new ImageBuffer(width, height, format, allocateFrom(data));
+        if (filter.supportsDirectHalf()) {
+            ImageBuffer direct = allocate(width, height, Format.Gray16F);
+            filter.applyDirectHalf(data, width, height, (ShortBuffer) direct.buffer);
+            return direct;
+        }
         return fromFloats(width, height, filter.apply(data, width, height));
     }
 
@@ -249,7 +378,8 @@ public final class ImageBuffer {
         height = _height;
         format = _format;
         buffer = _buffer;
-        cleanable = cleaner.register(buffer, new BufferState(address));
+        int bytes = address == 0L ? 0 : byteSize(_width, _height, _format);
+        cleanable = cleaner.register(buffer, new BufferState(address, bytes));
     }
 
     public int byteSize() {
@@ -321,6 +451,11 @@ public final class ImageBuffer {
         explicitFreeProtected = false;
     }
 
+    /** Release a transient buffer that was never published to a layer or cache (e.g. replaced by a mapped copy). */
+    public void releaseTransient() {
+        free();
+    }
+
     boolean free() {
         if (explicitFreeProtected)
             return false;
@@ -387,37 +522,51 @@ public final class ImageBuffer {
     }
 
     private static final class BufferState implements Runnable {
-        private long address;
+        private final java.util.concurrent.atomic.AtomicLong address;
+        private final int byteSize;
 
-        private BufferState(long _address) {
-            address = _address;
+        private BufferState(long _address, int _byteSize) {
+            address = new java.util.concurrent.atomic.AtomicLong(_address);
+            byteSize = _byteSize;
         }
 
         @Override
         public void run() {
-            if (address == 0)
+            long addr = address.getAndSet(0L);
+            if (addr == 0L)
                 return;
-            MemoryUtil.nmemFree(address);
-            address = 0;
+            if (!NATIVE_POOL.release(addr, byteSize))
+                MemoryUtil.nmemFree(addr);
         }
+    }
+
+    private static ByteBuffer allocBytes(int byteSize) {
+        long addr = NATIVE_POOL.borrow(byteSize);
+        return addr != 0L ? MemoryUtil.memByteBuffer(addr, byteSize) : MemoryUtil.memAlloc(byteSize);
+    }
+
+    private static ShortBuffer allocShorts(int shortCount) {
+        int byteSize = Math.multiplyExact(shortCount, Short.BYTES);
+        long addr = NATIVE_POOL.borrow(byteSize);
+        return addr != 0L ? MemoryUtil.memShortBuffer(addr, shortCount) : MemoryUtil.memAllocShort(shortCount);
     }
 
     private static ImageBuffer allocate(int width, int height, Format format) {
         int byteSize = byteSize(width, height, format);
         return switch (format) {
-            case Gray8, RGBA32 -> new ImageBuffer(width, height, format, MemoryUtil.memAlloc(byteSize));
-            case Gray16F -> new ImageBuffer(width, height, format, MemoryUtil.memAllocShort(byteSize / Short.BYTES));
+            case Gray8, RGBA32 -> new ImageBuffer(width, height, format, allocBytes(byteSize));
+            case Gray16F -> new ImageBuffer(width, height, format, allocShorts(byteSize / Short.BYTES));
         };
     }
 
     private static ByteBuffer allocateFrom(byte[] data) {
-        ByteBuffer buffer = MemoryUtil.memAlloc(data.length);
+        ByteBuffer buffer = allocBytes(data.length);
         buffer.put(data);
         return buffer.flip();
     }
 
     private static ShortBuffer allocateFrom(short[] data) {
-        ShortBuffer buffer = MemoryUtil.memAllocShort(data.length);
+        ShortBuffer buffer = allocShorts(data.length);
         buffer.put(data);
         return buffer.flip();
     }

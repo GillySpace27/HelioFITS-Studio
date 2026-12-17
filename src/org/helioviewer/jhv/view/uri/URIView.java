@@ -46,6 +46,9 @@ public final class URIView extends BaseView {
     private final List<String> planes;
     private final int sourceWidth;
     private final int sourceHeight;
+    private final String absolutePath;
+    @Nullable
+    private volatile DecodeKey cachedKey;
     // The block factor the last decode resolved (Pixel sampling, plan D): 1 is the full grid.
     private volatile int blockFactor = 1;
     private final boolean eightBit; // FITS BITPIX 8: never reduced (plan D), so its frames are the full grid
@@ -56,6 +59,7 @@ public final class URIView extends BaseView {
         try {
             MetaData m;
             File file = dataUri.file();
+            absolutePath = file.getAbsolutePath();
             SourceInfo info = hasFITS() ? FITSImage.readInfo(file, _processingSettings.fitsParameters().plane(),
                     _processingSettings.fitsParameters().subtractBackground(), _processingSettings.fitsParameters().background(),
                     _processingSettings.fitsParameters().derived()) : GenericImage.readInfo(file);
@@ -116,8 +120,7 @@ public final class URIView extends BaseView {
     @Override
     public void prefetch(@Nullable ClipSet.Range range) {
         ClipSet.Range fixed = fixedRange;
-        DecodeKey key = new DecodeKey(dataUri, processingSettings.getFilter(), processingSettings.getFilterChain(), hasFITS() ? processingSettings.fitsParameters() : null,
-                hasFITS() ? (fixed != null ? fixed : range) : null, blockFactor);
+        DecodeKey key = keyFor(hasFITS() ? (fixed != null ? fixed : range) : null);
         if (cached(key) != null || prefetching.size() >= PREFETCH_QUEUE_MAX || !prefetching.add(key))
             return;
         prefetchPool.execute(() -> {
@@ -208,8 +211,23 @@ public final class URIView extends BaseView {
                              @Nullable ClipSet.Range clipRange, int blockFactor) {}
 
     private DecodeKey decodeKey() {
+        return keyFor(clipRange);
+    }
+
+    private DecodeKey keyFor(@Nullable ClipSet.Range range) {
+        ImageFilter.Type filter = processingSettings.getFilter();
+        FilterChain chain = processingSettings.getFilterChain();
         ImageProcessingSettings.FITSParameters data = hasFITS() ? processingSettings.fitsParameters() : null;
-        return new DecodeKey(dataUri, processingSettings.getFilter(), processingSettings.getFilterChain(), data, clipRange, blockFactor);
+        int factor = blockFactor;
+        DecodeKey cur = cachedKey;
+        if (cur != null && cur.filter() == filter && cur.blockFactor() == factor
+                && cur.chain().equals(chain)
+                && java.util.Objects.equals(cur.fitsData(), data)
+                && java.util.Objects.equals(cur.clipRange(), range))
+            return cur;
+        DecodeKey next = new DecodeKey(dataUri, filter, chain, data, range, factor);
+        cachedKey = next;
+        return next;
     }
 
     /**
@@ -267,7 +285,7 @@ public final class URIView extends BaseView {
      */
     private boolean streamed(DecodeKey key) {
         return hasFITS() && key.filter() == ImageFilter.Type.None && key.chain() == FilterChain.EMPTY && key.blockFactor() == 1
-                && StreamStore.isStreaming(key.uri().file());
+                && StreamStore.isStreaming(absolutePath);
     }
 
     @Override
@@ -297,7 +315,12 @@ public final class URIView extends BaseView {
             if (stored != null)
                 return stored;
             DecodedImage fresh = decodeFile(key, filter, file);
-            return StreamStore.storable(fresh.imageBuffer()) ? StreamStore.store(dir, name, fresh, imageRegion, key.fitsData()) : fresh;
+            if (!StreamStore.storable(fresh.imageBuffer()))
+                return fresh;
+            DecodedImage mapped = StreamStore.store(dir, name, fresh, imageRegion, key.fitsData());
+            if (mapped != fresh)
+                fresh.imageBuffer().releaseTransient();
+            return mapped;
         }
         return decodeFile(key, filter, file);
     }

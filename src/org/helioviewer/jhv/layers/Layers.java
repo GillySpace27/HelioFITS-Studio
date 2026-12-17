@@ -44,6 +44,8 @@ public final class Layers {
     }
 
     private static final ArrayList<Listener> listeners = new ArrayList<>();
+    private static final java.util.concurrent.atomic.AtomicReference<Listener[]> listenerSnapshot =
+            new java.util.concurrent.atomic.AtomicReference<>(new Listener[0]);
 
     private static final NullImageLayer nullImageLayer = new NullImageLayer(NullView.create(TimeUtils.START.milli - 2 * TimeUtils.DAY_IN_MILLIS, TimeUtils.START.milli,
             TimeUtils.defaultCadence(TimeUtils.START.milli - 2 * TimeUtils.DAY_IN_MILLIS, TimeUtils.START.milli)));
@@ -233,7 +235,7 @@ public final class Layers {
      * Iterates a copy, so a listener that registers another one while being told is also safe.
      */
     private static void tell(java.util.function.Consumer<Listener> event) {
-        for (Listener listener : List.copyOf(listeners)) {
+        for (Listener listener : listenerSnapshot.get()) {
             try {
                 event.accept(listener);
             } catch (RuntimeException e) {
@@ -472,8 +474,10 @@ public final class Layers {
     }
 
     public static void addListener(Listener listener) {
-        if (!listeners.contains(listener))
+        if (!listeners.contains(listener)) {
             listeners.add(listener);
+            listenerSnapshot.set(listeners.toArray(Listener[]::new));
+        }
     }
 
     public static void dispose() {

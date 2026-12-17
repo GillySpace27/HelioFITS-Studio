@@ -81,10 +81,15 @@ public final class LayerOptionSections implements Layers.Listener, Interfaces.La
     // produced, so each only touches Swing when the text it would print has actually changed.
     // The badges are polled rather than pushed because a section's values move from outside its
     // own rows too: the Filters palette, an automation curve, a fan-out from another layer.
+    private boolean timeDirty;
+
     @Override
     public void lazyRepaint() {
         if (current != null) {
-            current.manage().updateReadout();
+            if (!menuOpen()) {
+                timeDirty = false;
+                current.manage().updateReadout();
+            }
             current.rendering().updateBadges();
             current.geometry().updateBadges();
         }
@@ -337,10 +342,15 @@ public final class LayerOptionSections implements Layers.Listener, Interfaces.La
 
     @Override
     public void timeUpdated(Layer layer) {
+        if (current == null || !(layer instanceof ImageLayer il) || cache.get(il) != current)
+            return;
+        if (org.helioviewer.jhv.movie.Player.isPlaying()) {
+            // During playback lazyRepaint() refreshes the readout at 10 Hz, keeping HTML/regex work off the frame path.
+            timeDirty = true;
+            return;
+        }
         if (menuOpen()) // same reason as layerUpdated: a readout is not worth a closed dropdown
             return;
-        if (layer instanceof ImageLayer il && cache.get(il) instanceof ImagePanels p) {
-            p.manage().updateReadout();
-        }
+        current.manage().updateReadout();
     }
 }

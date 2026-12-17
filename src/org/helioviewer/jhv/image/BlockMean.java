@@ -52,25 +52,44 @@ public final class BlockMean {
             for (int oy = from; oy < to; oy++) {
                 java.util.Arrays.fill(sum, 0);
                 java.util.Arrays.fill(valid, 0);
-                int y1 = Math.min(height, (oy + 1) * factor);
-                for (int y = oy * factor; y < y1; y++) {
+                int y0 = oy * factor;
+                int y1 = Math.min(height, y0 + factor);
+                for (int y = y0; y < y1; y++) {
                     int line = y * width;
-                    for (int x = 0; x < width; x++) {
-                        float v = in[line + x];
-                        if (Float.isFinite(v)) {
-                            sum[x / factor] += v;
-                            valid[x / factor]++;
+                    int x = 0;
+                    for (int ox = 0; ox < ow; ox++) {
+                        int xEnd = Math.min(width, x + factor);
+                        double s = 0;
+                        int vCnt = 0;
+                        for (; x < xEnd; x++) {
+                            float v = in[line + x];
+                            if (Float.isFinite(v)) {
+                                s += v;
+                                vCnt++;
+                            }
                         }
+                        sum[ox] += s;
+                        valid[ox] += vCnt;
                     }
                 }
-                int rows = y1 - oy * factor;
+                int rows = y1 - y0;
+                int outRow = oy * ow;
                 for (int ox = 0; ox < ow; ox++) {
                     int count = rows * (Math.min(width, (ox + 1) * factor) - ox * factor);
-                    out[oy * ow + ox] = 2 * valid[ox] < count ? Float.NaN : (float) (sum[ox] / valid[ox]);
+                    out[outRow + ox] = 2 * valid[ox] < count ? Float.NaN : (float) (sum[ox] / valid[ox]);
                 }
             }
         });
         return out;
+    }
+
+    private static final float[] HALF_TO_FLOAT = buildHalfTable();
+
+    private static float[] buildHalfTable() {
+        float[] table = new float[1 << 16];
+        for (int i = 0; i < table.length; i++)
+            table[i] = Float.float16ToFloat((short) i);
+        return table;
     }
 
     /**
@@ -84,22 +103,50 @@ public final class BlockMean {
         if (factor <= 1 || full.format != ImageBuffer.Format.Gray16F)
             return full;
         int w = full.width, h = full.height;
-        java.nio.ShortBuffer in = (java.nio.ShortBuffer) full.buffer;
-        float[] grid = new float[w * h]; // bottom-up, as the FITS grid
-        for (int j = 0; j < h; j++) {
-            int from = (h - 1 - j) * w;
-            for (int i = 0; i < w; i++)
-                grid[j * w + i] = Float.float16ToFloat(in.get(from + i));
-        }
-        float[] small = reduce(grid, w, h, factor);
         int ow = reducedSize(w, factor), oh = reducedSize(h, factor);
+        java.nio.ShortBuffer in = (java.nio.ShortBuffer) full.buffer;
         ImageBuffer.WriteBuffer out = ImageBuffer.createWriteBuffer(ow, oh, ImageBuffer.Format.Gray16F, ImageFilter.NONE);
         java.nio.ShortBuffer shorts = out.shortBuffer();
-        for (int j = 0; j < oh; j++)
-            for (int i = 0; i < ow; i++) {
-                float v = small[j * ow + i];
-                shorts.put((oh - 1 - j) * ow + i, Float.floatToFloat16(Float.isNaN(v) ? 0 : v));
+        float[] h2f = HALF_TO_FLOAT;
+        short zeroHalf = Float.floatToFloat16(0f);
+        ParallelRange.run(oh, (from, to) -> {
+            double[] sum = new double[ow];
+            int[] valid = new int[ow];
+            short[] srcRow = new short[w];
+            short[] dstRow = new short[ow];
+            for (int oy = from; oy < to; oy++) {
+                java.util.Arrays.fill(sum, 0);
+                java.util.Arrays.fill(valid, 0);
+                int y0 = oy * factor;
+                int y1 = Math.min(h, y0 + factor);
+                for (int y = y0; y < y1; y++) {
+                    in.get((h - 1 - y) * w, srcRow, 0, w);
+                    int x = 0;
+                    for (int ox = 0; ox < ow; ox++) {
+                        int xEnd = Math.min(w, x + factor);
+                        double s = 0;
+                        int vCnt = 0;
+                        for (; x < xEnd; x++) {
+                            float v = h2f[srcRow[x] & 0xFFFF];
+                            if (Float.isFinite(v)) {
+                                s += v;
+                                vCnt++;
+                            }
+                        }
+                        sum[ox] += s;
+                        valid[ox] += vCnt;
+                    }
+                }
+                int rows = y1 - y0;
+                for (int ox = 0; ox < ow; ox++) {
+                    int count = rows * (Math.min(w, (ox + 1) * factor) - ox * factor);
+                    dstRow[ox] = 2 * valid[ox] < count
+                            ? zeroHalf
+                            : Float.floatToFloat16((float) (sum[ox] / valid[ox]));
+                }
+                shorts.put((oh - 1 - oy) * ow, dstRow, 0, ow);
             }
+        });
         return out.finish();
     }
 

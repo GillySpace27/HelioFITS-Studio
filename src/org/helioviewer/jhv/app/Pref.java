@@ -153,6 +153,7 @@ public enum Pref {
     LOAD_FETCHERS("load.fetchers", Type.INT, Scope.SHARED),
     LOG_COLOR("log.color", Type.BOOL, Scope.MACHINE),
     LOG_WRAP("log.wrap", Type.BOOL, Scope.MACHINE),
+    MEMORY_GPU_TEXTURE_CACHE_MB("memory.gpuTextureCacheMB", Type.INT, Scope.MACHINE),
     MEMORY_SHARE_PERCENT("memory.sharePercent", Type.INT, Scope.MACHINE),
     MLSO_USERNAME("mlso.username", Type.STRING, Scope.SECRET),
     PATH_LOCAL("path.local", Type.STRING, Scope.PATH),

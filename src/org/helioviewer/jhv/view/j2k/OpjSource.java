@@ -106,11 +106,44 @@ final class OpjSource {
         return frames;
     }
 
+    private record CachedCodestream(long version, byte[] bytes) {}
+
+    private static final int CODESTREAM_LRU_MAX_ENTRIES = 32;
+    private static final long CODESTREAM_LRU_MAX_BYTES = 16L << 20;
+    private final java.util.LinkedHashMap<Integer, CachedCodestream> codestreamCache =
+            new java.util.LinkedHashMap<>(32, 0.75f, true);
+    private long codestreamCacheBytes;
+
     /** The codestream of one frame, or null while a JPIP session has not delivered enough of it. */
     @Nullable
     byte[] codestream(int frame) {
-        if (bins != null)
-            return Codestream.build(bins, frame);
+        if (bins != null) {
+            long version = bins.frameVersion(frame);
+            synchronized (codestreamCache) {
+                CachedCodestream hit = codestreamCache.get(frame);
+                if (hit != null && hit.version() == version)
+                    return hit.bytes();
+            }
+            byte[] built = Codestream.build(bins, frame);
+            if (built != null && built.length <= CODESTREAM_LRU_MAX_BYTES) {
+                long afterVersion = bins.frameVersion(frame);
+                if (afterVersion == version) {
+                    synchronized (codestreamCache) {
+                        CachedCodestream prev = codestreamCache.put(frame, new CachedCodestream(version, built));
+                        if (prev != null)
+                            codestreamCacheBytes -= prev.bytes().length;
+                        codestreamCacheBytes += built.length;
+                        var it = codestreamCache.entrySet().iterator();
+                        while (it.hasNext() && (codestreamCache.size() > CODESTREAM_LRU_MAX_ENTRIES
+                                || codestreamCacheBytes > CODESTREAM_LRU_MAX_BYTES)) {
+                            codestreamCacheBytes -= it.next().getValue().bytes().length;
+                            it.remove();
+                        }
+                    }
+                }
+            }
+            return built;
+        }
         return frame >= 0 && frame < inline.size() ? inline.get(frame) : null;
     }
 

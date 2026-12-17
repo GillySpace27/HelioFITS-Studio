@@ -67,7 +67,9 @@ public final class DataBinCache {
     static final int OVERHEAD_PER_BIN = 128;
 
     private static final class Bin {
-        private byte[] run = new byte[0]; // bytes from zero with no hole, exactly sized
+        private static final byte[] EMPTY = new byte[0];
+        private byte[] run = EMPTY; // backing array for contiguous bytes from zero; may have spare capacity until complete
+        private int runLen;         // valid bytes in run
         private NavigableMap<Long, byte[]> aside; // pieces past a hole, rare; null until needed
         private long asideBytes;
         private long end;        // the far end of the furthest piece, hole or no hole
@@ -75,21 +77,23 @@ public final class DataBinCache {
 
         /** @return how many payload bytes this call added (negative when it replaced more than it added) */
         synchronized long put(long offset, byte[] data, boolean isFinal) {
-            long before = run.length + asideBytes;
+            long before = runLen + asideBytes;
             if (data.length > 0) {
                 end = Math.max(end, offset + data.length);
-                if (offset <= run.length) {
+                if (offset <= runLen) {
                     extend(offset, data);
                     if (aside != null) { // a piece may now join the run
                         var iterator = aside.entrySet().iterator();
                         while (iterator.hasNext()) {
                             Map.Entry<Long, byte[]> piece = iterator.next();
-                            if (piece.getKey() > run.length)
+                            if (piece.getKey() > runLen)
                                 break;
                             iterator.remove();
                             asideBytes -= piece.getValue().length;
                             extend(piece.getKey(), piece.getValue());
                         }
+                        if (aside.isEmpty())
+                            aside = null;
                     }
                 } else {
                     if (aside == null)
@@ -100,20 +104,27 @@ public final class DataBinCache {
             }
             if (isFinal)
                 complete = true;
-            return run.length + asideBytes - before;
+            // Shrink to exact size once complete so finished bins hold zero slack across millions of entries.
+            if (complete && runLen == end && run.length > runLen)
+                run = runLen == 0 ? EMPTY : Arrays.copyOf(run, runLen);
+            return runLen + asideBytes - before;
         }
 
-        // ponytail: exact-size copy per extension; bins are small and extended a few times, so this
-        // beats a spare-capacity scheme that would hold slack in 18 million arrays.
+        // Geometric 1.5x growth while receiving pieces (avoids O(n^2) copying on 140-byte JPIP chunks),
+        // trimmed back to exact size once the bin completes.
         private void extend(long offset, byte[] data) {
             int to = (int) (offset + data.length);
-            if (to > run.length)
-                run = Arrays.copyOf(run, to);
+            if (to > run.length) {
+                int cap = run.length == 0 ? Math.max(to, 256) : Math.max(to, run.length + (run.length >> 1));
+                run = Arrays.copyOf(run, cap);
+            }
             System.arraycopy(data, 0, run, (int) offset, data.length);
+            if (to > runLen)
+                runLen = to;
         }
 
         synchronized long contiguous() {
-            return run.length;
+            return runLen;
         }
 
         synchronized long asideHeld() {
@@ -122,12 +133,19 @@ public final class DataBinCache {
 
         synchronized boolean complete() {
             // The server said this is the last byte, and nothing is missing before it.
-            return complete && run.length == end;
+            return complete && runLen == end;
         }
 
         @Nullable
         synchronized byte[] bytes() {
-            return run.length == 0 ? null : run.clone();
+            return runLen == 0 ? null : Arrays.copyOf(run, runLen);
+        }
+
+        synchronized boolean writeIfComplete(java.io.ByteArrayOutputStream out) {
+            if (!complete || runLen != end || runLen == 0)
+                return false;
+            out.write(run, 0, runLen);
+            return true;
         }
     }
 
@@ -135,6 +153,7 @@ public final class DataBinCache {
     private static final class Frame {
         final ConcurrentHashMap<Key, Bin> bins = new ConcurrentHashMap<>();
         final AtomicLong payload = new AtomicLong();
+        final AtomicLong version = new AtomicLong();
 
         long held() {
             return payload.get() + (long) OVERHEAD_PER_BIN * bins.size();
@@ -147,7 +166,22 @@ public final class DataBinCache {
     public void put(int klass, long codestream, long id, long offset, byte[] data, boolean isFinal) {
         Frame frame = frames.computeIfAbsent(codestream, key -> new Frame());
         Bin bin = frame.bins.computeIfAbsent(new Key(klass, id), key -> new Bin());
-        frame.payload.addAndGet(bin.put(offset, data, isFinal));
+        long delta = bin.put(offset, data, isFinal);
+        if (delta != 0)
+            frame.payload.addAndGet(delta);
+        frame.version.incrementAndGet();
+    }
+
+    /** Monotonic version for one codestream's bins, so a built-codestream cache can validate in O(1). */
+    public long frameVersion(long codestream) {
+        Frame frame = frames.get(codestream);
+        return frame == null ? 0L : frame.version.get();
+    }
+
+    /** Write a complete bin directly into {@code out} without allocating a temporary copy; returns true if written. */
+    public boolean writeComplete(int klass, long codestream, long id, java.io.ByteArrayOutputStream out) {
+        Bin bin = bin(klass, codestream, id);
+        return bin != null && bin.writeIfComplete(out);
     }
 
     @Nullable
@@ -230,6 +264,7 @@ public final class DataBinCache {
         for (Bin bin : frame.bins.values())
             kept += bin.contiguous() + bin.asideHeld();
         frame.payload.set(kept);
+        frame.version.incrementAndGet();
         return before - frame.held();
     }
 

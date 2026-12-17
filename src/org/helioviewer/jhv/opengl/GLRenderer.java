@@ -166,6 +166,7 @@ public final class GLRenderer {
 
     private static void displayScene(Position viewpoint) {
         GL.glClear(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT);
+        GLTextureCache.beginFrame();
 
         Layers.prerender();
 
@@ -288,6 +289,7 @@ public final class GLRenderer {
 
         disposeShaders();
         disposeTransitionCapture();
+        GLTextureCache.disposeAll();
         BufferObject.releaseUploadBuffer();
 
         GLException.checkErrors("GLRenderer.dispose()");

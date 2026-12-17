@@ -212,9 +212,14 @@ void *jhv_metal_host_get_layer(void *boxPtr) {
 
 @interface JHVDeepPresenter : NSObject
 @property(nonatomic, strong) id<MTLCommandQueue> queue;
-@property(nonatomic, strong) id<MTLTexture> wrapped;      // MTLTexture view of the canvas IOSurface
-@property(nonatomic, assign) IOSurfaceRef wrappedSurface; // cache key only, not retained here
+@property(nonatomic, strong) id<MTLTexture> wrapped;        // primary MTLTexture view (slot 0)
+@property(nonatomic, assign) IOSurfaceRef wrappedSurface;   // cache key only, not retained here
+@property(nonatomic, strong) id<MTLCommandBuffer> pending0; // in-flight present for slot 0
+@property(nonatomic, strong) id<MTLTexture> wrapped1;       // secondary MTLTexture view (slot 1, ping-pong)
+@property(nonatomic, assign) IOSurfaceRef wrappedSurface1;  // cache key only, not retained here
+@property(nonatomic, strong) id<MTLCommandBuffer> pending1; // in-flight present for slot 1
 @property(nonatomic, strong) id<MTLRenderPipelineState> edrPipeline;
+@property(nonatomic, assign) CFAbsoluteTime lastHeadroomPoll;
 @end
 
 @implementation JHVDeepPresenter
@@ -411,10 +416,9 @@ double jhv_metal_host_edr_potential(void *layerPtr) {
 }
 
 // Carry the rendered IOSurface into the layer's next drawable and present it. Called on the
-// render thread after the GL work has finished (glFinish), and returns only after the GPU work
-// has completed, so the caller may immediately render the next frame into the same IOSurface.
-// ponytail: fully synchronous single-buffer present; ping-pong IOSurfaces + MTLSharedEvent if
-// the wait ever shows up in a profile.
+// render thread after the GL work has finished (glFinish). With ping-pong IOSurfaces, the
+// command buffer commits asynchronously and only waits for an earlier present of the SAME
+// IOSurface slot, keeping the EDT unblocked while Metal presents the previous frame.
 int jhv_metal_host_present_deep(void *layerPtr, void *surfPtr, int width, int height, int edr) {
     if (layerPtr == NULL || surfPtr == NULL || width <= 0 || height <= 0)
         return 0;
@@ -437,20 +441,50 @@ int jhv_metal_host_present_deep(void *layerPtr, void *surfPtr, int width, int he
         }
 
         MTLPixelFormat canvasFormat = edr ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGR10A2Unorm;
-        // Pointer AND size AND format: a fresh IOSurface can reuse a released one's address.
-        if (presenter.wrapped == nil || presenter.wrappedSurface != surf || presenter.wrapped.pixelFormat != canvasFormat
-                || presenter.wrapped.width != (NSUInteger)width || presenter.wrapped.height != (NSUInteger)height) {
+        // Two-slot texture wrapper cache for ping-pong IOSurfaces.
+        int slot;
+        id<MTLTexture> srcTex = nil;
+        if (presenter.wrapped != nil && presenter.wrappedSurface == surf
+                && presenter.wrapped.pixelFormat == canvasFormat
+                && presenter.wrapped.width == (NSUInteger)width && presenter.wrapped.height == (NSUInteger)height) {
+            slot = 0;
+            srcTex = presenter.wrapped;
+        } else if (presenter.wrapped1 != nil && presenter.wrappedSurface1 == surf
+                && presenter.wrapped1.pixelFormat == canvasFormat
+                && presenter.wrapped1.width == (NSUInteger)width && presenter.wrapped1.height == (NSUInteger)height) {
+            slot = 1;
+            srcTex = presenter.wrapped1;
+        } else {
             MTLTextureDescriptor *desc = [MTLTextureDescriptor
                     texture2DDescriptorWithPixelFormat:canvasFormat
                                                  width:width height:height mipmapped:NO];
             desc.usage = MTLTextureUsageShaderRead;
             // IOSurface-backed textures must be Shared on unified memory, Managed on discrete.
             desc.storageMode = layer.device.hasUnifiedMemory ? MTLStorageModeShared : MTLStorageModeManaged;
-            presenter.wrapped = [layer.device newTextureWithDescriptor:desc iosurface:surf plane:0];
-            presenter.wrappedSurface = surf;
-            if (presenter.wrapped == nil)
+            srcTex = [layer.device newTextureWithDescriptor:desc iosurface:surf plane:0];
+            if (srcTex == nil)
                 return 0;
+            if (presenter.wrapped == nil || presenter.wrapped.width != (NSUInteger)width
+                    || presenter.wrapped.height != (NSUInteger)height
+                    || presenter.wrapped.pixelFormat != canvasFormat) {
+                slot = 0;
+                presenter.wrapped = srcTex;
+                presenter.wrappedSurface = surf;
+                presenter.wrapped1 = nil;
+                presenter.wrappedSurface1 = NULL;
+                presenter.pending0 = nil;
+                presenter.pending1 = nil;
+            } else {
+                slot = 1;
+                presenter.wrapped1 = srcTex;
+                presenter.wrappedSurface1 = surf;
+                presenter.pending1 = nil;
+            }
         }
+        // Only wait if a previous present from this same IOSurface slot is still in flight.
+        id<MTLCommandBuffer> prior = (slot == 0) ? presenter.pending0 : presenter.pending1;
+        if (prior != nil && prior.status != MTLCommandBufferStatusCompleted && prior.status != MTLCommandBufferStatusError)
+            [prior waitUntilCompleted];
 
         // AWT owns the layer's frame since upstream moved to a JAWT root layer, and nothing else
         // sets the drawable size any more: without this nextDrawable returns nil on every frame
@@ -477,7 +511,7 @@ int jhv_metal_host_present_deep(void *layerPtr, void *surfPtr, int width, int he
             [encoder setRenderPipelineState:presenter.edrPipeline];
             // Viewport covers exactly the canvas-sized region; the source is sampled 1:1 over it.
             [encoder setViewport:(MTLViewport){0, 0, (double)w, (double)h, 0, 1}];
-            [encoder setFragmentTexture:presenter.wrapped atIndex:0];
+            [encoder setFragmentTexture:srcTex atIndex:0];
             float boot[2] = { (jhv_edr_headroom_cached <= 1.0 && jhv_edr_potential_cached > 1.0) ? 1.0f : 0.0f, (float)h };
             [encoder setFragmentBytes:boot length:sizeof boot atIndex:0];
             [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
@@ -494,7 +528,7 @@ int jhv_metal_host_present_deep(void *layerPtr, void *surfPtr, int width, int he
                 [[commands renderCommandEncoderWithDescriptor:pass] endEncoding];
             }
             id<MTLBlitCommandEncoder> blit = [commands blitCommandEncoder];
-            [blit copyFromTexture:presenter.wrapped
+            [blit copyFromTexture:srcTex
                       sourceSlice:0 sourceLevel:0
                      sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(w, h, 1)
                         toTexture:dst
@@ -504,16 +538,20 @@ int jhv_metal_host_present_deep(void *layerPtr, void *surfPtr, int width, int he
         }
         [commands presentDrawable:drawable];
         [commands commit];
-        [commands waitUntilCompleted];
+        if (slot == 0)
+            presenter.pending0 = commands;
+        else
+            presenter.pending1 = commands;
 
         // JHV_EDR_DEBUG=1: every 30th frame, scan the canvas for its brightest component and say
         // where it is. This is how "what exceeds white when the gain is 1" gets answered.
         static int debugFrame = 0;
         if (edr && getenv("JHV_EDR_DEBUG") != NULL && (debugFrame < 600 || (debugFrame % 30) == 0)) {
+            [commands waitUntilCompleted];
             debugFrame++;
             NSUInteger bpr = (NSUInteger)width * 8;
             uint16_t *buf = malloc(bpr * height);
-            [presenter.wrapped getBytes:buf bytesPerRow:bpr fromRegion:MTLRegionMake2D(0, 0, width, height) mipmapLevel:0];
+            [srcTex getBytes:buf bytesPerRow:bpr fromRegion:MTLRegionMake2D(0, 0, width, height) mipmapLevel:0];
             float best = -1; NSUInteger bx = 0, by = 0; int bc = 0; NSUInteger over = 0, bad = 0, alphaOver = 0;
             for (NSUInteger y = 0; y < (NSUInteger)height; y++)
                 for (NSUInteger x = 0; x < (NSUInteger)width; x++) {
@@ -536,13 +574,17 @@ int jhv_metal_host_present_deep(void *layerPtr, void *surfPtr, int width, int he
         }
 
         if (edr) {
-            jhv_run_on_main_async(^{
-                @autoreleasepool {
-                    NSScreen *screen = jhv_screen_of_layer(layer);
-                    jhv_edr_headroom_cached = screen != nil ? screen.maximumExtendedDynamicRangeColorComponentValue : 1.0;
-                    jhv_edr_potential_cached = screen != nil ? screen.maximumPotentialExtendedDynamicRangeColorComponentValue : 1.0;
-                }
-            });
+            CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+            if (now - presenter.lastHeadroomPoll >= 0.25) {
+                presenter.lastHeadroomPoll = now;
+                jhv_run_on_main_async(^{
+                    @autoreleasepool {
+                        NSScreen *screen = jhv_screen_of_layer(layer);
+                        jhv_edr_headroom_cached = screen != nil ? screen.maximumExtendedDynamicRangeColorComponentValue : 1.0;
+                        jhv_edr_potential_cached = screen != nil ? screen.maximumPotentialExtendedDynamicRangeColorComponentValue : 1.0;
+                    }
+                });
+            }
         }
         return 1;
     }

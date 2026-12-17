@@ -41,10 +41,19 @@ public final class ImageBufferCache {
         cache.policy().eviction().ifPresent(eviction -> eviction.setMaximum(bytes));
     }
 
+    private static final java.util.concurrent.atomic.AtomicLong clearGeneration = new java.util.concurrent.atomic.AtomicLong();
+
+    /** Increments whenever the cache is cleared, so GPU texture caches can drop stale frames too. */
+    public static long clearGeneration() {
+        return clearGeneration.get();
+    }
+
     /** Drops every decoded frame the cache holds; what a layer still shows stays until it moves on, and the rest decodes again when asked for. */
     public static void clear() {
         cache.invalidateAll();
         cache.cleanUp();
+        ImageBuffer.drainNativePool();
+        clearGeneration.incrementAndGet();
     }
 
     /** Bytes of decoded frames the cache holds now, for the footer's memory light. */

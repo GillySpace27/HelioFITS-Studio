@@ -157,8 +157,10 @@ public final class Codestream {
         int sotOffset = out.size();
         out.write(SOT >> 8);
         out.write(SOT & 0xFF);
+        boolean endsWithSod;
         if (tileHeader != null && tileHeader.length >= 10 && u16(tileHeader, 0) == 10) {
             out.writeBytes(tileHeader); // the bin carries the tile-part header, starting at Lsot
+            endsWithSod = tileHeader.length >= 2 && u16(tileHeader, tileHeader.length - 2) == SOD;
         } else {
             // This server sends an empty tile header bin: the tile-part header is ours to write.
             // A.4.2: one tile, one tile-part, length patched once the packets are in.
@@ -167,10 +169,14 @@ public final class Codestream {
             out.write(0); out.write(0); out.write(0); out.write(0); // Psot, patched below
             out.write(0);                   // TPsot, the first tile-part
             out.write(1);                   // TNsot, the only one
-            if (tileHeader != null)
+            if (tileHeader != null && tileHeader.length > 0) {
                 out.writeBytes(tileHeader); // any markers the server did send
+                endsWithSod = tileHeader.length >= 2 && u16(tileHeader, tileHeader.length - 2) == SOD;
+            } else {
+                endsWithSod = false;
+            }
         }
-        if (!endsWith(out, SOD)) {
+        if (!endsWithSod) {
             out.write(SOD >> 8);
             out.write(SOD & 0xFF);
         }
@@ -183,11 +189,7 @@ public final class Codestream {
             for (int p = 0; p < precincts; p++, sequence++)
                 for (int c = 0; c < header.components(); c++) {
                     long bin = precinctBin(c, sequence, header.components());
-                    byte[] packets = cache.isComplete(PRECINCT_BIN, codestream, bin)
-                            ? cache.bytes(PRECINCT_BIN, codestream, bin) : null;
-                    if (packets != null)
-                        out.writeBytes(packets);
-                    else if (header.precinctsSignalled())
+                    if (!cache.writeComplete(PRECINCT_BIN, codestream, bin, out) && header.precinctsSignalled())
                         for (int layer = 0; layer < header.layers(); layer++)
                             out.write(0); // an empty packet: no code-block contributions in this one
                 }
@@ -201,11 +203,6 @@ public final class Codestream {
         byte[] stream = out.toByteArray();
         writeTilePartLength(stream, sotOffset, tilePartLength);
         return stream;
-    }
-
-    private static boolean endsWith(ByteArrayOutputStream out, int marker) {
-        byte[] tail = out.toByteArray();
-        return tail.length >= 2 && u16(tail, tail.length - 2) == marker;
     }
 
     /** The in-class identifier of a precinct bin, JPIP A.3.2, for the single-tile case. */

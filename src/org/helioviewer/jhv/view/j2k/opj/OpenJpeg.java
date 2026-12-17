@@ -61,6 +61,16 @@ public final class OpenJpeg {
             MemorySegment dst = MemorySegment.ofBuffer(out);
             int shift = Math.max(0, precision - 8);
             long count = (long) width * height;
+            if (count >= 262_144 && height >= 64) {
+                int w = width;
+                org.helioviewer.jhv.thread.ParallelRange.run(height, (from, to) -> {
+                    long start = (long) from * w;
+                    long end = (long) to * w;
+                    for (long i = start; i < end; i++)
+                        dst.set(ValueLayout.JAVA_BYTE, i, (byte) Math.clamp(data.getAtIndex(I32, i) >> shift, 0, 255));
+                });
+                return;
+            }
             for (long i = 0; i < count; i++)
                 dst.set(ValueLayout.JAVA_BYTE, i, (byte) Math.clamp(data.getAtIndex(I32, i) >> shift, 0, 255));
         }
@@ -218,8 +228,7 @@ public final class OpenJpeg {
             StringBuilder complaints = new StringBuilder();
             Message onError = (text, user) -> complaints.append(text.reinterpret(Long.MAX_VALUE).getString(0).strip()).append("; ");
             int handled = (int) api.setErrorHandler().invokeExact(codec,
-                    upcall(Linker.nativeLinker(), arena, onError, Message.class, "message",
-                            FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                    upcall(Linker.nativeLinker(), arena, onError, MH_MESSAGE, DESC_MESSAGE),
                     MemorySegment.NULL);
             try {
                 MemorySegment parameters = arena.allocate(PARAMETERS_BYTES);
@@ -308,12 +317,9 @@ public final class OpenJpeg {
             return 1;
         };
 
-        api.setReadFunction().invokeExact(stream, upcall(linker, arena, reader, Reader.class, "read",
-                FunctionDescriptor.of(I64, ValueLayout.ADDRESS, I64, ValueLayout.ADDRESS)));
-        api.setSkipFunction().invokeExact(stream, upcall(linker, arena, skipper, Skipper.class, "skip",
-                FunctionDescriptor.of(I64, I64, ValueLayout.ADDRESS)));
-        api.setSeekFunction().invokeExact(stream, upcall(linker, arena, seeker, Seeker.class, "seek",
-                FunctionDescriptor.of(I32, I64, ValueLayout.ADDRESS)));
+        api.setReadFunction().invokeExact(stream, upcall(linker, arena, reader, MH_READ, DESC_READ));
+        api.setSkipFunction().invokeExact(stream, upcall(linker, arena, skipper, MH_SKIP, DESC_SKIP));
+        api.setSeekFunction().invokeExact(stream, upcall(linker, arena, seeker, MH_SEEK, DESC_SEEK));
         api.setUserData().invokeExact(stream, MemorySegment.NULL, MemorySegment.NULL);
         api.setUserDataLength().invokeExact(stream, length);
         return stream;
@@ -339,13 +345,28 @@ public final class OpenJpeg {
         int seek(long to, MemorySegment user);
     }
 
+    private static final FunctionDescriptor DESC_MESSAGE = FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS);
+    private static final FunctionDescriptor DESC_READ = FunctionDescriptor.of(I64, ValueLayout.ADDRESS, I64, ValueLayout.ADDRESS);
+    private static final FunctionDescriptor DESC_SKIP = FunctionDescriptor.of(I64, I64, ValueLayout.ADDRESS);
+    private static final FunctionDescriptor DESC_SEEK = FunctionDescriptor.of(I32, I64, ValueLayout.ADDRESS);
+
+    private static final MethodHandle MH_MESSAGE = findUpcall(Message.class, "message", DESC_MESSAGE);
+    private static final MethodHandle MH_READ = findUpcall(Reader.class, "read", DESC_READ);
+    private static final MethodHandle MH_SKIP = findUpcall(Skipper.class, "skip", DESC_SKIP);
+    private static final MethodHandle MH_SEEK = findUpcall(Seeker.class, "seek", DESC_SEEK);
+
+    private static MethodHandle findUpcall(Class<?> type, String method, FunctionDescriptor descriptor) {
+        try {
+            return java.lang.invoke.MethodHandles.lookup().findVirtual(type, method, descriptor.toMethodType());
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     @SuppressWarnings("restricted")
-    private static MemorySegment upcall(Linker linker, Arena arena, Object target, Class<?> type, String method,
-                                        FunctionDescriptor descriptor) throws Throwable {
-        MethodHandle handle = java.lang.invoke.MethodHandles.lookup()
-                .findVirtual(type, method, descriptor.toMethodType())
-                .bindTo(target);
-        return linker.upcallStub(handle, descriptor, arena);
+    private static MemorySegment upcall(Linker linker, Arena arena, Object target, MethodHandle base,
+                                        FunctionDescriptor descriptor) {
+        return linker.upcallStub(base.bindTo(target), descriptor, arena);
     }
 
     private static Plane plane(MemorySegment image) {

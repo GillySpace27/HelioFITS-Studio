@@ -188,4 +188,14 @@ public class ImageFilter {
         return algorithm.filterHalf(array, width, height);
     }
 
+    /** Whether this filter has a zero-float[] direct half-float-to-ShortBuffer fast path. */
+    boolean supportsDirectHalf() {
+        return algorithm instanceof FilterRHEF;
+    }
+
+    /** Direct half-float-to-ShortBuffer fast path when the algorithm supports it without an intermediate float[]. */
+    void applyDirectHalf(short[] array, int width, int height, java.nio.ShortBuffer dst) {
+        ((FilterRHEF) algorithm).filterHalfToBuffer(array, width, height, dst);
+    }
+
 }

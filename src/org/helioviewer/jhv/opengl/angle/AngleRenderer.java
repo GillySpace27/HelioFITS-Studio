@@ -98,13 +98,17 @@ public final class AngleRenderer {
     private final boolean swapBuffers;
     private final Backend backend;
     private long surface;
-    // Deep-colour canvas state: when deepLayer is set, `surface` is an RGB10_A2 IOSurface-backed
-    // pbuffer instead of an EGL window surface, and frames reach the screen through
-    // MacAngleBridge.presentDeep rather than eglSwapBuffers.
+    // Deep-colour canvas state: when deepLayer is set, two IOSurface-backed pbuffers alternate
+    // (ping-pong) so ANGLE can render the next frame while Metal finishes presenting the previous
+    // one without blocking the EDT in waitUntilCompleted.
     private long deepLayer;
+    private final long[] deepSurfaces = {EGL15.EGL_NO_SURFACE, EGL15.EGL_NO_SURFACE};
+    private final long[] deepCanvases = {0L, 0L};
+    private int deepSlot;
     private long deepCanvas;
     private int deepWidth;
     private int deepHeight;
+    private long lastHeadroomCheckNanos;
 
     // Front-load LWJGL/ANGLE library setup and EGL capability discovery before the first real renderer is created.
     public static void prewarm() {
@@ -211,7 +215,9 @@ public final class AngleRenderer {
                 if (deepSurfacePlanned && MacAngleBridge.prepareDeepLayer(nativeWindowHandle, edrPlanned)) {
                     deepLayer = nativeWindowHandle;
                     edr = edrPlanned;
-                    newSurface = createDeepSurface(stack, Math.max(1, Display.getCanvasWidth()), Math.max(1, Display.getCanvasHeight()));
+                    int initW = Math.max(1, Display.getCanvasWidth());
+                    int initH = Math.max(1, Display.getCanvasHeight());
+                    newSurface = createDeepSurfaces(stack, initW, initH);
                     Display.deepCanvas = true;
                     Display.edrCanvas = edr;
                     if (edr)
@@ -254,8 +260,12 @@ public final class AngleRenderer {
                     GLES.setCapabilities(null);
                 if (newDisplay != EGL15.EGL_NO_DISPLAY) {
                     EGL15.eglMakeCurrent(newDisplay, EGL15.EGL_NO_SURFACE, EGL15.EGL_NO_SURFACE, EGL15.EGL_NO_CONTEXT);
-                    if (newSurface != EGL15.EGL_NO_SURFACE)
-                        EGL15.eglDestroySurface(newDisplay, newSurface);
+                    if (newSurface != EGL15.EGL_NO_SURFACE) {
+                        if (deepLayer != 0L)
+                            destroyDeepSurfaces(newDisplay);
+                        else
+                            EGL15.eglDestroySurface(newDisplay, newSurface);
+                    }
                     if (newContext != EGL15.EGL_NO_CONTEXT)
                         EGL15.eglDestroyContext(newDisplay, newContext);
                     EGL15.eglTerminate(newDisplay);
@@ -263,10 +273,7 @@ public final class AngleRenderer {
             } finally {
                 activeRenderer = null;
             }
-            if (deepCanvas != 0L) {
-                MacAngleBridge.deepCanvasRelease(deepCanvas);
-                deepCanvas = 0L;
-            }
+            releaseDeepCanvases();
             throw e;
         }
 
@@ -275,8 +282,11 @@ public final class AngleRenderer {
     }
 
     public void render(Position viewpoint) {
-        if (deepLayer != 0L)
+        if (deepLayer != 0L) {
             ensureDeepSurface();
+            surface = deepSurfaces[deepSlot];
+            deepCanvas = deepCanvases[deepSlot];
+        }
         if (!EGL15.eglMakeCurrent(display, surface, surface, context))
             throw eglError("eglMakeCurrent");
         GLRenderer.display(viewpoint);
@@ -286,13 +296,17 @@ public final class AngleRenderer {
                 Log.warn("Deep-colour present failed for a frame");
             else if (edr) {
                 HdrMirror.present(deepCanvas, deepWidth, deepHeight);
-                pollHeadroom();
-                // The compositor ramps the headroom up over one to two seconds after a frame above
-                // white is on screen, and the app renders only on demand; without this the first
-                // EDR frame would sit at the bootstrap gain until something else caused a repaint.
-                recheckTicks = 0;
-                headroomRecheck.restart();
+                long now = System.nanoTime();
+                if (now - lastHeadroomCheckNanos >= 250_000_000L) {
+                    lastHeadroomCheckNanos = now;
+                    pollHeadroom();
+                    if (!headroomRecheck.isRunning()) {
+                        recheckTicks = 0;
+                        headroomRecheck.restart();
+                    }
+                }
             }
+            deepSlot ^= 1;
         } else if (swapBuffers && !EGL15.eglSwapBuffers(display, surface))
             throw eglError("eglSwapBuffers");
     }
@@ -363,13 +377,39 @@ public final class AngleRenderer {
         return gc == null ? null : gc.getDevice().getIDstring();
     }
 
-    // Wrap a freshly created RGB10_A2 IOSurface of the given size as the EGL draw surface.
-    // On success, deepCanvas/deepWidth/deepHeight describe the new canvas.
-    private long createDeepSurface(MemoryStack stack, int width, int height) {
-        long ioSurface = MacAngleBridge.deepCanvasCreate(width, height, edr);
-        if (ioSurface == 0L)
-            throw new RuntimeException("IOSurface creation failed for deep-colour canvas " + width + "x" + height);
+    // Wrap two freshly created IOSurfaces of the given size as ping-pong EGL draw surfaces.
+    private long createDeepSurfaces(MemoryStack stack, int width, int height) {
+        long[] newSurfs = {EGL15.EGL_NO_SURFACE, EGL15.EGL_NO_SURFACE};
+        long[] newCanvases = {0L, 0L};
+        try {
+            for (int i = 0; i < 2; i++) {
+                long ioSurface = MacAngleBridge.deepCanvasCreate(width, height, edr);
+                if (ioSurface == 0L)
+                    throw new RuntimeException("IOSurface creation failed for deep-colour canvas " + width + "x" + height);
+                newCanvases[i] = ioSurface;
+                newSurfs[i] = wrapDeepSurface(stack, ioSurface, width, height);
+            }
+        } catch (RuntimeException | Error e) {
+            for (int i = 0; i < 2; i++) {
+                if (newSurfs[i] != EGL15.EGL_NO_SURFACE)
+                    EGL15.eglDestroySurface(display, newSurfs[i]);
+                if (newCanvases[i] != 0L)
+                    MacAngleBridge.deepCanvasRelease(newCanvases[i]);
+            }
+            throw e;
+        }
+        deepSurfaces[0] = newSurfs[0];
+        deepSurfaces[1] = newSurfs[1];
+        deepCanvases[0] = newCanvases[0];
+        deepCanvases[1] = newCanvases[1];
+        deepSlot = 0;
+        deepCanvas = deepCanvases[0];
+        deepWidth = width;
+        deepHeight = height;
+        return deepSurfaces[0];
+    }
 
+    private long wrapDeepSurface(MemoryStack stack, long ioSurface, int width, int height) {
         IntBuffer attrs = stack.ints(
                 EGL15.EGL_WIDTH, width,
                 EGL15.EGL_HEIGHT, height,
@@ -381,41 +421,67 @@ public final class AngleRenderer {
                 EGL_IOSURFACE_USAGE_HINT_ANGLE, 3, // read | write
                 EGL15.EGL_NONE);
         long newSurface = EGL12.eglCreatePbufferFromClientBuffer(display, EGL_IOSURFACE_ANGLE, ioSurface, config, attrs);
-        if (newSurface == EGL15.EGL_NO_SURFACE) {
-            MacAngleBridge.deepCanvasRelease(ioSurface);
+        if (newSurface == EGL15.EGL_NO_SURFACE)
             throw eglError("eglCreatePbufferFromClientBuffer");
-        }
-        deepCanvas = ioSurface;
-        deepWidth = width;
-        deepHeight = height;
         return newSurface;
     }
 
-    // The window surface tracked the layer's size by itself; the IOSurface canvas has to be
-    // recreated when the canvas size changes. Cheap (one texture allocation) and rare.
+    private void destroyDeepSurfaces(long dpy) {
+        for (int i = 0; i < 2; i++) {
+            if (deepSurfaces[i] != EGL15.EGL_NO_SURFACE) {
+                EGL15.eglDestroySurface(dpy, deepSurfaces[i]);
+                deepSurfaces[i] = EGL15.EGL_NO_SURFACE;
+            }
+        }
+    }
+
+    private void releaseDeepCanvases() {
+        for (int i = 0; i < 2; i++) {
+            if (deepCanvases[i] != 0L) {
+                MacAngleBridge.deepCanvasRelease(deepCanvases[i]);
+                deepCanvases[i] = 0L;
+            }
+        }
+        deepCanvas = 0L;
+    }
+
+    // The window surface tracked the layer's size by itself; the IOSurface canvases have to be
+    // recreated when the canvas size changes. Cheap (two texture allocations) and rare.
     private void ensureDeepSurface() {
         int width = Math.max(1, Display.getCanvasWidth());
         int height = Math.max(1, Display.getCanvasHeight());
         if (width == deepWidth && height == deepHeight)
             return;
 
-        long oldSurface = surface;
-        long oldCanvas = deepCanvas;
+        long oldSurf0 = deepSurfaces[0], oldSurf1 = deepSurfaces[1];
+        long oldCanvas0 = deepCanvases[0], oldCanvas1 = deepCanvases[1];
         int oldWidth = deepWidth;
         int oldHeight = deepHeight;
+        int oldSlot = deepSlot;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            long newSurface = createDeepSurface(stack, width, height);
+            long newSurface = createDeepSurfaces(stack, width, height);
             if (!EGL15.eglMakeCurrent(display, newSurface, newSurface, context)) {
-                EGL15.eglDestroySurface(display, newSurface);
-                MacAngleBridge.deepCanvasRelease(deepCanvas);
-                deepCanvas = oldCanvas;
+                destroyDeepSurfaces(display);
+                releaseDeepCanvases();
+                deepSurfaces[0] = oldSurf0;
+                deepSurfaces[1] = oldSurf1;
+                deepCanvases[0] = oldCanvas0;
+                deepCanvases[1] = oldCanvas1;
+                deepSlot = oldSlot;
+                deepCanvas = deepCanvases[oldSlot];
                 deepWidth = oldWidth;
                 deepHeight = oldHeight;
                 throw eglError("eglMakeCurrent");
             }
             surface = newSurface;
-            EGL15.eglDestroySurface(display, oldSurface);
-            MacAngleBridge.deepCanvasRelease(oldCanvas);
+            if (oldSurf0 != EGL15.EGL_NO_SURFACE)
+                EGL15.eglDestroySurface(display, oldSurf0);
+            if (oldSurf1 != EGL15.EGL_NO_SURFACE)
+                EGL15.eglDestroySurface(display, oldSurf1);
+            if (oldCanvas0 != 0L)
+                MacAngleBridge.deepCanvasRelease(oldCanvas0);
+            if (oldCanvas1 != 0L)
+                MacAngleBridge.deepCanvasRelease(oldCanvas1);
         }
     }
 
@@ -431,14 +497,14 @@ public final class AngleRenderer {
             try {
                 GLES.setCapabilities(null);
                 EGL15.eglMakeCurrent(display, EGL15.EGL_NO_SURFACE, EGL15.EGL_NO_SURFACE, EGL15.EGL_NO_CONTEXT);
-                EGL15.eglDestroySurface(display, surface);
+                if (deepLayer != 0L)
+                    destroyDeepSurfaces(display);
+                else
+                    EGL15.eglDestroySurface(display, surface);
                 EGL15.eglDestroyContext(display, context);
                 EGL15.eglTerminate(display);
             } finally {
-                if (deepCanvas != 0L) {
-                    MacAngleBridge.deepCanvasRelease(deepCanvas);
-                    deepCanvas = 0L;
-                }
+                releaseDeepCanvases();
                 activeRenderer = null;
             }
         }

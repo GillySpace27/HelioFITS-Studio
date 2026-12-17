@@ -142,7 +142,122 @@ public final class CanvasKeys {
     }
 
     private static final State STATE = new State();
-    private static final Timer TICK = new Timer(TICK_MS, e -> tick());
+    private static final org.helioviewer.jhv.thread.FixedRateTimer TICK = new org.helioviewer.jhv.thread.FixedRateTimer(120, CanvasKeys::tick);
+    private static final Timer TOAST_OFF = createToastOffTimer();
+    private static final java.util.Map<Integer, String> CODE_TO_NAME = buildCodeNames();
+    private static final java.util.Map<String, Integer> NAME_TO_CODE = buildNameCodes(CODE_TO_NAME);
+    private static final java.util.concurrent.atomic.AtomicReference<CachedConfig> CONFIG = new java.util.concurrent.atomic.AtomicReference<>();
+
+    private static Timer createToastOffTimer() {
+        Timer t = new Timer((int) TOAST_MS + 50, e -> DisplayController.display());
+        t.setRepeats(false);
+        return t;
+    }
+
+    private static java.util.Map<Integer, String> buildCodeNames() {
+        java.util.HashMap<Integer, String> map = new java.util.HashMap<>(256);
+        for (java.lang.reflect.Field f : KeyEvent.class.getFields()) {
+            if (!f.getName().startsWith("VK_") || f.getType() != int.class)
+                continue;
+            try {
+                map.putIfAbsent(f.getInt(null), f.getName().substring(3));
+            } catch (IllegalAccessException ignored) {
+                // public static fields: not reachable
+            }
+        }
+        return map;
+    }
+
+    private static java.util.Map<String, Integer> buildNameCodes(java.util.Map<Integer, String> codeToName) {
+        java.util.HashMap<String, Integer> map = new java.util.HashMap<>(codeToName.size() * 2);
+        for (java.lang.reflect.Field f : KeyEvent.class.getFields()) {
+            if (!f.getName().startsWith("VK_") || f.getType() != int.class)
+                continue;
+            try {
+                map.put(f.getName().substring(3), f.getInt(null));
+            } catch (IllegalAccessException ignored) {
+                // public static fields: not reachable
+            }
+        }
+        return map;
+    }
+
+    private record CachedConfig(long version,
+                                java.util.Map<String, Integer> idToKey,
+                                java.util.Map<Integer, Cmd> plainByCode,
+                                java.util.Map<Integer, Cmd> cmdByCode,
+                                boolean invert,
+                                double degreesPerSecond,
+                                double panPixelsPerSecond,
+                                double panFast,
+                                double panFine,
+                                double panRampSeconds,
+                                boolean liveWhileRecording,
+                                boolean toolMomentary) {}
+
+    private static CachedConfig config() {
+        long v = Settings.version();
+        CachedConfig cur = CONFIG.get();
+        if (cur != null && cur.version() == v)
+            return cur;
+        migrateZoom();
+        long afterMigrate = Settings.version();
+        java.util.HashMap<String, Integer> storedMap = new java.util.HashMap<>(ALL.size() * 2);
+        for (Cmd c : ALL)
+            storedMap.put(c.id(), stored(c.id()));
+        java.util.HashMap<String, Integer> idToKey = new java.util.HashMap<>(ALL.size() * 2);
+        java.util.HashMap<Integer, Cmd> plainByCode = new java.util.HashMap<>(ALL.size() * 2);
+        java.util.HashMap<Integer, Cmd> cmdByCode = new java.util.HashMap<>(8);
+        for (Cmd c : ALL) {
+            int code = resolveKey(c, storedMap);
+            idToKey.put(c.id(), code);
+            if (code >= 0) {
+                if (c.withCmd())
+                    cmdByCode.putIfAbsent(code, c);
+                else
+                    plainByCode.putIfAbsent(code, c);
+            }
+        }
+        CachedConfig built = new CachedConfig(
+                afterMigrate,
+                idToKey,
+                plainByCode,
+                cmdByCode,
+                "true".equals(Settings.getProperty(INVERT)),
+                parseDegreesPerSecond(),
+                number(PAN_RATE, DEFAULT_PAN_PIXELS_PER_SECOND, 1, 5000),
+                number(PAN_FAST, DEFAULT_PAN_FAST, 1, 100),
+                number(PAN_FINE, DEFAULT_PAN_FINE, 0.01, 1),
+                number(PAN_RAMP, 0, 0, 10),
+                "true".equals(Settings.getProperty(LIVE_WHILE_RECORDING)),
+                "true".equals(Settings.getProperty(TOOL_MOMENTARY)));
+        CONFIG.set(built);
+        return built;
+    }
+
+    private static int resolveKey(Cmd own, java.util.Map<String, Integer> storedMap) {
+        String s = Settings.getProperty(PREFIX + own.id());
+        if (s != null && !s.isBlank()) {
+            if (s.equals(NONE))
+                return -1;
+            Integer code = NAME_TO_CODE.get(s);
+            if (code != null)
+                return code;
+        }
+        for (Cmd c : ALL)
+            if (c != own && c.withCmd() == own.withCmd() && own.defaultKey() == storedMap.getOrDefault(c.id(), -1))
+                return -1;
+        return own.defaultKey();
+    }
+
+    private static double parseDegreesPerSecond() {
+        try {
+            double d = Double.parseDouble(Settings.getProperty(RATE));
+            return Double.isFinite(d) ? Math.clamp(d, 1, 360) : DEFAULT_DEGREES_PER_SECOND;
+        } catch (RuntimeException e) {
+            return DEFAULT_DEGREES_PER_SECOND;
+        }
+    }
 
     private CanvasKeys() {}
 
@@ -150,25 +265,8 @@ public final class CanvasKeys {
 
     /** The key code {@code id} answers to now, or -1 for none. */
     public static int key(String id) {
-        migrateZoom();
-        String stored = Settings.getProperty(PREFIX + id);
-        if (stored != null && !stored.isBlank()) {
-            if (stored.equals(NONE))
-                return -1;
-            try {
-                return KeyEvent.class.getField("VK_" + stored).getInt(null);
-            } catch (ReflectiveOperationException e) {
-                // an unreadable value keeps the default
-            }
-        }
-        Cmd own = byId(id);
-        if (own == null)
-            return -1;
-        // A default added later (F, V, G on 2026-11-11) never lands on a key the person already gave another command
-        for (Cmd c : ALL)
-            if (c != own && c.withCmd() == own.withCmd() && own.defaultKey() == stored(c.id()))
-                return -1;
-        return own.defaultKey();
+        Integer code = config().idToKey().get(id);
+        return code != null ? code : -1;
     }
 
     /**
@@ -193,11 +291,8 @@ public final class CanvasKeys {
         String s = Settings.getProperty(PREFIX + id);
         if (s == null || s.isBlank() || s.equals(NONE))
             return -1;
-        try {
-            return KeyEvent.class.getField("VK_" + s).getInt(null);
-        } catch (ReflectiveOperationException e) {
-            return -1;
-        }
+        Integer code = NAME_TO_CODE.get(s);
+        return code != null ? code : -1;
     }
 
     /** Bind {@code id} to key code {@code code} (-1 for none). Returns why it was refused, or null. */
@@ -265,17 +360,7 @@ public final class CanvasKeys {
     /** The name KeyEvent's VK_ constant carries, or null when it has none. */
     @Nullable
     public static String name(int code) {
-        for (java.lang.reflect.Field f : KeyEvent.class.getFields()) {
-            if (!f.getName().startsWith("VK_") || f.getType() != int.class)
-                continue;
-            try {
-                if (f.getInt(null) == code)
-                    return f.getName().substring(3);
-            } catch (IllegalAccessException ignored) {
-                // public static fields: not reachable
-            }
-        }
-        return null;
+        return CODE_TO_NAME.get(code);
     }
 
     /** Text for a key code, for the dialog: the name, or "none". */
@@ -292,27 +377,20 @@ public final class CanvasKeys {
     /** The command on {@code code} among those pressed with Cmd ({@code withCmd}) or plain, or null. */
     @Nullable
     static Cmd command(int code, boolean withCmd) {
-        for (Cmd c : ALL)
-            if (c.withCmd() == withCmd && key(c.id()) == code)
-                return c;
-        return null;
+        CachedConfig cfg = config();
+        return (withCmd ? cfg.cmdByCode() : cfg.plainByCode()).get(code);
     }
 
     public static boolean invert() {
-        return "true".equals(Settings.getProperty(INVERT));
+        return config().invert();
     }
 
     public static double degreesPerSecond() {
-        try {
-            double d = Double.parseDouble(Settings.getProperty(RATE));
-            return Double.isFinite(d) ? Math.clamp(d, 1, 360) : DEFAULT_DEGREES_PER_SECOND;
-        } catch (RuntimeException e) {
-            return DEFAULT_DEGREES_PER_SECOND; // unset, or not a number
-        }
+        return config().degreesPerSecond();
     }
 
     public static boolean liveWhileRecording() {
-        return "true".equals(Settings.getProperty(LIVE_WHILE_RECORDING));
+        return config().liveWhileRecording();
     }
 
     /** A recording is running and Record live changes is off: the keys change nothing. */
@@ -412,7 +490,7 @@ public final class CanvasKeys {
                 if (added && STATE.down.size() == 1) {
                     STATE.lastNanos = System.nanoTime();
                     SceneUndo.keysDown(true);
-                    TICK.start();
+                    TICK.restart();
                 }
             }
         }
@@ -446,20 +524,20 @@ public final class CanvasKeys {
     }
 
     public static double panPixelsPerSecond() {
-        return number(PAN_RATE, DEFAULT_PAN_PIXELS_PER_SECOND, 1, 5000);
+        return config().panPixelsPerSecond();
     }
 
     public static double panFast() {
-        return number(PAN_FAST, DEFAULT_PAN_FAST, 1, 100);
+        return config().panFast();
     }
 
     public static double panFine() {
-        return number(PAN_FINE, DEFAULT_PAN_FINE, 0.01, 1);
+        return config().panFine();
     }
 
     /** Seconds to reach full pan rate from a press; 0 (the default) is no ramp. */
     public static double panRampSeconds() {
-        return number(PAN_RAMP, 0, 0, 10);
+        return config().panRampSeconds();
     }
 
     private static double number(String key, double dflt, double lo, double hi) {
@@ -499,19 +577,24 @@ public final class CanvasKeys {
         STATE.slow = e.altDown();
         STATE.fast = e.shiftDown();
         STATE.fine = otherMod(e);
-        for (Cmd c : ALL)
-            if (key(c.id()) == e.code()) {
-                if (c.id().equals("canvasToggleTool") && STATE.toolBefore != null) {
-                    // with the setting on, a hold borrows the other tool and gives it back; a tap keeps it
-                    if ("true".equals(Settings.getProperty(TOOL_MOMENTARY)) && System.currentTimeMillis() - STATE.toolDownAt >= TAP_MS)
-                        org.helioviewer.jhv.input.InputController.setMode(STATE.toolBefore);
-                    STATE.toolBefore = null;
-                }
-                STATE.down.remove(c.id());
-                STATE.shot.remove(c.id());
-            }
+        CachedConfig cfg = config();
+        releaseCmd(cfg.plainByCode().get(e.code()), cfg);
+        releaseCmd(cfg.cmdByCode().get(e.code()), cfg);
         if (STATE.down.isEmpty())
             stop();
+    }
+
+    private static void releaseCmd(@Nullable Cmd c, CachedConfig cfg) {
+        if (c == null)
+            return;
+        if (c.id().equals("canvasToggleTool") && STATE.toolBefore != null) {
+            // with the setting on, a hold borrows the other tool and gives it back; a tap keeps it
+            if (cfg.toolMomentary() && System.currentTimeMillis() - STATE.toolDownAt >= TAP_MS)
+                org.helioviewer.jhv.input.InputController.setMode(STATE.toolBefore);
+            STATE.toolBefore = null;
+        }
+        STATE.down.remove(c.id());
+        STATE.shot.remove(c.id());
     }
 
     /** The canvas lost focus: no release arrives for a key let go elsewhere. */
@@ -692,9 +775,7 @@ public final class CanvasKeys {
         STATE.toast = text;
         STATE.toastUntil = System.currentTimeMillis() + TOAST_MS;
         DisplayController.display();
-        Timer off = new Timer((int) TOAST_MS + 50, e -> DisplayController.display());
-        off.setRepeats(false);
-        off.start();
+        TOAST_OFF.restart();
     }
 
     /** The playback-rate (or reset) reading near the top left of the canvas for a moment after its key; never recorded. */

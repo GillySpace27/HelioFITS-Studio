@@ -71,6 +71,19 @@ public final class StreamStore {
     private static final Set<String> STREAMING = ConcurrentHashMap.newKeySet();
     private static final Window<Object, DecodedImage> WINDOW = new Window<>(StreamStore::windowBytes);
     private static final AtomicInteger WRITES = new AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicReference<CachedLimits> LIMITS = new java.util.concurrent.atomic.AtomicReference<>();
+
+    private record CachedLimits(long version, long windowBytes, long diskBytes) {}
+
+    private static CachedLimits limits() {
+        long v = Settings.version();
+        CachedLimits cur = LIMITS.get();
+        if (cur != null && cur.version() == v)
+            return cur;
+        CachedLimits built = new CachedLimits(v, setting(KEY_MB, DEFAULT_MB) << 20, setting(KEY_GB, DEFAULT_GB) << 30);
+        LIMITS.set(built);
+        return built;
+    }
 
     private StreamStore() {}
 
@@ -85,14 +98,18 @@ public final class StreamStore {
         return !STREAMING.isEmpty() && STREAMING.contains(file.getAbsolutePath());
     }
 
+    static boolean isStreaming(String absolutePath) {
+        return !STREAMING.isEmpty() && STREAMING.contains(absolutePath);
+    }
+
     // ---- settings -------------------------------------------------------------------------
 
     public static long windowBytes() {
-        return setting(KEY_MB, DEFAULT_MB) << 20;
+        return limits().windowBytes();
     }
 
     public static long diskBytes() {
-        return setting(KEY_GB, DEFAULT_GB) << 30;
+        return limits().diskBytes();
     }
 
     private static long setting(String key, int fallback) {
@@ -199,11 +216,14 @@ public final class StreamStore {
                 return null;
             int w = head.getInt(), h = head.getInt();
             float min = head.getFloat(), max = head.getFloat();
+            int storedLevels = head.getInt();
             long bytes = (long) w * h * ImageBuffer.Format.Gray16F.bytes;
             if (w <= 0 || h <= 0 || bytes > Integer.MAX_VALUE || ch.size() != HEADER + bytes) // one frame per file keeps it under 2 GiB; a torn file is refused
                 return null;
             ByteBuffer mapped = ch.map(FileChannel.MapMode.READ_ONLY, HEADER, bytes);
             ImageBuffer buffer = ImageBuffer.mapped(w, h, ImageBuffer.Format.Gray16F, mapped);
+            if (storedLevels > 0)
+                buffer.setMeasuredLevels(storedLevels);
             float span = max - min;
             buffer.setPhysicalScale(new ImageBuffer.PhysicalScale(min, max, FITSData.inverseMapping(state, span),
                     FITSData.stretchName(state, span), FITSData.normalizedMapping(state, span)));
@@ -211,7 +231,7 @@ public final class StreamStore {
                 Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis())); // most recently used
             } catch (IOException ignored) { // a read-only folder still serves
             }
-            return DecodedImage.measured(buffer, region);
+            return storedLevels > 0 ? new DecodedImage(buffer, region) : DecodedImage.measured(buffer, region);
         } catch (IOException | RuntimeException e) {
             Log.warn("Streamed frame unreadable, decoding again: " + file, e);
             return null;
@@ -243,14 +263,13 @@ public final class StreamStore {
             tmp = dir.resolve(name + '.' + Thread.currentThread().threadId() + ".tmp");
             ImageBuffer.PhysicalScale scale = b.physicalScale();
             ByteBuffer head = ByteBuffer.allocate(HEADER);
-            head.putInt(MAGIC).putInt(b.width).putInt(b.height).putFloat(scale.min()).putFloat(scale.max()).flip();
+            int levels = b.levelsMeasured() ? b.measuredLevels() : 0;
+            head.putInt(MAGIC).putInt(b.width).putInt(b.height).putFloat(scale.min()).putFloat(scale.max()).putInt(levels);
+            head.position(0).limit(HEADER);
             ByteBuffer pixels = MemoryUtil.memByteBuffer(MemoryUtil.memAddress0((ShortBuffer) b.buffer), b.byteSize());
             try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-                ByteBuffer pad = ByteBuffer.allocate(HEADER - head.remaining());
                 while (head.hasRemaining())
                     ch.write(head);
-                while (pad.hasRemaining())
-                    ch.write(pad);
                 while (pixels.hasRemaining())
                     ch.write(pixels);
             }

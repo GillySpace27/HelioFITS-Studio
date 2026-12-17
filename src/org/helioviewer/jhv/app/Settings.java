@@ -73,6 +73,12 @@ public class Settings {
                 || key.equals("display.statusbar.visible") || key.equals("display.plugins");
     }
     private static final Properties settings = new Properties(defaults);
+    private static final java.util.concurrent.atomic.AtomicLong version = new java.util.concurrent.atomic.AtomicLong();
+
+    /** Increments whenever any setting changes, so hot-path caches can validate in one read. */
+    public static long version() {
+        return version.get();
+    }
     /**
      * Whether this process has read the settings file. Until it has, nothing may be written over it.
      *
@@ -90,6 +96,7 @@ public class Settings {
         if (Files.exists(userPath)) {
             try (BufferedReader reader = Files.newBufferedReader(userPath)) {
                 settings.load(reader);
+                version.incrementAndGet();
                 loaded = true;
             } catch (Exception e) {
                 Log.warn(e); // not loaded: an unreadable file is kept for the user, never replaced by a blank table
@@ -146,6 +153,7 @@ public class Settings {
         // default is still a choice, and must survive the default changing (the layout preset).
         if (!val.equals(settings.get(key))) {
             settings.setProperty(key, val);
+            version.incrementAndGet();
             write();
         }
     }
@@ -161,8 +169,10 @@ public class Settings {
                 settings.setProperty(e.getKey(), e.getValue());
                 changed = true;
             }
-        if (changed)
+        if (changed) {
+            version.incrementAndGet();
             write();
+        }
     }
 
     /** The user's own settings, defaults left out, in key order: what GlobalPreferences saves. */

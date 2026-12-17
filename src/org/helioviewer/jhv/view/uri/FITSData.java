@@ -84,41 +84,158 @@ record FITSData(Header header, Object pixels, int width, int height, boolean has
         return small;
     }
 
-    /** The physical values, missing pixels as NaN, block-averaged by {@code factor}. */
+    /** The physical values, missing pixels as NaN, block-averaged by {@code factor} without allocating a full-size float[]. */
     FITSData reduced(int factor) throws Exception {
         if (!(pixels instanceof short[] || pixels instanceof int[] || pixels instanceof long[] || pixels instanceof float[] || pixels instanceof double[]))
             throw new Exception("Unknown pixel type: " + pixels.getClass().getSimpleName());
-        float[] physical = new float[width * height];
-        ParallelRange.run(height, (from, to) -> toPhysical(physical, from * width, to * width));
-        float[] small = BlockMean.reduce(physical, width, height, factor);
-        return new FITSData(header, small, BlockMean.reducedSize(width, factor), BlockMean.reducedSize(height, factor),
-                false, 0, 0, 1, headerRange, provisional, background);
-    }
-
-    private void toPhysical(float[] out, int from, int to) {
-        switch (pixels) {
-            case short[] in -> {
-                for (int i = from; i < to; i++)
-                    out[i] = hasBlank && in[i] == (short) blank ? Float.NaN : (float) (bzero + in[i] * bscale);
+        int ow = BlockMean.reducedSize(width, factor);
+        int oh = BlockMean.reducedSize(height, factor);
+        float[] small = new float[ow * oh];
+        final boolean identity = bzero == 0.0 && bscale == 1.0;
+        ParallelRange.run(oh, (from, to) -> {
+            double[] sum = new double[ow];
+            int[] valid = new int[ow];
+            for (int oy = from; oy < to; oy++) {
+                Arrays.fill(sum, 0);
+                Arrays.fill(valid, 0);
+                int y0 = oy * factor;
+                int y1 = Math.min(height, y0 + factor);
+                switch (pixels) {
+                    case short[] in -> {
+                        short blk = (short) blank;
+                        for (int y = y0; y < y1; y++) {
+                            int line = y * width;
+                            int x = 0;
+                            for (int ox = 0; ox < ow; ox++) {
+                                int xEnd = Math.min(width, x + factor);
+                                double s = 0;
+                                int vCnt = 0;
+                                for (; x < xEnd; x++) {
+                                    short raw = in[line + x];
+                                    if (hasBlank && raw == blk)
+                                        continue;
+                                    float v = identity ? (float) raw : (float) (bzero + raw * bscale);
+                                    if (Float.isFinite(v)) {
+                                        s += v;
+                                        vCnt++;
+                                    }
+                                }
+                                sum[ox] += s;
+                                valid[ox] += vCnt;
+                            }
+                        }
+                    }
+                    case int[] in -> {
+                        int blk = (int) blank;
+                        for (int y = y0; y < y1; y++) {
+                            int line = y * width;
+                            int x = 0;
+                            for (int ox = 0; ox < ow; ox++) {
+                                int xEnd = Math.min(width, x + factor);
+                                double s = 0;
+                                int vCnt = 0;
+                                for (; x < xEnd; x++) {
+                                    int raw = in[line + x];
+                                    if (hasBlank && raw == blk)
+                                        continue;
+                                    float v = identity ? (float) raw : (float) (bzero + raw * bscale);
+                                    if (Float.isFinite(v)) {
+                                        s += v;
+                                        vCnt++;
+                                    }
+                                }
+                                sum[ox] += s;
+                                valid[ox] += vCnt;
+                            }
+                        }
+                    }
+                    case long[] in -> {
+                        for (int y = y0; y < y1; y++) {
+                            int line = y * width;
+                            int x = 0;
+                            for (int ox = 0; ox < ow; ox++) {
+                                int xEnd = Math.min(width, x + factor);
+                                double s = 0;
+                                int vCnt = 0;
+                                for (; x < xEnd; x++) {
+                                    long raw = in[line + x];
+                                    if (hasBlank && raw == blank)
+                                        continue;
+                                    float v = identity ? (float) raw : (float) (bzero + raw * bscale);
+                                    if (Float.isFinite(v)) {
+                                        s += v;
+                                        vCnt++;
+                                    }
+                                }
+                                sum[ox] += s;
+                                valid[ox] += vCnt;
+                            }
+                        }
+                    }
+                    case float[] in -> {
+                        for (int y = y0; y < y1; y++) {
+                            int line = y * width;
+                            int x = 0;
+                            for (int ox = 0; ox < ow; ox++) {
+                                int xEnd = Math.min(width, x + factor);
+                                double s = 0;
+                                int vCnt = 0;
+                                if (identity) {
+                                    for (; x < xEnd; x++) {
+                                        float v = in[line + x];
+                                        if (v != BAD_PIXEL && Float.isFinite(v)) {
+                                            s += v;
+                                            vCnt++;
+                                        }
+                                    }
+                                } else {
+                                    for (; x < xEnd; x++) {
+                                        float raw = in[line + x];
+                                        if (raw == BAD_PIXEL)
+                                            continue;
+                                        float v = (float) (bzero + raw * bscale);
+                                        if (Float.isFinite(v)) {
+                                            s += v;
+                                            vCnt++;
+                                        }
+                                    }
+                                }
+                                sum[ox] += s;
+                                valid[ox] += vCnt;
+                            }
+                        }
+                    }
+                    case double[] in -> {
+                        for (int y = y0; y < y1; y++) {
+                            int line = y * width;
+                            int x = 0;
+                            for (int ox = 0; ox < ow; ox++) {
+                                int xEnd = Math.min(width, x + factor);
+                                double s = 0;
+                                int vCnt = 0;
+                                for (; x < xEnd; x++) {
+                                    float v = (float) (bzero + in[line + x] * bscale);
+                                    if (Float.isFinite(v)) {
+                                        s += v;
+                                        vCnt++;
+                                    }
+                                }
+                                sum[ox] += s;
+                                valid[ox] += vCnt;
+                            }
+                        }
+                    }
+                    default -> throw new IllegalStateException("checked in reduced()");
+                }
+                int rows = y1 - y0;
+                int outRow = oy * ow;
+                for (int ox = 0; ox < ow; ox++) {
+                    int count = rows * (Math.min(width, (ox + 1) * factor) - ox * factor);
+                    small[outRow + ox] = 2 * valid[ox] < count ? Float.NaN : (float) (sum[ox] / valid[ox]);
+                }
             }
-            case int[] in -> {
-                for (int i = from; i < to; i++)
-                    out[i] = hasBlank && in[i] == (int) blank ? Float.NaN : (float) (bzero + in[i] * bscale);
-            }
-            case long[] in -> {
-                for (int i = from; i < to; i++)
-                    out[i] = hasBlank && in[i] == blank ? Float.NaN : (float) (bzero + in[i] * bscale);
-            }
-            case float[] in -> {
-                for (int i = from; i < to; i++)
-                    out[i] = in[i] == BAD_PIXEL ? Float.NaN : (float) (bzero + in[i] * bscale);
-            }
-            case double[] in -> {
-                for (int i = from; i < to; i++)
-                    out[i] = (float) (bzero + in[i] * bscale);
-            }
-            default -> throw new IllegalStateException("checked in reduced()");
-        }
+        });
+        return new FITSData(header, small, ow, oh, false, 0, 0, 1, headerRange, provisional, background);
     }
 
     ImageBuffer decode(ImageFilter filter, ImageProcessingSettings.FITSParameters state, @Nullable ClipSet.Range clipRange) throws Exception {
@@ -254,57 +371,73 @@ record FITSData(Header header, Object pixels, int width, int height, boolean has
             case short[] inData -> {
                 short[] values = rawShortToHalfFloat(min, toUnit, mapping);
                 ParallelRange.run(height, (from, to) -> {
+                    short[] row = new short[width];
                     for (int j = from; j < to; j++) {
                         int inLine = width * j;
                         int outLine = width * (height - 1 - j);
-
-                        for (int i = 0, outIdx = outLine; i < width; i++, outIdx++) {
-                            outData.put(outIdx, values[inData[inLine + i] & 0xFFFF]);
-                        }
+                        for (int i = 0; i < width; i++)
+                            row[i] = values[inData[inLine + i] & 0xFFFF];
+                        outData.put(outLine, row, 0, width);
                     }
                 });
             }
             case int[] inData -> {
                 NormalizedLookup lookup = normalizedLookup(mapping);
                 ParallelRange.run(height, (from, to) -> {
+                    short[] row = new short[width];
                     for (int j = from; j < to; j++) {
                         int inLine = width * j;
                         int outLine = width * (height - 1 - j);
-
-                        for (int i = 0, outIdx = outLine; i < width; i++, outIdx++) {
+                        for (int i = 0; i < width; i++) {
                             int raw = inData[inLine + i];
                             float v = (hasBlank && raw == (int) blank) ? BAD_PIXEL : identity ? (float) raw : (float) (bzero + raw * bscale);
-                            outData.put(outIdx, lookup.mapIndex((v - min) * toIndex));
+                            row[i] = lookup.mapIndex((v - min) * toIndex);
                         }
+                        outData.put(outLine, row, 0, width);
                     }
                 });
             }
             case long[] inData -> {
                 NormalizedLookup lookup = normalizedLookup(mapping);
                 ParallelRange.run(height, (from, to) -> {
+                    short[] row = new short[width];
                     for (int j = from; j < to; j++) {
                         int inLine = width * j;
                         int outLine = width * (height - 1 - j);
-
-                        for (int i = 0, outIdx = outLine; i < width; i++, outIdx++) {
+                        for (int i = 0; i < width; i++) {
                             long raw = inData[inLine + i];
                             float v = (hasBlank && raw == blank) ? BAD_PIXEL : identity ? (float) raw : (float) (bzero + raw * bscale);
-                            outData.put(outIdx, lookup.mapIndex((v - min) * toIndex));
+                            row[i] = lookup.mapIndex((v - min) * toIndex);
                         }
+                        outData.put(outLine, row, 0, width);
                     }
                 });
             }
             case float[] inData -> {
                 NormalizedLookup lookup = normalizedLookup(mapping);
                 ParallelRange.run(height, (from, to) -> {
-                    for (int j = from; j < to; j++) {
-                        int inLine = width * j;
-                        int outLine = width * (height - 1 - j);
-
-                        for (int i = 0, outIdx = outLine; i < width; i++, outIdx++) {
-                            float raw = inData[inLine + i];
-                            float v = Float.isNaN(raw) ? BAD_PIXEL : Float.isInfinite(raw) ? Float.MAX_VALUE : identity ? raw : (float) (bzero + raw * bscale);
-                            outData.put(outIdx, lookup.mapIndex((v - min) * toIndex));
+                    short[] row = new short[width];
+                    if (identity) {
+                        for (int j = from; j < to; j++) {
+                            int inLine = width * j;
+                            int outLine = width * (height - 1 - j);
+                            for (int i = 0; i < width; i++) {
+                                float raw = inData[inLine + i];
+                                float v = Float.isNaN(raw) ? BAD_PIXEL : Float.isInfinite(raw) ? Float.MAX_VALUE : raw;
+                                row[i] = lookup.mapIndex((v - min) * toIndex);
+                            }
+                            outData.put(outLine, row, 0, width);
+                        }
+                    } else {
+                        for (int j = from; j < to; j++) {
+                            int inLine = width * j;
+                            int outLine = width * (height - 1 - j);
+                            for (int i = 0; i < width; i++) {
+                                float raw = inData[inLine + i];
+                                float v = Float.isNaN(raw) ? BAD_PIXEL : Float.isInfinite(raw) ? Float.MAX_VALUE : (float) (bzero + raw * bscale);
+                                row[i] = lookup.mapIndex((v - min) * toIndex);
+                            }
+                            outData.put(outLine, row, 0, width);
                         }
                     }
                 });
@@ -312,15 +445,16 @@ record FITSData(Header header, Object pixels, int width, int height, boolean has
             case double[] inData -> {
                 NormalizedLookup lookup = normalizedLookup(mapping);
                 ParallelRange.run(height, (from, to) -> {
+                    short[] row = new short[width];
                     for (int j = from; j < to; j++) {
                         int inLine = width * j;
                         int outLine = width * (height - 1 - j);
-
-                        for (int i = 0, outIdx = outLine; i < width; i++, outIdx++) {
+                        for (int i = 0; i < width; i++) {
                             double raw = inData[inLine + i];
                             float v = Double.isNaN(raw) ? BAD_PIXEL : Double.isInfinite(raw) ? Float.MAX_VALUE : identity ? (float) raw : (float) (bzero + raw * bscale);
-                            outData.put(outIdx, lookup.mapIndex((v - min) * toIndex));
+                            row[i] = lookup.mapIndex((v - min) * toIndex);
                         }
+                        outData.put(outLine, row, 0, width);
                     }
                 });
             }

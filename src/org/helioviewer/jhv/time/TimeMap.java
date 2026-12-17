@@ -9,15 +9,25 @@ import java.util.TreeMap;
 public class TimeMap<V> extends TreeMap<JHVTime, V> {
 
     private JHVTime[] timeArray;
+    private Object[] valueArray;
     private int maxIdx;
 
     public void buildIndex() {
         if (isEmpty())
             throw new RuntimeException("Attempt to call buildIndex() on empty TimeMap");
 
-        Set<JHVTime> keySet = navigableKeySet();
-        timeArray = keySet.toArray(JHVTime[]::new);
-        maxIdx = timeArray.length - 1;
+        int n = size();
+        JHVTime[] times = new JHVTime[n];
+        Object[] values = new Object[n];
+        int i = 0;
+        for (Map.Entry<JHVTime, V> entry : entrySet()) {
+            times[i] = entry.getKey();
+            values[i] = entry.getValue();
+            i++;
+        }
+        timeArray = times;
+        valueArray = values;
+        maxIdx = n - 1;
     }
 
     @Override
@@ -75,12 +85,19 @@ public class TimeMap<V> extends TreeMap<JHVTime, V> {
         return time.milli - f.milli < c.milli - time.milli ? ip - 1 : ip;
     }
 
+    @SuppressWarnings("unchecked")
     public V nearestValue(JHVTime time) {
-        return get(nearestKey(time));
+        return (V) valueArray[nearestIndex(time)];
     }
 
+    @SuppressWarnings("unchecked")
     public V indexedValue(int idx) {
-        return get(key(idx));
+        if (idx < 0) {
+            idx = 0;
+        } else if (idx > maxIdx) {
+            idx = maxIdx;
+        }
+        return (V) valueArray[idx];
     }
 
     public V floorValue(JHVTime time) {

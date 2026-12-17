@@ -5,8 +5,11 @@ import java.util.List;
 import javax.annotation.Nullable;
 import javax.swing.table.AbstractTableModel;
 
+import org.helioviewer.jhv.gui.Interfaces;
+import org.helioviewer.jhv.gui.UITimer;
 import org.helioviewer.jhv.layers.Layer;
 import org.helioviewer.jhv.layers.Layers;
+import org.helioviewer.jhv.movie.Player;
 
 /**
  * Half of the layer registry, as a table.
@@ -21,15 +24,17 @@ import org.helioviewer.jhv.layers.Layers;
  * tables answer from it, so a layer reaches exactly one of them.
  */
 @SuppressWarnings("serial")
-final class LayersTableModel extends AbstractTableModel implements Layers.Listener, Reorderable {
+final class LayersTableModel extends AbstractTableModel implements Layers.Listener, Reorderable, Interfaces.LazyComponent {
 
     private final Layer.Kind kind;
     private List<Layer> rows;
+    private boolean timeDirty;
 
     LayersTableModel(Layer.Kind _kind) {
         kind = _kind;
         rows = filtered();
         Layers.addListener(this);
+        UITimer.register(this);
     }
 
     private List<Layer> filtered() {
@@ -113,8 +118,23 @@ final class LayersTableModel extends AbstractTableModel implements Layers.Listen
 
     @Override
     public void timeUpdated(Layer layer) {
+        if (layer.kind() != kind)
+            return;
+        if (Player.isPlaying()) {
+            timeDirty = true;
+            return;
+        }
         int row = rows.indexOf(layer);
         if (row >= 0)
+            fireTableCellUpdated(row, LayersPanel.TIME_COL);
+    }
+
+    @Override
+    public void lazyRepaint() {
+        if (!timeDirty)
+            return;
+        timeDirty = false;
+        for (int row = 0; row < rows.size(); row++)
             fireTableCellUpdated(row, LayersPanel.TIME_COL);
     }
 
