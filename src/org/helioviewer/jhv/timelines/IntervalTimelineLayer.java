@@ -123,6 +123,11 @@ public final class IntervalTimelineLayer extends TimelineLayer {
     }
 
     @Override
+    public boolean stackable() {
+        return true;
+    }
+
+    @Override
     public int reservedTop() {
         return enabled && !lanes.isEmpty() ? lanes.size() * (LANE_H + LANE_GAP) + LANE_GAP : 0;
     }

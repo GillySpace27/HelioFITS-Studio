@@ -58,6 +58,14 @@ public abstract class TimelineLayer {
             stackWeight = Math.clamp(weight, 0.05f, 100f);
     }
 
+    /**
+     * Whether, in stacked mode, this layer gets a panel of its own like a time series does, sharing
+     * the plot's height equally with the other active layers. Layers with a y axis always do.
+     */
+    public boolean stackable() {
+        return false;
+    }
+
     /** Height (px) this layer needs between the animation band and the plot, for rows that belong over the plot rather than in it. */
     public int reservedTop() {
         return 0;
