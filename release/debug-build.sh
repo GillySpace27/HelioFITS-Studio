@@ -11,37 +11,47 @@
 # (TARGET_DATA, default ~/HFStudio-debug, set in release/debug/<target>.sh) is not.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-TARGET=studio DRY=0 LAUNCH=1 ONLY="" SKIP="" EXTRA=""
+TARGET=studio DRY=0 LAUNCH=1 FAST=0 ONLY="" SKIP="" EXTRA=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --target) TARGET=$2; shift ;;
         --dry-run) DRY=1 ;;
         --no-launch) LAUNCH=0 ;;
+        --fast) FAST=1 ;;
         --only) ONLY=",$2,"; shift ;;
         --skip) SKIP=",$2,"; shift ;;
         --extra) EXTRA=$2; shift ;;   # a branch on origin to merge first (this tooling, before it is on master)
-        *) echo "usage: $0 [--target studio] [--dry-run] [--no-launch] [--only N,N] [--skip N,N] [--extra BRANCH]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--target studio] [--dry-run] [--no-launch] [--fast] [--only N,N] [--skip N,N] [--extra BRANCH]" >&2; exit 2 ;;
     esac
     shift
 done
 [ -f "$HERE/debug/$TARGET.sh" ] || { echo "!! no release/debug/$TARGET.sh" >&2; exit 2; }
 # shellcheck source=/dev/null
 . "$HERE/debug/$TARGET.sh"
-command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || { echo "!! gh is not signed in" >&2; exit 2; }
+if [ "$ONLY" != ",none," ]; then
+    command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || { echo "!! gh is not signed in" >&2; exit 2; }
+fi
 ROOT="${HFS_DEBUG_ROOT:-$HOME/hfs-rc/debug}"; CLONE="$ROOT/$TARGET-clone"; REPORT="$ROOT/REPORT-$TARGET.md"
 mkdir -p "$ROOT" "$HOME/hfs-rc"
 
 [ -d "$CLONE/.git" ] || git clone --quiet "https://github.com/$TARGET_REPO.git" "$CLONE"
 cd "$CLONE"
 git merge --abort 2>/dev/null || true
-git fetch --quiet origin
-MAIN=$(git remote show origin | sed -n 's/.*HEAD branch: //p')   # master for Studio, main for Peek and pyHelioFITS
+if [ "${HFS_SKIP_FETCH:-0}" != 1 ]; then
+    git fetch --quiet origin
+fi
+MAIN=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
+[ -n "$MAIN" ] || MAIN=$(git remote show origin | sed -n 's/.*HEAD branch: //p')   # master for Studio, main for Peek and pyHelioFITS
 # Debug builds start from the integration branch (dev) when the repo has one, so a build is always the combined
 # state of everything merged for testing; HFS_DEBUG_BASE overrides, and a repo without dev falls back to MAIN.
 BASE_BRANCH="${HFS_DEBUG_BASE:-dev}"; git rev-parse --verify --quiet "origin/$BASE_BRANCH" >/dev/null || BASE_BRANCH=$MAIN
 MAIN=$BASE_BRANCH
 git checkout --quiet -f -B rc/debug "origin/$MAIN"
-git clean -fdq -e 'release/.runtime' >/dev/null 2>&1 || true
+if [ "$FAST" = 1 ]; then
+    git clean -fdq -e 'release/.runtime' -e 'release/.appicon-cache' -e 'release/.core-cache' -e 'bin' -e 'lib/natives-macos/libjhvmetalhost.dylib' >/dev/null 2>&1 || true
+else
+    git clean -fdq -e 'release/.runtime' -e 'release/.appicon-cache' -e 'release/.core-cache' >/dev/null 2>&1 || true
+fi
 BASE=$(git rev-parse --short HEAD)
 if [ -n "$EXTRA" ]; then
     git fetch --quiet origin "$EXTRA" && git merge --no-ff --no-edit -q FETCH_HEAD >/dev/null || { echo "!! --extra $EXTRA did not merge" >&2; exit 1; }
@@ -49,6 +59,7 @@ fi
 
 # One line per open PR: number, then OK or the reason it is skipped.
 INC="" SKP=""
+if [ "$ONLY" != ",none," ]; then
 while IFS=$'\t' read -r n sha why title; do
     case "$ONLY" in ,*) case "$ONLY" in *",$n,"*) ;; *) continue ;; esac ;; esac
     case "$SKIP" in *",$n,"*) why="skipped on request" ;; esac
@@ -80,6 +91,7 @@ for p in sorted(json.load(sys.stdin), key=lambda p: p["number"]):
     elif wait: why = "CI not finished: " + ", ".join(sorted(set(wait)))
     print("%d\t%s\t%s\t%s" % (p["number"], p["headRefOid"], why, p["title"].replace("\t", " ")))
 ' "$MAIN")
+fi
 TAG=$(git rev-parse --short=9 HEAD)
 
 {

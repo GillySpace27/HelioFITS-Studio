@@ -18,6 +18,8 @@ __pycache__/
 .PUNCHStudio.iconset/
 .heliofits_iris.iconset/
 .appicon/
+.appicon-cache/
+.core-cache/
 .entitlements.plist
 .app_smoke.log
 .cs.err

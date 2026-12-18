@@ -685,6 +685,43 @@ bundle_fits_core() {
     echo "   HelioFITS Core $_pin (-m $_module) in the bundle ($(du -sh "$_out" | cut -f1))"
 }
 
+# Copy a directory tree using APFS copy-on-write clones when supported, falling back to cp -R.
+copy_tree_fast() {
+    cp -cR "$1" "$2" 2>/dev/null || cp -R "$1" "$2"
+}
+
+# Unsigned debug-build cache for HelioFITS Core, keyed by the 40-char commit in release/fits-core.txt
+# and target arch. Reuses an already-built core (or seeds from HFS_CORE_SEED_DIR on first run) so
+# debug rebuilds skip re-downloading Python and reinstalling sunpy/astropy/numpy every time.
+bundle_fits_core_cached() {
+    _out=$1
+    _pin=$(grep -v '^#' "$HERE/fits-core.txt" | grep -v '^[[:space:]]*$' | head -1 | tr -d '[:space:]')
+    case "$_pin" in
+        *[!0-9a-f]*|"") echo "!! release/fits-core.txt must give one full HelioFITS Core commit hash, got '$_pin'" >&2; exit 1 ;;
+    esac
+    [ "${#_pin}" -eq 40 ] || { echo "!! release/fits-core.txt: '$_pin' is not a full 40-character commit hash" >&2; exit 1; }
+    _cache_root="${HFS_CORE_CACHE_DIR:-$HERE/.core-cache}"
+    _cache="$_cache_root/$_pin-$MAC_ARCH"
+    if [ ! -f "$_cache/HFCORE_COMMIT" ] || [ "$(tr -d '[:space:]' < "$_cache/HFCORE_COMMIT")" != "$_pin" ] || [ ! -x "$_cache/bin/python3" ]; then
+        mkdir -p "$_cache_root"
+        _tmp="$_cache_root/.tmp-$$"
+        rm -rf "$_tmp" "$_cache"
+        if [ -n "${HFS_CORE_SEED_DIR:-}" ] \
+            && [ -f "$HFS_CORE_SEED_DIR/HFCORE_COMMIT" ] \
+            && [ "$(tr -d '[:space:]' < "$HFS_CORE_SEED_DIR/HFCORE_COMMIT")" = "$_pin" ] \
+            && [ -f "$HFS_CORE_SEED_DIR/HFCORE_MODULE" ] \
+            && [ -x "$HFS_CORE_SEED_DIR/bin/python3" ]; then
+            echo "   seeding HelioFITS Core cache ($_pin) from existing debug bundle"
+            copy_tree_fast "$HFS_CORE_SEED_DIR" "$_tmp"
+        else
+            bundle_fits_core "$_tmp"
+        fi
+        mv "$_tmp" "$_cache"
+    fi
+    copy_tree_fast "$_cache" "$_out"
+    echo "   HelioFITS Core $_pin (cached) in the bundle"
+}
+
 # Notarization unpacks jars and rejects any unsigned Mach-O inside them (lwjgl, flatlaf,
 # sqlite, our ANGLE/jhv-natives, and the injected dylib). Sign each in place.
 sign_jar_natives() {
@@ -875,9 +912,13 @@ notarize_resume() {
 notarize_mac() {
     # Offline, before anything is built or sent to Apple: the bundled ffmpeg is the GPL build its
     # manifest names, and the licence notices match the jars.
-    echo "==> checking the ffmpeg and licence manifests"
-    ( cd "$SRC" && ant -q natives && python3 extra/ffmpeg/update_ffmpeg.py --check && python3 extra/licenses/sync_licenses.py --check ) \
-        || { echo "!! the ffmpeg or licence manifest check failed; nothing was built or sent" >&2; exit 1; }
+    if [ "${HFS_UNSIGNED:-}" = 1 ] && [ "${HFS_FAST_DEBUG:-}" = 1 ]; then
+        echo "==> fast debug build (skipping release manifest checks)"
+    else
+        echo "==> checking the ffmpeg and licence manifests"
+        ( cd "$SRC" && ant -q natives && python3 extra/ffmpeg/update_ffmpeg.py --check && python3 extra/licenses/sync_licenses.py --check ) \
+            || { echo "!! the ffmpeg or licence manifest check failed; nothing was built or sent" >&2; exit 1; }
+    fi
     # HFS_UNSIGNED=1 (release/debug-build.sh only): an ad-hoc signed local build, never signed with the
     # Developer ID, never sent to Apple, never stapled, no receipt. release.sh refuses to run with it set.
     if [ "${HFS_UNSIGNED:-}" = 1 ]; then
@@ -887,7 +928,26 @@ notarize_mac() {
     fi
 
     echo "==> building a fresh jar + dylib"
-    ( cd "$SRC" && ant -Dchannel="${HFS_CHANNEL:-release}" clean jar build-metal-host >/dev/null )
+    if [ "${HFS_UNSIGNED:-}" = 1 ] && [ "${HFS_FAST_DEBUG:-}" = 1 ]; then
+        _need_clean=0
+        _prev_commit=""
+        [ -f "$SRC/bin/.last-debug-commit" ] && _prev_commit="$(tr -d '[:space:]' < "$SRC/bin/.last-debug-commit")"
+        if [ ! -d "$SRC/bin" ] || [ -z "$_prev_commit" ]; then
+            _need_clean=1
+        elif ! git -C "$SRC" cat-file -e "$_prev_commit^{commit}" 2>/dev/null; then
+            _need_clean=1
+        elif [ -n "$(git -C "$SRC" diff --diff-filter=DR --name-only "$_prev_commit" HEAD -- src/ 2>/dev/null)" ]; then
+            _need_clean=1
+        fi
+        if [ "$_need_clean" = 1 ]; then
+            ( cd "$SRC" && JAVA_HOME="$JAVA_HOME" ant -Dchannel="${HFS_CHANNEL:-release}" clean jar >/dev/null )
+        else
+            ( cd "$SRC" && JAVA_HOME="$JAVA_HOME" ant -Dchannel="${HFS_CHANNEL:-release}" jar >/dev/null )
+        fi
+        git -C "$SRC" rev-parse HEAD > "$SRC/bin/.last-debug-commit" 2>/dev/null || true
+    else
+        ( cd "$SRC" && ant -Dchannel="${HFS_CHANNEL:-release}" clean jar build-metal-host >/dev/null )
+    fi
     [ -f "$SRC/$DYLIB" ] || { echo "!! $DYLIB missing after build"; exit 1; }
 
     APPSTAGE="$HERE/.app_stage"; OUT="$HERE/.app_out"; ENT="$HERE/entitlements.plist"
@@ -901,20 +961,37 @@ notarize_mac() {
     # because a .app runs with cwd=/ so the cwd-relative lib/natives-macos lookup can't
     # fire; the classpath-resource fallback is the only cwd-independent path.
     tmp="$(mktemp -d)"; mkdir -p "$tmp/$ARCH_RES"; cp "$SRC/$DYLIB" "$tmp/$ARCH_RES/"
-    ( cd "$tmp" && "$JAVA_HOME/bin/jar" uf "$APPSTAGE/HFStudio.jar" "$ARCH_RES/$(basename "$DYLIB")" )
+    if [ "${HFS_UNSIGNED:-}" = 1 ] && [ "${HFS_FAST_DEBUG:-}" = 1 ] && command -v zip >/dev/null 2>&1; then
+        ( cd "$tmp" && zip -q0 "$APPSTAGE/HFStudio.jar" "$ARCH_RES/$(basename "$DYLIB")" )
+    else
+        ( cd "$tmp" && "$JAVA_HOME/bin/jar" uf "$APPSTAGE/HFStudio.jar" "$ARCH_RES/$(basename "$DYLIB")" )
+    fi
     rm -rf "$tmp"
 
     # Hardened-runtime entitlements, from the tracked release/entitlements.plist: the JVM JITs, and
     # natives get extracted from jars, so library validation is relaxed. Main executable only.
     [ -f "$ENT" ] || { echo "!! $ENT is missing" >&2; exit 1; }
 
-    echo "==> signing native libraries inside the bundled jars"
-    sign_jar_natives "$APPSTAGE"
+    if [ "${HFS_UNSIGNED:-}" = 1 ]; then
+        echo "==> skipping jar-native Developer ID signing (HFS_UNSIGNED=1)"
+    else
+        echo "==> signing native libraries inside the bundled jars"
+        sign_jar_natives "$APPSTAGE"
+    fi
 
-    echo "==> jlinking the trimmed runtime from $JAVA_HOME"
-    # Passed explicitly: JAVA_HOME may have been chosen in this script (MAC_ARCH=x64, or found by
-    # notarize_preconditions) rather than exported by the caller.
-    JAVA_HOME="$JAVA_HOME" "$HERE/make-runtime.sh" "$HERE/.runtime"
+    _rt_key="$JAVA_HOME:$(shasum -a 256 "$HERE/make-runtime.sh" | awk '{print $1}')"
+    if [ "${HFS_UNSIGNED:-}" = 1 ] \
+        && [ -x "$HERE/.runtime/bin/java" ] \
+        && [ -f "$HERE/.runtime/.cache-key" ] \
+        && [ "$(cat "$HERE/.runtime/.cache-key")" = "$_rt_key" ]; then
+        echo "==> reusing cached trimmed runtime ($HERE/.runtime)"
+    else
+        echo "==> jlinking the trimmed runtime from $JAVA_HOME"
+        # Passed explicitly: JAVA_HOME may have been chosen in this script (MAC_ARCH=x64, or found by
+        # notarize_preconditions) rather than exported by the caller.
+        JAVA_HOME="$JAVA_HOME" "$HERE/make-runtime.sh" "$HERE/.runtime"
+        [ "${HFS_UNSIGNED:-}" = 1 ] && printf '%s\n' "$_rt_key" > "$HERE/.runtime/.cache-key"
+    fi
     echo "==> jpackage app-image (embeds the trimmed runtime)"
     "$JAVA_HOME/bin/jpackage" \
         --type app-image --name "$BUNDLE_NAME" --app-version "$APP_VERSION" \
@@ -943,21 +1020,39 @@ notarize_mac() {
     # bundle carrying just a .icns is drawn on a grey plate at 16 and 32 pixels by macOS 26: every
     # application on this machine with a catalog fills the frame there, every .icns-only one does
     # not. This has to happen before signing, since it puts a file inside the bundle.
-    echo "==> compiling the icon asset catalog"
-    ACTOOL="$(xcrun --find actool 2>/dev/null || command -v actool || true)"
-    "$ACTOOL" --version --output-format xml1 >/dev/null 2>&1 \
-        || { echo "!! actool does not run. It comes with Xcode, not the command line tools:"
-             echo "   install Xcode, then: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"; exit 1; }
-    CATOUT="$HERE/.appicon"; rm -rf "$CATOUT"; mkdir -p "$CATOUT/Assets.xcassets"
-    cp -R "$APPICONSET" "$CATOUT/Assets.xcassets/"
-    "$ACTOOL" --compile "$CATOUT" --app-icon AppIcon --platform macosx \
-        --minimum-deployment-target 11.0 --output-partial-info-plist "$CATOUT/partial.plist" \
-        "$CATOUT/Assets.xcassets" >/dev/null
-    [ -f "$CATOUT/Assets.car" ] || { echo "!! actool produced no Assets.car"; exit 1; }
-    cp "$CATOUT/Assets.car" "$APP/Contents/Resources/Assets.car"
+    _icon_cache="$HERE/.appicon-cache"
+    _icon_key=""
+    if [ "${HFS_UNSIGNED:-}" = 1 ]; then
+        _icon_key="$(find "$APPICONSET" -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | awk '{print $1}')"
+    fi
+    if [ "${HFS_UNSIGNED:-}" = 1 ] \
+        && [ -f "$_icon_cache/Assets.car" ] \
+        && [ -f "$_icon_cache/key" ] \
+        && [ "$(cat "$_icon_cache/key")" = "$_icon_key" ]; then
+        echo "==> reusing cached icon asset catalog"
+        cp "$_icon_cache/Assets.car" "$APP/Contents/Resources/Assets.car"
+    else
+        echo "==> compiling the icon asset catalog"
+        ACTOOL="$(xcrun --find actool 2>/dev/null || command -v actool || true)"
+        "$ACTOOL" --version --output-format xml1 >/dev/null 2>&1 \
+            || { echo "!! actool does not run. It comes with Xcode, not the command line tools:"
+                 echo "   install Xcode, then: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"; exit 1; }
+        CATOUT="$HERE/.appicon"; rm -rf "$CATOUT"; mkdir -p "$CATOUT/Assets.xcassets"
+        cp -R "$APPICONSET" "$CATOUT/Assets.xcassets/"
+        "$ACTOOL" --compile "$CATOUT" --app-icon AppIcon --platform macosx \
+            --minimum-deployment-target 11.0 --output-partial-info-plist "$CATOUT/partial.plist" \
+            "$CATOUT/Assets.xcassets" >/dev/null
+        [ -f "$CATOUT/Assets.car" ] || { echo "!! actool produced no Assets.car"; exit 1; }
+        cp "$CATOUT/Assets.car" "$APP/Contents/Resources/Assets.car"
+        if [ "${HFS_UNSIGNED:-}" = 1 ]; then
+            mkdir -p "$_icon_cache"
+            cp "$CATOUT/Assets.car" "$_icon_cache/Assets.car"
+            printf '%s\n' "$_icon_key" > "$_icon_cache/key"
+        fi
+        rm -rf "$CATOUT"
+    fi
     /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null \
         || /usr/libexec/PlistBuddy -c "Set :CFBundleIconName AppIcon" "$APP/Contents/Info.plist"
-    rm -rf "$CATOUT"
     echo "   Assets.car in the bundle, CFBundleIconName set"
 
     # Document types (HS-16): .jhv opens in this app; FITS only as an "Open With" choice, so HelioFITS Peek stays the default.
@@ -966,18 +1061,32 @@ notarize_mac() {
     # Before the smoke test and signing: it puts files in the bundle, and the signing loop below
     # signs every Mach-O in it, the core's Python and its extension modules included.
     echo "==> bundling HelioFITS Core (release/fits-core.txt)"
-    bundle_fits_core "$APP/Contents/Resources/heliofits-core"
+    if [ "${HFS_UNSIGNED:-}" = 1 ]; then
+        bundle_fits_core_cached "$APP/Contents/Resources/heliofits-core"
+    else
+        bundle_fits_core "$APP/Contents/Resources/heliofits-core"
+    fi
 
     # Prove the bundled app actually starts (catches missing deps / broken native load)
     # before spending a multi-minute notary round-trip on it.
     echo "==> smoke-testing the bundled app"
     "$APP/Contents/MacOS/$BUNDLE_NAME" >"$HERE/.app_smoke.log" 2>&1 &
     _smoke=$!; _ok=0
-    for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-        grep -qi 'Start main window' "$HERE/.app_smoke.log" 2>/dev/null && { _ok=1; break; }
-        grep -qiE 'Exception|Error:|NoClassDef' "$HERE/.app_smoke.log" 2>/dev/null && break
-        sleep 2
-    done
+    if [ "${HFS_UNSIGNED:-}" = 1 ]; then
+        _i=0
+        while [ "$_i" -lt 96 ]; do
+            grep -qi 'Start main window' "$HERE/.app_smoke.log" 2>/dev/null && { _ok=1; break; }
+            grep -qiE 'Exception|Error:|NoClassDef' "$HERE/.app_smoke.log" 2>/dev/null && break
+            sleep 0.25
+            _i=$((_i + 1))
+        done
+    else
+        for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            grep -qi 'Start main window' "$HERE/.app_smoke.log" 2>/dev/null && { _ok=1; break; }
+            grep -qiE 'Exception|Error:|NoClassDef' "$HERE/.app_smoke.log" 2>/dev/null && break
+            sleep 2
+        done
+    fi
     kill "$_smoke" 2>/dev/null || true
     if [ "$_ok" != 1 ]; then
         echo "!! bundled app did not reach 'Start main window':"; tail -15 "$HERE/.app_smoke.log"; exit 1
@@ -987,6 +1096,15 @@ notarize_mac() {
     if [ "${HFS_UNSIGNED:-}" = 1 ]; then
     echo "==> UNSIGNED local build (HFS_UNSIGNED=1): ad-hoc signature only"
     codesign --force --deep --sign - "$APP"
+    if [ -n "${HFS_APP_OUT:-}" ]; then
+        mkdir -p "$HFS_APP_OUT"
+        rm -rf "$HFS_APP_OUT/$BUNDLE_NAME.app.old"
+        [ -d "$HFS_APP_OUT/$BUNDLE_NAME.app" ] && mv "$HFS_APP_OUT/$BUNDLE_NAME.app" "$HFS_APP_OUT/$BUNDLE_NAME.app.old"
+        mv "$APP" "$HFS_APP_OUT/$BUNDLE_NAME.app"
+        rm -rf "$HFS_APP_OUT/$BUNDLE_NAME.app.old" "$APPSTAGE" "$OUT"
+        echo "==> done (fast debug): $HFS_APP_OUT/$BUNDLE_NAME.app"
+        return 0
+    fi
     else
     echo "==> codesign (nested Mach-O first, then the bundle)"
     find "$APP/Contents" -type f | while IFS= read -r f; do

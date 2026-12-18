@@ -8,11 +8,23 @@ TARGET_READY='ls "$TARGET_DATA"/Logs/*.log'   # evidence the app came up against
 
 # target_build <clone> <outdir> <tag>: leave "$outdir/$TARGET_NAME.app" built from the clone's checked-out tree.
 target_build() {
-    local clone=$1 out=$2 tag=$3 ver dmg mnt
+    local clone=$1 out=$2 tag=$3 ver dmg mnt core_cache seed_core
     ver=$(tr -d '[:space:]' < "$clone/VERSION")
-    rm -f "$clone/release/HFStudio-$ver.dmg"
+    core_cache="${HFS_DEBUG_ROOT:-$HOME/hfs-rc/debug}/.core-cache"
+    seed_core="$out/$TARGET_NAME.app/Contents/Resources/heliofits-core"
     # The build smoke-launches the app: give it a throwaway home so it cannot write into the real ~/HFStudio.
-    ( cd "$clone" && HFS_CHANNEL=debug HFS_UNSIGNED=1 HFS_HOME="$clone/.smoke-home" release/deploy_release.sh notarize ) || return 1
+    if [ "${FAST:-0}" = 1 ]; then
+        ( cd "$clone" && HFS_CHANNEL=debug HFS_UNSIGNED=1 HFS_FAST_DEBUG=1 \
+            HFS_APP_OUT="$out" HFS_CORE_CACHE_DIR="$core_cache" HFS_CORE_SEED_DIR="$seed_core" \
+            HFS_HOME="$clone/.smoke-home" release/deploy_release.sh notarize ) || return 1
+        rm -rf "$clone/.smoke-home"
+        [ -d "$out/$TARGET_NAME.app" ] || { echo "!! no app at $out/$TARGET_NAME.app" >&2; return 1; }
+        return 0
+    fi
+    rm -f "$clone/release/HFStudio-$ver.dmg"
+    ( cd "$clone" && HFS_CHANNEL=debug HFS_UNSIGNED=1 \
+        HFS_CORE_CACHE_DIR="$core_cache" HFS_CORE_SEED_DIR="$seed_core" \
+        HFS_HOME="$clone/.smoke-home" release/deploy_release.sh notarize ) || return 1
     rm -rf "$clone/.smoke-home"
     dmg="$clone/release/HFStudio-$ver.dmg"
     [ -f "$dmg" ] || { echo "!! no dmg at $dmg" >&2; return 1; }
