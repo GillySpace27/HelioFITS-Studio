@@ -483,7 +483,7 @@ public class J2KView extends BaseView {
         @Override
         public void onSuccess(DecodedImage result, boolean fresh) {
             if (dataHandler == null || !sameFilter(key)) return; // detached or filter changed in-flight
-            if (cacheResult) ImageBufferCache.put(key, result);
+            if (cacheResult && !processingSettings.isPreviewMode()) ImageBufferCache.put(key, result);
 
             // This decode was superseded after it started; do not publish it to the layer.
             if (!fresh) return;

@@ -51,6 +51,11 @@ public class BaseView implements View {
     }
 
     @Override
+    public boolean isPreviewMode() {
+        return processingSettings.isPreviewMode();
+    }
+
+    @Override
     public ImageFilter.Type getFilter() {
         return processingSettings.getFilter();
     }

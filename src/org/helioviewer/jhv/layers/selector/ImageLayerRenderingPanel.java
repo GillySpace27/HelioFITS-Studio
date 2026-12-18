@@ -97,7 +97,7 @@ final class ImageLayerRenderingPanel extends JPanel {
         sharpenPanel = SliderFilterPanel.sharpen(layer);
         imageFilterPanel = new ImageFilterPanel(layer);
         sequencePanel = new SequencePointer(layer);
-        fitsSettings = new FITSSettings(layer.getProcessingSettings());
+        fitsSettings = new FITSSettings(layer);
         planePanel = new org.helioviewer.jhv.layers.filters.PlanePanel(layer.getProcessingSettings(), layer::reloadSources);
         backgroundPanel = new BackgroundPanel(layer);
         samplingPanel = new org.helioviewer.jhv.layers.filters.SamplingPanel(layer);

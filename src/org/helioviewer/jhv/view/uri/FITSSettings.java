@@ -12,6 +12,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.function.DoubleConsumer;
 
+import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JComboBox;
@@ -23,6 +24,8 @@ import javax.swing.JRadioButton;
 import org.helioviewer.jhv.gui.component.JHVSlider;
 import org.helioviewer.jhv.gui.component.TerminatedFormatterFactory;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
+import org.helioviewer.jhv.layers.FilterPreview;
+import org.helioviewer.jhv.layers.ImageLayer;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
@@ -30,7 +33,10 @@ import com.formdev.flatlaf.FlatClientProperties;
 public final class FITSSettings extends JPanel implements ImageProcessingSettings.FITSListener {
 
     private final ImageProcessingSettings state;
+    @Nullable
+    private final ImageLayer layer;
     private boolean syncing;
+    private boolean selectingForSlider;
     private final JRadioButton gammaButton = new JRadioButton("γ");
     private final JRadioButton betaButton = new JRadioButton("β");
     private final JRadioButton alphaButton = new JRadioButton("α");
@@ -53,13 +59,29 @@ public final class FITSSettings extends JPanel implements ImageProcessingSetting
         return panel;
     }
 
-    private static void bindSelectionControls(JRadioButton button, Component... components) {
+    private List<ImageLayer> previewTargets() {
+        return layer == null ? List.of() : List.of(layer);
+    }
+
+    private void bindSelectionControls(JRadioButton button, boolean deferPrompt, Component... components) {
         for (Component component : components) {
             component.addMouseListener(new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent e) {
                     if (!button.isSelected()) {
-                        button.setSelected(true);
+                        if (deferPrompt) {
+                            List<ImageLayer> targets = previewTargets();
+                            if (FilterPreview.shouldPreview(targets))
+                                FilterPreview.begin(targets);
+                            selectingForSlider = true;
+                            try {
+                                button.setSelected(true);
+                            } finally {
+                                selectingForSlider = false;
+                            }
+                        } else {
+                            button.setSelected(true);
+                        }
                     }
                 }
             });
@@ -67,15 +89,31 @@ public final class FITSSettings extends JPanel implements ImageProcessingSetting
     }
 
     private void bindScalingMode(JRadioButton button, JHVSlider slider, ImageProcessingSettings.ScalingMode mode) {
-        bindSelectionControls(button, slider);
+        bindSelectionControls(button, true, slider);
         button.addItemListener(e -> {
-            if (!syncing && button.isSelected())
+            if (syncing || !button.isSelected())
+                return;
+            List<ImageLayer> targets = previewTargets();
+            if (selectingForSlider || !FilterPreview.shouldPreview(targets)) {
                 state.setScalingMode(mode);
+            } else {
+                FilterPreview.previewDiscrete(button, targets, "FITS scaling (" + mode + ")",
+                        il -> state.setScalingMode(mode));
+            }
         });
     }
 
     public FITSSettings(ImageProcessingSettings _state) {
+        this(_state, null);
+    }
+
+    public FITSSettings(ImageLayer _layer) {
+        this(_layer.getProcessingSettings(), _layer);
+    }
+
+    private FITSSettings(ImageProcessingSettings _state, @Nullable ImageLayer _layer) {
         state = _state;
+        layer = _layer;
         ImageProcessingSettings.FITSParameters initialState = state.fitsParameters();
         gammaSlider = createSlider(gammaIndex(ImageProcessingSettings.GAMMA_MAX),
                 gammaIndex(ImageProcessingSettings.GAMMA_MIN), gammaIndex(initialState.gamma()));
@@ -99,18 +137,27 @@ public final class FITSSettings extends JPanel implements ImageProcessingSetting
 
         gammaSlider.addChangeListener(e -> {
             int value = gammaSlider.getValue();
-            if (!syncing)
-                state.setGamma(10. / value);
+            gammaLabel.setText(String.valueOf(value / 10.));
+            if (syncing)
+                return;
+            double g = 10. / value;
+            applyStretchSlider(gammaSlider, "FITS Gamma = " + (value / 10.), () -> state.setGamma(g));
         });
         betaSlider.addChangeListener(e -> {
             int value = betaSlider.getValue();
-            if (!syncing)
-                state.setBeta(1. / (1 << value));
+            betaLabel.setText(String.valueOf(value));
+            if (syncing)
+                return;
+            double b = 1. / (1 << value);
+            applyStretchSlider(betaSlider, "FITS Beta = " + value, () -> state.setBeta(b));
         });
         alphaSlider.addChangeListener(e -> {
             int value = alphaSlider.getValue();
-            if (!syncing)
-                state.setAlpha(Math.pow(10, value));
+            alphaLabel.setText(String.valueOf(value));
+            if (syncing)
+                return;
+            double a = Math.pow(10, value);
+            applyStretchSlider(alphaSlider, "FITS Alpha = " + value, () -> state.setAlpha(a));
         });
 
         bindScalingMode(gammaButton, gammaSlider, ImageProcessingSettings.ScalingMode.Gamma);
@@ -154,11 +201,18 @@ public final class FITSSettings extends JPanel implements ImageProcessingSetting
             clippingButtons.put(clipping, radio);
             boolean rangeMode = clipping == ImageProcessingSettings.ClippingMode.Range;
             if (rangeMode) {
-                bindSelectionControls(radio, minClip, maxClip);
+                bindSelectionControls(radio, false, minClip, maxClip);
             }
             radio.addItemListener(e -> {
-                if (!syncing && radio.isSelected())
-                    state.setClippingMode(clipping);
+                if (!syncing && radio.isSelected()) {
+                    List<ImageLayer> targets = previewTargets();
+                    if (FilterPreview.shouldPreview(targets)) {
+                        FilterPreview.previewDiscrete(radio, targets, "FITS clipping (" + clipping + ")",
+                                il -> state.setClippingMode(clipping));
+                    } else {
+                        state.setClippingMode(clipping);
+                    }
+                }
             });
             clippingGroup.add(radio);
 
@@ -200,9 +254,12 @@ public final class FITSSettings extends JPanel implements ImageProcessingSetting
             alphaButton.setSelected(data.scalingMode() == ImageProcessingSettings.ScalingMode.Alpha);
             clippingButtons.forEach((mode, button) -> button.setSelected(mode == data.clippingMode()));
 
-            gammaSlider.setValue(gammaIndex(data.gamma()));
-            betaSlider.setValue(betaIndex(data.beta()));
-            alphaSlider.setValue(alphaIndex(data.alpha()));
+            if (!gammaSlider.getValueIsAdjusting())
+                gammaSlider.setValue(gammaIndex(data.gamma()));
+            if (!betaSlider.getValueIsAdjusting())
+                betaSlider.setValue(betaIndex(data.beta()));
+            if (!alphaSlider.getValueIsAdjusting())
+                alphaSlider.setValue(alphaIndex(data.alpha()));
             gammaLabel.setText(String.valueOf(gammaSlider.getValue() / 10.));
             betaLabel.setText(String.valueOf(betaSlider.getValue()));
             alphaLabel.setText(String.valueOf(alphaSlider.getValue()));
@@ -244,10 +301,30 @@ public final class FITSSettings extends JPanel implements ImageProcessingSetting
         maxClip.putClientProperty(FlatClientProperties.OUTLINE, outline);
     }
 
+    private void applyStretchSlider(JHVSlider slider, String summary, Runnable apply) {
+        List<ImageLayer> targets = previewTargets();
+        if (!FilterPreview.shouldPreview(targets)) {
+            apply.run();
+            return;
+        }
+        if (slider.getValueIsAdjusting()) {
+            FilterPreview.liveUpdate(targets, il -> apply.run());
+        } else {
+            FilterPreview.finishSlider(slider, targets, summary, il -> apply.run());
+        }
+    }
+
     private void applyClipValue(JFormattedTextField field, DoubleConsumer setter) {
         Object value = field.getValue();
-        if (!syncing && value instanceof Number number)
-            setter.accept(number.doubleValue());
+        if (!syncing && value instanceof Number number) {
+            double v = number.doubleValue();
+            List<ImageLayer> targets = previewTargets();
+            if (FilterPreview.shouldPreview(targets)) {
+                FilterPreview.previewDiscrete(field, targets, "FITS clipping range", il -> setter.accept(v));
+            } else {
+                setter.accept(v);
+            }
+        }
     }
 
     private static int gammaIndex(double value) {

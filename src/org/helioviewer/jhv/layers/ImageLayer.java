@@ -124,7 +124,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (apiRequest != null) {
             jo.put("APIRequest", apiRequest.toJson());
             jo.put("imageParams", imageParams());
-            jo.put("filter", RhefPeek.persisted(this).name()); // never a held peek (RH-17)
+            jo.put("filter", FilterPreview.persistedFilter(this).name()); // never a held peek or unconfirmed preview
             putFilterChain(jo);
         } else if (sourceUris != null && !sourceUris.isEmpty() || fitsRequest != null) {
             // Direct-URI layers (e.g. PUNCH FITS) have no server request; persist the remote
@@ -154,7 +154,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
                     jo.put(PROBE_COMPLETE_KEY, pointingComplete.booleanValue());
             }
             jo.put("imageParams", imageParams());
-            jo.put("filter", RhefPeek.persisted(this).name()); // never a held peek (RH-17)
+            jo.put("filter", FilterPreview.persistedFilter(this).name()); // never a held peek or unconfirmed preview
             putFilterChain(jo);
             if (fixedRange != null) // keep the shared FITS range so a restored PUNCH movie does not strobe
                 jo.put("fixedRange", new JSONArray().put(fixedRange[0]).put(fixedRange[1]));
@@ -167,7 +167,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
 
     // Beside "filter", and only when there is a chain, so a single-filter session is byte-for-byte what it was.
     private void putFilterChain(JSONObject jo) {
-        FilterChain chain = RhefPeek.persistedChain(this);
+        FilterChain chain = FilterPreview.persistedChain(this);
         if (!chain.isEmpty())
             jo.put("filterChain", chain.toJson());
     }
@@ -176,7 +176,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     // writes them; the per-frame filter is named beside it because it is the layer's, not the view's.
     private JSONObject imageParams() {
         JSONObject imageParams = displaySettings.toJson();
-        processingSettings.serialize(imageParams);
+        processingSettings.serialize(imageParams, FilterPreview.persistedFits(this));
         return imageParams;
     }
 
@@ -432,11 +432,31 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
     private void refreshImage() {
         if (removed)
             return;
+        if (processingSettings.isPreviewMode()) {
+            // Single-frame live preview: keep existing buffered frames intact in RAM, keep the
+            // current texture on screen until the preview frame finishes, and do not wake FrameBufferer.
+            DisplayController.render(1);
+            return;
+        }
         view.clearCache();
         imageData = prevImageData = baseImageData = null;
         reference.clear();
         DisplayController.render(1);
         FrameBufferer.request();
+    }
+
+    void finishPreview(boolean apply) {
+        processingSettings.setPreviewMode(false);
+        if (removed)
+            return;
+        if (apply) {
+            refreshImage();
+        } else {
+            // Committed snapshot was already restored while previewMode was true, so all previously
+            // buffered frames are still resident in RAM; render snaps back immediately from cache.
+            DisplayController.render(1);
+            FrameBufferer.request();
+        }
     }
 
     public void load(APIRequest req) {

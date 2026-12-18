@@ -25,6 +25,7 @@ import org.helioviewer.jhv.gui.component.ToneCurve;
 import org.helioviewer.jhv.image.ImageDisplaySettings;
 import org.helioviewer.jhv.image.FilterChain;
 import org.helioviewer.jhv.image.ImageFilter;
+import org.helioviewer.jhv.layers.FilterPreview;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
 import org.helioviewer.jhv.layers.RhefPeek;
@@ -45,6 +46,9 @@ public final class ImageFilterPanel implements FilterDetails {
     private ImageLayer layer;
     // The chain below the first filter: one row per stage, then "add". Rebuilt whenever the layer's chain or first filter differs from what is shown.
     private final JPanel chainPanel = new JPanel();
+    private final java.util.List<JHVSlider> stageSliders = new java.util.ArrayList<>();
+    private final java.util.List<JLabel> stageLabels = new java.util.ArrayList<>();
+    private JLabel chainResultLabel;
     private FilterChain shownChain = FilterChain.EMPTY;
     private ImageFilter.Type shownFirst = ImageFilter.Type.None;
     static final ImageFilter.Type[] STAGE_TYPES = {ImageFilter.Type.MGN, ImageFilter.Type.WOW, ImageFilter.Type.RHEF};
@@ -100,13 +104,20 @@ public final class ImageFilterPanel implements FilterDetails {
 
     // ---- the chain -------------------------------------------------------------------------------
 
-    /** One change to the layer's filters, fanned out to the selected layers as the combo's is. */
-    private void commit(ImageFilter.Type first, FilterChain chain) {
-        Layers.applyToSelectedLayers(layer, il -> {
-            il.setFilter(first, chain);
-            Layers.fireLayerUpdated(il); // the other copy of this panel re-syncs on it
-        });
-        DisplayController.render(1);
+    /** One discrete change to the layer's filters: live-previews on multi-frame layers with confirm/revert. */
+    private void commitDiscrete(Component anchor, ImageFilter.Type first, FilterChain chain) {
+        String summary = FilterChain.describe(first, chain);
+        FilterPreview.previewDiscrete(anchor, FilterPreview.targetLayers(layer), summary,
+                il -> il.setFilter(first, chain));
+    }
+
+    private static boolean sameStageTypes(FilterChain a, FilterChain b) {
+        if (a.size() != b.size())
+            return false;
+        for (int i = 0; i < a.size(); i++)
+            if (a.stages().get(i).type() != b.stages().get(i).type())
+                return false;
+        return true;
     }
 
     private void rebuildChain(ImageLayer layer) {
@@ -114,12 +125,37 @@ public final class ImageFilterPanel implements FilterDetails {
         FilterChain chain = layer.getFilterChain();
         if (first == shownFirst && chain.equals(shownChain) && chainPanel.getComponentCount() > 0)
             return;
+        // If only stage weights changed, update existing sliders/labels in place so an active drag
+        // never loses its slider component under the pointer.
+        if (first == shownFirst && first != ImageFilter.Type.None && sameStageTypes(chain, shownChain)
+                && stageSliders.size() == chain.size() && chainPanel.getComponentCount() > 0) {
+            shownChain = chain;
+            boolean was = syncing;
+            syncing = true;
+            try {
+                for (int i = 0; i < chain.size(); i++) {
+                    int pct = Math.round(chain.stages().get(i).strength() * 100);
+                    JHVSlider s = stageSliders.get(i);
+                    if (!s.getValueIsAdjusting() && s.getValue() != pct)
+                        s.setValue(pct);
+                    stageLabels.get(i).setText(s.getValue() + "%");
+                }
+                if (chainResultLabel != null)
+                    chainResultLabel.setText("Result: " + FilterChain.describe(first, chain));
+            } finally {
+                syncing = was;
+            }
+            return;
+        }
         shownFirst = first;
         shownChain = chain;
         boolean was = syncing;
         syncing = true;
         try {
             chainPanel.removeAll();
+            stageSliders.clear();
+            stageLabels.clear();
+            chainResultLabel = null;
             if (first != ImageFilter.Type.None) {
                 for (int i = 0; i < chain.size(); i++)
                     chainPanel.add(stageRow(first, chain, i));
@@ -128,10 +164,12 @@ public final class ImageFilterPanel implements FilterDetails {
                     add.setToolTipText("Apply a second filter to the result, mixed in by a weight");
                     add.getAccessibleContext().setAccessibleName("Add filter in series");
                     add.addActionListener(e -> {
-                        ImageFilter.Type previous = chain.isEmpty() ? first : chain.stages().get(chain.size() - 1).type();
+                        ImageFilter.Type curFirst = layer.getFilter();
+                        FilterChain curChain = layer.getFilterChain();
+                        ImageFilter.Type previous = curChain.isEmpty() ? curFirst : curChain.stages().get(curChain.size() - 1).type();
                         // Offer a different filter than the one it follows; the user changes it in the row.
                         ImageFilter.Type next = previous == ImageFilter.Type.MGN ? ImageFilter.Type.RHEF : ImageFilter.Type.MGN;
-                        commit(first, chain.add(new FilterChain.Stage(next, 0.5f)));
+                        commitDiscrete(add, curFirst, curChain.add(new FilterChain.Stage(next, 0.5f)));
                     });
                     JPanel line = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 2));
                     line.add(add);
@@ -160,26 +198,40 @@ public final class ImageFilterPanel implements FilterDetails {
         combo.setToolTipText(stage.type().description);
         combo.getAccessibleContext().setAccessibleName("Filter in series " + (i + 2));
         combo.addActionListener(e -> {
-            if (!syncing && combo.getSelectedItem() instanceof ImageFilter.Type t && t != stage.type())
-                commit(first, chain.with(i, new FilterChain.Stage(t, stage.strength())));
+            if (syncing || !(combo.getSelectedItem() instanceof ImageFilter.Type t))
+                return;
+            ImageFilter.Type curFirst = layer.getFilter();
+            FilterChain curChain = layer.getFilterChain();
+            if (i < curChain.size() && t != curChain.stages().get(i).type())
+                commitDiscrete(combo, curFirst, curChain.with(i, new FilterChain.Stage(t, curChain.stages().get(i).strength())));
         });
 
         JButton swap = new JButton("⇅");
         swap.setToolTipText("Swap with the filter before it; the weight stays with this position");
         swap.getAccessibleContext().setAccessibleName("Swap order");
         swap.addActionListener(e -> {
-            ImageFilter.Type before = i == 0 ? first : chain.stages().get(i - 1).type();
-            ImageFilter.Type swappedFirst = i == 0 ? stage.type() : first;
-            FilterChain swapped = chain.with(i, new FilterChain.Stage(before, stage.strength()));
+            ImageFilter.Type curFirst = layer.getFilter();
+            FilterChain curChain = layer.getFilterChain();
+            if (i >= curChain.size())
+                return;
+            FilterChain.Stage curStage = curChain.stages().get(i);
+            ImageFilter.Type before = i == 0 ? curFirst : curChain.stages().get(i - 1).type();
+            ImageFilter.Type swappedFirst = i == 0 ? curStage.type() : curFirst;
+            FilterChain swapped = curChain.with(i, new FilterChain.Stage(before, curStage.strength()));
             if (i > 0)
-                swapped = swapped.with(i - 1, new FilterChain.Stage(stage.type(), chain.stages().get(i - 1).strength()));
-            commit(swappedFirst, swapped);
+                swapped = swapped.with(i - 1, new FilterChain.Stage(curStage.type(), curChain.stages().get(i - 1).strength()));
+            commitDiscrete(swap, swappedFirst, swapped);
         });
 
         JButton remove = new JButton("✕");
         remove.setToolTipText("Remove this filter from the chain");
         remove.getAccessibleContext().setAccessibleName("Remove filter in series");
-        remove.addActionListener(e -> commit(first, chain.remove(i)));
+        remove.addActionListener(e -> {
+            ImageFilter.Type curFirst = layer.getFilter();
+            FilterChain curChain = layer.getFilterChain();
+            if (i < curChain.size())
+                commitDiscrete(remove, curFirst, curChain.remove(i));
+        });
 
         JPanel top = new JPanel(new BorderLayout(4, 0));
         top.add(new JLabel("In series "), BorderLayout.LINE_START);
@@ -189,20 +241,43 @@ public final class ImageFilterPanel implements FilterDetails {
         buttons.add(remove);
         top.add(buttons, BorderLayout.LINE_END);
 
-        // Percent of this filter's output; double-click goes back to all of it. The change is applied on release:
-        // each value is a fresh pass of the chain over the frame.
+        // Percent of this filter's output; live-previews on the current frame while dragging and
+        // prompts to apply to all frames or revert on release for multi-frame layers.
         JHVSlider weight = new JHVSlider(0, 100, Math.round(stage.strength() * 100)).nominal(100);
         JLabel weightLabel = new JLabel(weight.getValue() + "%", JLabel.RIGHT);
+        stageSliders.add(weight);
+        stageLabels.add(weightLabel);
         weight.getAccessibleContext().setAccessibleName("Weight of filter in series " + (i + 2));
         weight.setToolTipText("How far the result moves from the previous step toward this filter: 0% is none, 100% is all");
         weight.readout(weightLabel);
         weight.addChangeListener(e -> {
             weightLabel.setText(weight.getValue() + "%");
-            if (syncing || weight.getValueIsAdjusting())
+            if (syncing)
                 return;
+            ImageFilter.Type curFirst = layer.getFilter();
+            FilterChain curChain = layer.getFilterChain();
+            if (i >= curChain.size())
+                return;
+            FilterChain.Stage curStage = curChain.stages().get(i);
             float w = weight.getValue() / 100f;
-            if (w != stage.strength())
-                commit(first, chain.with(i, new FilterChain.Stage(stage.type(), w)));
+            FilterChain updated = curChain.with(i, new FilterChain.Stage(curStage.type(), w));
+            var targets = FilterPreview.targetLayers(layer);
+            if (weight.getValueIsAdjusting()) {
+                if (FilterPreview.shouldPreview(targets) && w != curStage.strength()) {
+                    shownChain = updated;
+                    if (chainResultLabel != null)
+                        chainResultLabel.setText("Result: " + FilterChain.describe(curFirst, updated));
+                    FilterPreview.liveUpdate(targets, il -> il.setFilter(curFirst, updated));
+                }
+                return;
+            }
+            if (w == curStage.strength() && !FilterPreview.isPreviewing(layer))
+                return;
+            shownChain = updated;
+            if (chainResultLabel != null)
+                chainResultLabel.setText("Result: " + FilterChain.describe(curFirst, updated));
+            FilterPreview.finishSlider(weight, targets, FilterChain.describe(curFirst, updated),
+                    il -> il.setFilter(curFirst, updated));
         });
         JPanel weightRow = new JPanel(new BorderLayout(4, 0));
         weightRow.add(new JLabel("Weight "), BorderLayout.LINE_START);
@@ -215,8 +290,10 @@ public final class ImageFilterPanel implements FilterDetails {
 
         row.add(top);
         row.add(weightRow);
-        if (i == chain.size() - 1)
+        if (i == chain.size() - 1) {
+            chainResultLabel = result;
             row.add(result);
+        }
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
@@ -397,18 +474,13 @@ public final class ImageFilterPanel implements FilterDetails {
         filterCombo.addActionListener(e -> {
             if (filterCombo.getSelectedItem() instanceof ImageFilter.Type type) {
                 filterCombo.setToolTipText(type.description);
-                if (syncing)
+                if (syncing || type == layer.getFilter())
                     return;
                 setUpsilonEnabled(type != ImageFilter.Type.None && (type == ImageFilter.Type.RHEF || layer.getFilterChain().usesRhef(ImageFilter.Type.None)));
-                Layers.applyToSelectedLayers(layer, il -> {
-                    // The filter lives on the layer's processing settings now, and setting it
-                    // already drops the decoded frames and re-renders; the view follows from there.
-                    il.setFilter(type);
-                    // Setting the filter fires nothing by itself, so say so: the other copy of this panel
-                    // (Filters palette or Image Layers row, whichever this is not) re-syncs on it.
-                    Layers.fireLayerUpdated(il);
-                });
-                DisplayController.render(1);
+                FilterChain nextChain = type == ImageFilter.Type.None ? FilterChain.EMPTY : layer.getFilterChain();
+                String summary = FilterChain.describe(type, nextChain);
+                FilterPreview.previewDiscrete(filterCombo, FilterPreview.targetLayers(layer), summary,
+                        il -> il.setFilter(type));
             }
         });
 

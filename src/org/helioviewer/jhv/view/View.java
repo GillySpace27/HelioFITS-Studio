@@ -94,6 +94,10 @@ public interface View {
     }
 
     /** True when the decoded frame for the given index and viewport settings is currently resident in memory. */
+    default boolean isPreviewMode() {
+        return false;
+    }
+
     default boolean isFrameBuffered(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
         return false;
     }

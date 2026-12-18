@@ -183,7 +183,8 @@ public final class FrameBufferer {
         int maxLen = 0;
 
         for (ImageLayer layer : layers) {
-            if (!layer.isEnabled() || layer.isHeld() || !layer.hasPixels())
+            if (!layer.isEnabled() || layer.isHeld() || !layer.hasPixels()
+                    || layer.getProcessingSettings().isPreviewMode())
                 continue;
             View view = layer.getView();
             int maxFrame = view.getMaximumFrameNumber();
@@ -233,7 +234,8 @@ public final class FrameBufferer {
                 if (item == null)
                     return;
                 LayerPlan plan = item.plan;
-                if (!plan.layer.isEnabled() || plan.layer.getView() != plan.view)
+                if (!plan.layer.isEnabled() || plan.layer.getView() != plan.view
+                        || plan.layer.getProcessingSettings().isPreviewMode())
                     continue;
                 int frame = item.frame;
                 var done = plan.view.getFrameCompletion(frame);

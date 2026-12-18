@@ -335,9 +335,16 @@ public final class URIView extends BaseView {
             ImageBufferCache.put(key, image);
     }
 
+    private record PreviewFitsCache(File file, int plane, boolean subtractBackground,
+                                    org.helioviewer.jhv.io.LascoBackground.Choice background,
+                                    String derived, FITSData data) {}
+
+    @Nullable
+    private volatile PreviewFitsCache previewFits;
+
     private DecodedImage decodeImage(DecodeKey key, ImageFilter filter) throws Exception {
         File file = key.uri().file();
-        if (streamed(key)) {
+        if (streamed(key) && !processingSettings.isPreviewMode()) {
             String name = StreamStore.id(file, key.fitsData() + "|" + key.clipRange());
             java.nio.file.Path dir = StreamStore.root();
             DecodedImage stored = StreamStore.read(dir.resolve(name), imageRegion, key.fitsData());
@@ -356,9 +363,29 @@ public final class URIView extends BaseView {
 
     private DecodedImage decodeFile(DecodeKey key, ImageFilter filter, File file) throws Exception {
         boolean filtered = key.filter() != ImageFilter.Type.None || key.chain() != FilterChain.EMPTY;
-        ImageBuffer imageBuffer = hasFITS()
-                ? FITSImage.decode(file, filter, key.fitsData(), key.clipRange(), key.blockFactor(), filtered)
-                : GenericImage.decode(file, filter);
+        ImageBuffer imageBuffer;
+        if (hasFITS()) {
+            ImageProcessingSettings.FITSParameters s = key.fitsData();
+            if (processingSettings.isPreviewMode() && s != null) {
+                PreviewFitsCache cached = previewFits;
+                FITSData raw;
+                if (cached != null && cached.file().equals(file) && cached.plane() == s.plane()
+                        && cached.subtractBackground() == s.subtractBackground()
+                        && cached.background().equals(s.background())
+                        && cached.derived().equals(s.derived())) {
+                    raw = cached.data();
+                } else {
+                    raw = FITSImage.readData(file, s.plane(), s.subtractBackground(), s.background(), s.derived());
+                    previewFits = new PreviewFitsCache(file, s.plane(), s.subtractBackground(), s.background(), s.derived(), raw);
+                }
+                imageBuffer = raw.decode(filter, s, key.clipRange(), key.blockFactor(), filtered);
+            } else {
+                previewFits = null;
+                imageBuffer = FITSImage.decode(file, filter, s, key.clipRange(), key.blockFactor(), filtered);
+            }
+        } else {
+            imageBuffer = GenericImage.decode(file, filter);
+        }
         if (imageBuffer == null) // e.g. FITS
             throw new Exception("Could not read: " + file);
         boolean full = imageBuffer.width == sourceWidth && imageBuffer.height == sourceHeight;
@@ -381,7 +408,9 @@ public final class URIView extends BaseView {
 
             // A provisional frame (its LASCO background could not be fetched) is shown but not kept,
             // so the next request decodes it again and gets the correction once the server is back.
-            if (!result.imageBuffer().isProvisional())
+            // During live single-frame preview, skip caching transient drag frames so existing
+            // buffered movie frames are never evicted from ImageBufferCache.
+            if (!result.imageBuffer().isProvisional() && !processingSettings.isPreviewMode())
                 keep(key, result);
             // This decode was superseded after it started; do not publish it to the layer.
             if (!fresh) return;
@@ -403,6 +432,7 @@ public final class URIView extends BaseView {
 
     @Override
     public void abolish() {
+        previewFits = null;
         ImageBufferCache.invalidateIf(key -> key instanceof DecodeKey k && k.uri() == dataUri);
         StreamStore.windowDrop(key -> key instanceof DecodeKey k && k.uri() == dataUri);
     }

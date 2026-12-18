@@ -248,8 +248,11 @@ public class ManyView implements View {
             step = Math.floorMod(targetFrame - lastDecoded, frames) <= frames / 2 ? 1 : -1;
         lastDecoded = targetFrame;
         // Immediate short lookahead using the exact pixFactor; FrameBufferer handles full-range warming.
-        for (int i = 1; i <= Math.min(PREFETCH_AHEAD, frames - 1); i++)
-            map.indexedValue(Math.floorMod(targetFrame + step * i, frames)).view.prefetch(pixFactor, factor, clipRange);
+        // Skip lookahead during single-frame filter preview so dragging sliders never decodes neighbor frames.
+        if (firstView == null || !firstView.isPreviewMode()) {
+            for (int i = 1; i <= Math.min(PREFETCH_AHEAD, frames - 1); i++)
+                map.indexedValue(Math.floorMod(targetFrame + step * i, frames)).view.prefetch(pixFactor, factor, clipRange);
+        }
     }
 
     @Override

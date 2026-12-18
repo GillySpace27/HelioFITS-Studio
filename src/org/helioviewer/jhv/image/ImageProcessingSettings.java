@@ -116,6 +116,9 @@ public final class ImageProcessingSettings {
     // Not saved: whether the layer's colour table is categorical now, so its values are indices that
     // are never averaged. ImageLayer keeps it current; the decoder reads it (URIView.resolveBlockFactor).
     private volatile boolean categorical;
+    // Not saved: true while the user is live-previewing a filter or FITS stretch change on the
+    // current frame before confirming or reverting it for the whole movie.
+    private volatile boolean previewMode;
 
     private ImageFilter.Type filter = ImageFilter.Type.None;
     private volatile FilterChain chain = FilterChain.EMPTY;
@@ -155,6 +158,53 @@ public final class ImageProcessingSettings {
     private final ArrayList<FITSListener> listeners = new ArrayList<>();
     private volatile FITSParameters fitsParameters = createFITSParameters();
     private final Runnable onChange;
+
+    public boolean isPreviewMode() {
+        return previewMode;
+    }
+
+    public void setPreviewMode(boolean preview) {
+        previewMode = preview;
+    }
+
+    /** Committed per-frame processing state captured before a live single-frame preview starts. */
+    public record PreviewSnapshot(ImageFilter.Type filter, FilterChain chain, FITSParameters fits) {}
+
+    public PreviewSnapshot snapshot() {
+        return new PreviewSnapshot(filter, chain, fitsParameters);
+    }
+
+    /**
+     * Restore filter, chain, and FITS clipping/scaling fields from a {@link PreviewSnapshot}.
+     * Returns true if any setting differed from the current state.
+     */
+    public boolean restore(PreviewSnapshot snap) {
+        FITSParameters s = snap.fits();
+        boolean filterChanged = filter != snap.filter() || !chain.equals(snap.chain());
+        boolean fitsChanged = clippingMode != s.clippingMode()
+                || clippingMin != s.clippingMin()
+                || clippingMax != s.clippingMax()
+                || scalingMode != s.scalingMode()
+                || gamma != s.gamma()
+                || beta != s.beta()
+                || alpha != s.alpha();
+        if (!filterChanged && !fitsChanged)
+            return false;
+        filter = snap.filter();
+        chain = snap.chain();
+        if (fitsChanged) {
+            clippingMode = s.clippingMode();
+            clippingMin = s.clippingMin();
+            clippingMax = s.clippingMax();
+            scalingMode = s.scalingMode();
+            gamma = s.gamma();
+            beta = s.beta();
+            alpha = s.alpha();
+            notifyFITSListeners();
+        }
+        onChange.run();
+        return true;
+    }
 
     public ImageFilter.Type getFilter() {
         return filter;
@@ -257,10 +307,14 @@ public final class ImageProcessingSettings {
     }
 
     public void serialize(JSONObject jo) {
+        serialize(jo, null);
+    }
+
+    public void serialize(JSONObject jo, @Nullable FITSParameters overrideFits) {
         jo.put("pixelSampling", sampling.name());
         jo.put("blockFactor", blockFactor);
         jo.put("pixelFootprint", footprint);
-        FITSParameters current = fitsParameters();
+        FITSParameters current = overrideFits != null ? overrideFits : fitsParameters();
         jo.put("clippingMode", current.clippingMode().name());
         jo.put("clippingMin", current.clippingMin());
         jo.put("clippingMax", current.clippingMax());
