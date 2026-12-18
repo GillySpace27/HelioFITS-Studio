@@ -17,6 +17,7 @@ import javax.swing.Timer;
 import org.helioviewer.jhv.app.MemoryBudget;
 import org.helioviewer.jhv.gui.component.MoviePanel;
 import org.helioviewer.jhv.image.ImageBufferCache;
+import org.helioviewer.jhv.image.ImageFilter;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.timelines.draw.DrawController;
 import org.helioviewer.jhv.time.JHVTime;
@@ -86,10 +87,11 @@ public final class FrameBufferer {
     private final Timer uiRefreshTimer;
 
     private FrameBufferer() {
-        // Each filter already parallelizes across ParallelRange.POOL (cores - 2); benchmarking
-        // 4096x4096 PUNCH CAM MGN+RHEF showed 1 worker runs at 9.1 frames/s vs 4.8 frames/s with 3
-        // workers due to L3 cache and GC contention, while using 1/3 the transient heap.
-        workerCount = 1;
+        // When Metal GPU compute handles heavy filters (MGN/RHEF), 2 workers let CPU FITS Rice
+        // decompression of frame N+1 overlap with GPU filtering of frame N (4K PUNCH CAM MGN+RHEF
+        // jumps from 18.4 fps with 1 worker to 35.3 fps with 2 workers while leaving plenty of CPU
+        // headroom). On CPU-only hosts, 1 worker avoids L3 cache and GC thrashing (9.1 vs 4.8 fps).
+        workerCount = ImageFilter.usesGpuCompute() ? 2 : 1;
         AtomicInteger seq = new AtomicInteger();
         pool = Executors.newFixedThreadPool(workerCount, r -> {
             Thread t = new Thread(r, "HFS-FrameBuffer-" + seq.incrementAndGet());

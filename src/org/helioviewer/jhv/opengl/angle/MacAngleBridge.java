@@ -58,6 +58,25 @@ public final class MacAngleBridge {
                     ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
                     ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
 
+    // Optional Metal compute image filters (MGN, exact FP16 RHEF, fused MGN+RHEF). Null when an
+    // older dylib lacks them, so callers fall back cleanly to the CPU implementation.
+    private static final MethodHandle FILTERS_AVAILABLE = optional("jhv_metal_filters_available",
+            FunctionDescriptor.of(ValueLayout.JAVA_INT));
+    private static final MethodHandle FILTER_MGN_F32 = optional("jhv_metal_filter_mgn_f32",
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+    private static final MethodHandle FILTER_MGN_F16 = optional("jhv_metal_filter_mgn_f16_to_f16",
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+    private static final MethodHandle FILTER_RHEF_F16 = optional("jhv_metal_filter_rhef_f16",
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                    ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE));
+    private static final MethodHandle FILTER_MGN_RHEF_F16 = optional("jhv_metal_filter_mgn_rhef_f16",
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                    ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE));
+
     public static void prewarm() {
         // Force class initialization and native symbol resolution before the first canvas attach.
     }
@@ -198,6 +217,40 @@ public final class MacAngleBridge {
     public static boolean mirrorPresent(long layer, long ioSurface, int sw, int sh, int x, int y, int w, int h, int dw, int dh) {
         return call("Failed to present the projector mirror", () -> (int) MIRROR_PRESENT.invokeExact(MemorySegment.ofAddress(layer),
                 MemorySegment.ofAddress(ioSurface), sw, sh, x, y, w, h, dw, dh)) != 0;
+    }
+
+    /** True when the bundled Metal library has compiled compute filter pipelines ready on this Mac. */
+    public static boolean metalFiltersAvailable() {
+        if (FILTERS_AVAILABLE == null || FILTER_MGN_F32 == null || FILTER_MGN_F16 == null
+                || FILTER_RHEF_F16 == null || FILTER_MGN_RHEF_F16 == null)
+            return false;
+        return call("Failed to probe Metal compute filters", () -> (int) FILTERS_AVAILABLE.invokeExact()) != 0;
+    }
+
+    public static boolean metalFilterMgnF32(MemorySegment in, MemorySegment out, int width, int height) {
+        if (FILTER_MGN_F32 == null)
+            return false;
+        return call("Metal MGN f32 failed", () -> (int) FILTER_MGN_F32.invokeExact(in, out, width, height)) != 0;
+    }
+
+    public static boolean metalFilterMgnF16(MemorySegment in, MemorySegment out, int width, int height) {
+        if (FILTER_MGN_F16 == null)
+            return false;
+        return call("Metal MGN f16 failed", () -> (int) FILTER_MGN_F16.invokeExact(in, out, width, height)) != 0;
+    }
+
+    public static boolean metalFilterRhefF16(MemorySegment in, MemorySegment out, int width, int height,
+                                             double pixX, double pixY, double llx, double lly) {
+        if (FILTER_RHEF_F16 == null)
+            return false;
+        return call("Metal RHEF f16 failed", () -> (int) FILTER_RHEF_F16.invokeExact(in, out, width, height, pixX, pixY, llx, lly)) != 0;
+    }
+
+    public static boolean metalFilterMgnRhefF16(MemorySegment in, MemorySegment out, int width, int height,
+                                                double pixX, double pixY, double llx, double lly) {
+        if (FILTER_MGN_RHEF_F16 == null)
+            return false;
+        return call("Metal MGN+RHEF f16 failed", () -> (int) FILTER_MGN_RHEF_F16.invokeExact(in, out, width, height, pixX, pixY, llx, lly)) != 0;
     }
 
     private interface NativeCall<T> {

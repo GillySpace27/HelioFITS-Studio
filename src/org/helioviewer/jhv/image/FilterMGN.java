@@ -193,6 +193,16 @@ class FilterMGN implements ImageFilter.Algorithm {
             return data;
 
         int size = width * height;
+        if ((long) width * height >= MacMetalFilters.MIN_GPU_PIXELS) {
+            float[] gpuOut = new float[size];
+            if (MacMetalFilters.mgnFloat(data, gpuOut, width, height))
+                return gpuOut;
+        }
+        return filterCpu(data, width, height);
+    }
+
+    static float[] filterCpu(float[] data, int width, int height) {
+        int size = width * height;
         float[] accum = new float[size];
         float[] conv = new float[size];
         float[] conv2 = new float[size];
@@ -208,6 +218,17 @@ class FilterMGN implements ImageFilter.Algorithm {
             }
         });
         return accum;
+    }
+
+    /** Direct half-float-to-ShortBuffer GPU MGN when Metal compute is active; falls back to CPU path. */
+    void filterHalfToBuffer(short[] halves, int width, int height, java.nio.ShortBuffer dst) {
+        if (width >= 1 && height >= 1 && (long) width * height >= MacMetalFilters.MIN_GPU_PIXELS
+                && MacMetalFilters.mgnHalfToBuffer(halves, dst, width, height))
+            return;
+        float[] out = filterHalf(halves, width, height);
+        int length = width * height;
+        for (int i = 0; i < length; i++)
+            dst.put(i, Float.floatToFloat16(Math.clamp(out[i], 0f, 1f)));
     }
 
 }

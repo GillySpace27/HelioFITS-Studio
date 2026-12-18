@@ -42,22 +42,20 @@ class FilterRHEF implements ImageFilter.Algorithm {
                 }
             };
 
-    private Annuli annuli(int width, int height) {
+    /** Returns {pixX, pixY, llx, lly} in physical units (or pixel units centered at the image if unmapped). */
+    double[] geometryParams(int width, int height) {
         // Buffer geometry in physical units; the region origin sits at the Sun center.
         // Without a region, assume the Sun at the image center with pixel units.
         Region region = sunCenteredRegion == null ? null : sunCenteredRegion.region();
-        double pixX, pixY, llx, lly;
         if (region == null || !(region.width > 0) || !(region.height > 0)) {
-            pixX = 1;
-            pixY = 1;
-            llx = -.5 * width;
-            lly = -.5 * height;
-        } else {
-            pixX = region.width / width;
-            pixY = region.height / height;
-            llx = region.llx;
-            lly = region.lly;
+            return new double[] { 1, 1, -.5 * width, -.5 * height };
         }
+        return new double[] { region.width / width, region.height / height, region.llx, region.lly };
+    }
+
+    private Annuli annuli(int width, int height) {
+        double[] gp = geometryParams(width, height);
+        double pixX = gp[0], pixY = gp[1], llx = gp[2], lly = gp[3];
         AnnuliKey key = new AnnuliKey(width, height, Double.doubleToLongBits(pixX), Double.doubleToLongBits(pixY),
                 Double.doubleToLongBits(llx), Double.doubleToLongBits(lly));
         synchronized (ANNULI_CACHE) {
@@ -318,6 +316,17 @@ class FilterRHEF implements ImageFilter.Algorithm {
      * {@code float[]} or converting millions of pixels twice.
      */
     void filterHalfToBuffer(short[] halves, int width, int height, java.nio.ShortBuffer dst) {
+        if (width < 1 || height < 1)
+            return;
+        if ((long) width * height >= MacMetalFilters.MIN_GPU_PIXELS && MacMetalFilters.available()) {
+            double[] gp = geometryParams(width, height);
+            if (MacMetalFilters.rhefHalfToBuffer(halves, dst, width, height, gp[0], gp[1], gp[2], gp[3]))
+                return;
+        }
+        filterHalfToBufferCpu(halves, width, height, dst);
+    }
+
+    void filterHalfToBufferCpu(short[] halves, int width, int height, java.nio.ShortBuffer dst) {
         int length = width * height;
         short zeroHalf = Float.floatToFloat16(0f);
         short oneHalf = Float.floatToFloat16(1f);

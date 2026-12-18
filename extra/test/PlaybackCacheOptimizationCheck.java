@@ -29,6 +29,7 @@ public final class PlaybackCacheOptimizationCheck {
         checkNativePoolAndIds();
         checkTimeMapIndexedValues();
         checkTiledMgnAndChainedDirectHalf();
+        checkMetalGpuFilterParity();
 
         System.out.println(failures == 0 ? "PlaybackCacheOptimizationCheck: PASS" : "PlaybackCacheOptimizationCheck: " + failures + " FAIL");
         if (failures != 0)
@@ -180,5 +181,106 @@ public final class PlaybackCacheOptimizationCheck {
         }
         direct.releaseTransient();
         expect("direct chained MGN+RHEF matches apply() bit-for-bit on odd 137x113 (" + mismatches + " mismatches)", mismatches == 0);
+    }
+
+    private static void checkMetalGpuFilterParity() {
+        org.helioviewer.jhv.app.Platform.init();
+        if (!MacMetalFilters.available()) {
+            expect("Metal GPU filters unavailable on this host; CPU fallback active", !ImageFilter.usesGpuCompute());
+            return;
+        }
+        int w = 301, h = 277; // odd dimensions above MIN_GPU_PIXELS (65536)
+        int n = w * h;
+        Random rng = new Random(777L);
+        float[] fIn = new float[n];
+        short[] finiteHalves = new short[n];
+        short[] specialHalves = new short[n];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                double r = Math.hypot(x - w * 0.4, y - h * 0.45) + 1.0;
+                float v = (float) (0.05 + 0.8 / (1.0 + r * 0.02) + 0.08 * Math.sin(x * 0.13) * Math.cos(y * 0.11) + rng.nextFloat() * 0.03);
+                fIn[i] = v;
+                finiteHalves[i] = Float.floatToFloat16(v);
+                float sv = v;
+                if (i % 997 == 0) sv = 0f;
+                else if (i % 997 == 1) sv = -0.25f;
+                else if (i % 997 == 2) sv = 1.75f;
+                else if (i % 997 == 3) sv = Float.NaN;
+                else if (i % 997 == 4) sv = Float.POSITIVE_INFINITY;
+                else if (i % 997 == 5) sv = Float.NEGATIVE_INFINITY;
+                else if (i % 997 == 6) sv = -0.0f;
+                specialHalves[i] = Float.floatToFloat16(sv);
+            }
+        }
+
+        // 1. MGN float32 GPU vs CPU
+        float[] mgnGpu = new float[n];
+        boolean ranMgnF32 = MacMetalFilters.mgnFloat(fIn, mgnGpu, w, h);
+        float[] mgnCpu = FilterMGN.filterCpu(fIn, w, h);
+        double maxMgnDiff = 0;
+        for (int i = 0; i < n; i++)
+            maxMgnDiff = Math.max(maxMgnDiff, Math.abs(mgnGpu[i] - mgnCpu[i]));
+        expect("Metal GPU MGN float32 matches CPU within 1e-5 (maxDiff=" + String.format("%.2e", maxMgnDiff) + ")",
+                ranMgnF32 && maxMgnDiff < 1e-5);
+
+        // 2. RHEF half GPU vs CPU (including NaN, -0, +Inf, -Inf, negative, 0, off-center non-square region)
+        SunCenteredRegion region = SunCenteredRegion.fromImageRegion(
+                new Region(-110.3, -95.7, w * 0.85, h * 0.92), org.helioviewer.jhv.math.Vec2.ZERO);
+        FilterRHEF rhef = new FilterRHEF(region);
+        ImageFilter rhefFilter = ImageFilter.of(ImageFilter.Type.RHEF, FilterChain.EMPTY, region);
+        ImageBuffer rhefGpuBuf = ImageBuffer.fromShorts(w, h, ImageBuffer.Format.Gray16F, specialHalves, rhefFilter);
+        ShortBuffer gotRhef = (ShortBuffer) rhefGpuBuf.buffer;
+        float[] rhefCpuRef = rhef.filterHalf(specialHalves, w, h);
+        int rhefDiffs = 0;
+        for (int i = 0; i < n; i++) {
+            short want = Float.floatToFloat16(Math.clamp(rhefCpuRef[i], 0f, 1f));
+            short actual = gotRhef.get(i);
+            boolean bothNan = Float.isNaN(Float.float16ToFloat(want)) && Float.isNaN(Float.float16ToFloat(actual));
+            if (want != actual && !bothNan)
+                rhefDiffs++;
+        }
+        rhefGpuBuf.releaseTransient();
+        expect("Metal GPU RHEF matches CPU bit-for-bit on odd 301x277 with specials (" + rhefDiffs + " diffs)", rhefDiffs == 0);
+
+        // 3. Standalone MGN half GPU vs CPU
+        ImageFilter mgnFilter = ImageFilter.of(ImageFilter.Type.MGN, FilterChain.EMPTY, region);
+        ImageBuffer mgnGpuBuf = ImageBuffer.fromShorts(w, h, ImageBuffer.Format.Gray16F, finiteHalves, mgnFilter);
+        ShortBuffer gotMgn = (ShortBuffer) mgnGpuBuf.buffer;
+        float[] mgnFromHalfIn = new float[n];
+        for (int i = 0; i < n; i++)
+            mgnFromHalfIn[i] = Float.float16ToFloat(finiteHalves[i]);
+        float[] mgnHalfCpuRef = FilterMGN.filterCpu(mgnFromHalfIn, w, h);
+        int mgnMaxUlp = 0;
+        for (int i = 0; i < n; i++) {
+            int want = Float.floatToFloat16(Math.clamp(mgnHalfCpuRef[i], 0f, 1f)) & 0xFFFF;
+            int actual = gotMgn.get(i) & 0xFFFF;
+            mgnMaxUlp = Math.max(mgnMaxUlp, Math.abs(want - actual));
+        }
+        mgnGpuBuf.releaseTransient();
+        expect("Metal GPU MGN half-float matches CPU within 1 ULP (maxUlp=" + mgnMaxUlp + ")", mgnMaxUlp <= 1);
+
+        // 4. Fused MGN + RHEF (100%) GPU vs CPU
+        FilterChain rhef100 = FilterChain.EMPTY.add(new FilterChain.Stage(ImageFilter.Type.RHEF, 1f));
+        ImageFilter fusedFilter = ImageFilter.of(ImageFilter.Type.MGN, rhef100, region);
+        ImageBuffer fusedGpuBuf = ImageBuffer.fromShorts(w, h, ImageBuffer.Format.Gray16F, finiteHalves, fusedFilter);
+        ShortBuffer gotFused = (ShortBuffer) fusedGpuBuf.buffer;
+        short[] midHalves = new short[n];
+        for (int i = 0; i < n; i++)
+            midHalves[i] = Float.floatToFloat16(mgnHalfCpuRef[i]);
+        float[] fusedCpuRef = rhef.filterHalf(midHalves, w, h);
+        double maxFusedAbs = 0;
+        int fusedDiffs = 0;
+        for (int i = 0; i < n; i++) {
+            short want = Float.floatToFloat16(Math.clamp(fusedCpuRef[i], 0f, 1f));
+            short actual = gotFused.get(i);
+            if (want != actual) {
+                fusedDiffs++;
+                maxFusedAbs = Math.max(maxFusedAbs, Math.abs(Float.float16ToFloat(actual) - Float.float16ToFloat(want)));
+            }
+        }
+        fusedGpuBuf.releaseTransient();
+        expect("Metal GPU fused MGN+RHEF matches CPU closely (" + fusedDiffs + "/" + n + " diffs, maxAbs="
+                + String.format("%.4f", maxFusedAbs) + ")", fusedDiffs < n / 100 && maxFusedAbs < 0.02);
     }
 }

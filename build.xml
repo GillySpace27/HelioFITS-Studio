@@ -93,6 +93,7 @@
             <arg value="-o"/>
             <arg value="lib/natives-macos/libjhvmetalhost.dylib"/>
             <arg value="native/macos/jhv_metal_host.m"/>
+            <arg value="native/macos/jhv_metal_filters.m"/>
         </exec>
         <!--
           The compile used to be failonerror="false", so clang could return nonzero and the build

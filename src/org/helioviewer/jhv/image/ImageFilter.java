@@ -153,6 +153,13 @@ public class ImageFilter {
 
         void filterHalfToBuffer(short[] halves, int width, int height, java.nio.ShortBuffer dst) {
             var list = chain.stages();
+            if (first instanceof FilterMGN && list.size() == 1 && (long) width * height >= MacMetalFilters.MIN_GPU_PIXELS
+                    && MacMetalFilters.available()) {
+                FilterRHEF rhef = new FilterRHEF(region);
+                double[] gp = rhef.geometryParams(width, height);
+                if (MacMetalFilters.mgnRhefHalfToBuffer(halves, dst, width, height, gp[0], gp[1], gp[2], gp[3]))
+                    return;
+            }
             float[] y = stagesUpTo(first.filterHalf(halves, width, height), width, height, list.size() - 1);
             new FilterRHEF(region).filterHalfToBuffer(toHalves(y, width, height), width, height, dst);
         }
@@ -208,9 +215,15 @@ public class ImageFilter {
         return algorithm.filterHalf(array, width, height);
     }
 
+    /** True when heavy per-frame filters (MGN, RHEF, MGN+RHEF) run on the GPU instead of CPU threads. */
+    public static boolean usesGpuCompute() {
+        return MacMetalFilters.available();
+    }
+
     /** Whether this filter has a zero-float[] direct half-float-to-ShortBuffer fast path. */
     boolean supportsDirectHalf() {
         return algorithm instanceof FilterRHEF
+                || (algorithm instanceof FilterMGN && MacMetalFilters.available())
                 || (algorithm instanceof ChainedAlgorithm chained && chained.endsWithFullHalfRhef());
     }
 
@@ -218,6 +231,8 @@ public class ImageFilter {
     void applyDirectHalf(short[] array, int width, int height, java.nio.ShortBuffer dst) {
         if (algorithm instanceof FilterRHEF rhef)
             rhef.filterHalfToBuffer(array, width, height, dst);
+        else if (algorithm instanceof FilterMGN mgn)
+            mgn.filterHalfToBuffer(array, width, height, dst);
         else
             ((ChainedAlgorithm) algorithm).filterHalfToBuffer(array, width, height, dst);
     }
