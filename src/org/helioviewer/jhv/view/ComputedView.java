@@ -304,6 +304,47 @@ public final class ComputedView implements View {
         wrapped.decode(viewpoint, pixFactor, factor, clipRange);
     }
 
+    @Override
+    public boolean isFrameBuffered(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        if (previewSource != null && previewFrames.get(frame) != null)
+            return true;
+        DecodedImage[] frames = computed;
+        if (ready && frames != null && frame >= 0 && frame < frames.length && frames[frame] != null) {
+            ImageFilter.Type filter = wrapped.getFilter();
+            return filter == ImageFilter.Type.None
+                    || ImageBufferCache.get(new ComputedKey(this, frame, filter, wrapped.getFilterChain())) != null;
+        }
+        return wrapped.isFrameBuffered(frame, pixFactor, factor, clipRange);
+    }
+
+    @Override
+    public boolean prefetchFrame(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        DecodedImage[] frames = computed;
+        if (ready && frames != null && frame >= 0 && frame < frames.length && frames[frame] != null) {
+            ImageFilter.Type filter = wrapped.getFilter();
+            if (filter == ImageFilter.Type.None)
+                return false;
+            FilterChain chain = wrapped.getFilterChain();
+            ComputedKey key = new ComputedKey(this, frame, filter, chain);
+            if (ImageBufferCache.get(key) != null || !filtering.add(frame))
+                return false;
+            try {
+                if (ImageBufferCache.get(key) != null)
+                    return false;
+                MetaData meta = wrapped.getMetaData(wrapped.getFrameTime(frame));
+                DecodedImage out = filtered(frames[frame], filter, chain, meta);
+                if (wrapped.getFilter() == filter && wrapped.getFilterChain().equals(chain)) {
+                    ImageBufferCache.put(key, out);
+                    return true;
+                }
+                return false;
+            } finally {
+                filtering.remove(frame);
+            }
+        }
+        return wrapped.prefetchFrame(frame, pixFactor, factor, clipRange);
+    }
+
     /** A computed frame (a sequence filter's output) is drawn on the full grid; until it is ready the source frame's factor applies. */
     @Override
     public int blockFactor() {
@@ -495,6 +536,11 @@ public final class ComputedView implements View {
     @Override
     public boolean setNearestFrame(JHVTime time) {
         return wrapped.setNearestFrame(time);
+    }
+
+    @Override
+    public int nearestFrame(JHVTime time) {
+        return wrapped.nearestFrame(time);
     }
 
     @Override

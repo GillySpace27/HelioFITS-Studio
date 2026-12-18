@@ -88,6 +88,25 @@ public interface View {
     /** Decode this frame into the image cache in the background, ahead of being asked for it. Shows nothing. */
     default void prefetch(@Nullable ClipSet.Range clipRange) {}
 
+    /** Prefetch using the active viewport's pixel factor so block-mean and J2K resolution levels match decode(). */
+    default void prefetch(double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        prefetch(clipRange);
+    }
+
+    /** True when the decoded frame for the given index and viewport settings is currently resident in memory. */
+    default boolean isFrameBuffered(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        return false;
+    }
+
+    /**
+     * Synchronously decode {@code frame} into the in-memory frame cache on the caller's background
+     * thread if its source data is already available locally and not yet buffered. Never starts
+     * network downloads. Returns true if a new frame was placed into memory.
+     */
+    default boolean prefetchFrame(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        return false;
+    }
+
     @Nullable
     default ClipSet getClipSet() {
         return null;
@@ -182,6 +201,11 @@ public interface View {
 
     // <!- only for Layers
     boolean setNearestFrame(JHVTime time);
+
+    /** Index of the frame nearest {@code time}, without moving this view's target frame. */
+    default int nearestFrame(JHVTime time) {
+        return 0;
+    }
 
     JHVTime getNearestTime(JHVTime time);
 

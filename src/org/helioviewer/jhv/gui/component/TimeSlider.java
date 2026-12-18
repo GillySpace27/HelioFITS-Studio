@@ -458,26 +458,38 @@ public final class TimeSlider extends JSlider implements Interfaces.LazyComponen
     // All functions for size calculations stay the same.
     private static class TimeSliderUI extends BasicSliderUI {
 
-        // Not final: this UI paints itself, so updateComponentTreeUI never reaches these and a
+        private record Palette(Color complete, Color highlight, Color onDisk, Color partial, Color empty, Color range) {}
+
+        // AtomicReference: this UI paints itself, so updateComponentTreeUI never reaches these and a
         // theme switch would leave the track in the previous theme's colours. See refreshColors.
-        private static Color completeColor;
-        private static Color partialColor;
-        private static Color emptyColor;
-        private static Color rangeColor;
+        private static final java.util.concurrent.atomic.AtomicReference<Palette> PALETTE = new java.util.concurrent.atomic.AtomicReference<>();
 
         static {
             refreshColors();
         }
 
+        private static Color blend(Color a, Color b, float weightA) {
+            float weightB = 1f - weightA;
+            return new Color(
+                    Math.clamp(Math.round(a.getRed() * weightA + b.getRed() * weightB), 0, 255),
+                    Math.clamp(Math.round(a.getGreen() * weightA + b.getGreen() * weightB), 0, 255),
+                    Math.clamp(Math.round(a.getBlue() * weightA + b.getBlue() * weightB), 0, 255));
+        }
+
         static void refreshColors() {
-            completeColor = UIManager.getColor("Table.selectionBackground");
-            partialColor = completeColor.darker();
-            emptyColor = UIManager.getColor("ProgressBar.background");
-            rangeColor = new Color(completeColor.getRed(), completeColor.getGreen(), completeColor.getBlue(), 96);
+            Color complete = UIManager.getColor("Table.selectionBackground");
+            Color empty = UIManager.getColor("ProgressBar.background");
+            Color partial = blend(complete, empty, 0.25f);
+            Color onDisk = blend(complete, empty, 0.45f);
+            Color highlight = new Color(
+                    Math.min(255, complete.getRed() + 75),
+                    Math.min(255, complete.getGreen() + 75),
+                    Math.min(255, complete.getBlue() + 75));
+            Color range = new Color(complete.getRed(), complete.getGreen(), complete.getBlue(), 72);
+            PALETTE.set(new Palette(complete, highlight, onDisk, partial, empty, range));
         }
 
         private static final BasicStroke thinStroke = new BasicStroke(1);
-        private static final BasicStroke thickStroke = new BasicStroke(4);
 
         TimeSliderUI(JSlider component) {
             super(component);
@@ -500,33 +512,63 @@ public final class TimeSlider extends JSlider implements Interfaces.LazyComponen
             paintRangeMarkers((Graphics2D) g);
         }
 
-        // Draws the different regions: no/partial/complete information
+        private record LayerSnapshot(View view, double pixFactor, float factor,
+                                     @javax.annotation.Nullable org.helioviewer.jhv.view.ClipSet.Range clipRange) {}
+
+        // Draws aggregate scene buffering along the track across all enabled image layers:
+        // empty/partial download -> muted on-disk bar -> partial RAM stripe -> full vivid RAM bar.
         @Override
         public void paintTrack(Graphics g1) {
             Graphics2D g = (Graphics2D) g1;
-            g.setStroke(thickStroke);
+            Palette pal = PALETTE.get();
 
-            int y = slider.getSize().height / 2;
-            View view;
-            ImageLayer layer = Layers.getActiveImageLayer();
-            if (layer == null) {
-                g.setColor(emptyColor);
-                g.drawLine(trackRect.x, y, trackRect.x + trackRect.width, y);
-            } else if ((view = layer.getView()).isComplete()) {
-                g.setColor(completeColor);
-                g.drawLine(trackRect.x, y, trackRect.x + trackRect.width, y);
-            } else {
-                int len = view.getMaximumFrameNumber() + 1; // frames are 0...max inclusively
-                for (int i = 0; i < len; i++) {
-                    int begin = (int) ((float) i / len * trackRect.width);
-                    int end = (int) ((float) (i + 1) / len * trackRect.width);
-                    if (end == begin)
-                        end++;
+            int yMid = slider.getSize().height / 2;
+            ImageLayer active = Layers.getActiveImageLayer();
+            if (active == null || trackRect.width <= 0) {
+                g.setColor(pal.empty());
+                g.fillRect(trackRect.x, yMid - 2, Math.max(0, trackRect.width), 4);
+                return;
+            }
 
-                    AtomicBoolean status = view.getFrameCompletion(i);
-                    g.setColor(status == null ? emptyColor : (status.get() ? completeColor : partialColor));
-                    g.drawLine(trackRect.x + begin, y, trackRect.x + end, y);
+            View masterView = active.getView();
+            int len = masterView.getMaximumFrameNumber() + 1;
+            java.util.List<ImageLayer> allLayers = Layers.getImageLayers();
+            java.util.ArrayList<LayerSnapshot> enabled = new java.util.ArrayList<>(allLayers.size());
+            for (ImageLayer l : allLayers) {
+                if (l.isEnabled() && l.hasPixels() && l.getView().getMaximumFrameNumber() >= 0) {
+                    enabled.add(new LayerSnapshot(l.getView(), l.effectivePixFactor(), l.effectiveDecodeFactor(), l.currentClipRange()));
                 }
+            }
+            if (enabled.isEmpty() || len <= 0) {
+                g.setColor(pal.empty());
+                g.fillRect(trackRect.x, yMid - 2, trackRect.width, 4);
+            } else {
+                int widthPx = trackRect.width;
+                // Sample by frame when fewer frames than pixels, or by pixel column for very long movies.
+                int steps = Math.min(len, widthPx);
+                org.helioviewer.jhv.layers.FrameBufferer.BufferState runState = null;
+                int runStart = 0;
+                int runEnd = 0;
+                for (int s = 0; s < steps; s++) {
+                    int frame = steps == len ? s : (int) ((long) s * (len - 1) / Math.max(1, steps - 1));
+                    int begin = (int) ((long) s * widthPx / steps);
+                    int end = (int) ((long) (s + 1) * widthPx / steps);
+                    if (end <= begin)
+                        end = begin + 1;
+
+                    org.helioviewer.jhv.layers.FrameBufferer.BufferState st = evaluateAggregate(masterView, frame, enabled);
+                    if (st == runState && begin <= runEnd) {
+                        runEnd = end;
+                    } else {
+                        if (runState != null)
+                            paintTrackRun(g, trackRect.x + runStart, runEnd - runStart, yMid, runState, pal);
+                        runState = st;
+                        runStart = begin;
+                        runEnd = end;
+                    }
+                }
+                if (runState != null)
+                    paintTrackRun(g, trackRect.x + runStart, runEnd - runStart, yMid, runState, pal);
             }
 
             int rangeStartX = xPosition(getPlaybackFirstFrame());
@@ -534,8 +576,56 @@ public final class TimeSlider extends JSlider implements Interfaces.LazyComponen
             int left = Math.min(rangeStartX, rangeEndX);
             int right = Math.max(rangeStartX, rangeEndX);
             int width = Math.max(1, right - left + 1);
-            g.setColor(rangeColor);
+            g.setColor(pal.range());
             g.fillRect(left, trackRect.y, width, trackRect.height);
+        }
+
+        private static org.helioviewer.jhv.layers.FrameBufferer.BufferState evaluateAggregate(View masterView, int masterFrame, java.util.List<LayerSnapshot> enabled) {
+            org.helioviewer.jhv.time.JHVTime time = masterView.getFrameTime(masterFrame);
+            int total = enabled.size();
+            int onDisk = 0;
+            int inRam = 0;
+            for (int i = 0; i < total; i++) {
+                LayerSnapshot ls = enabled.get(i);
+                int idx = ls.view == masterView ? masterFrame : ls.view.nearestFrame(time);
+                AtomicBoolean done = ls.view.getFrameCompletion(idx);
+                if (done != null && done.get())
+                    onDisk++;
+                if (ls.view.isFrameBuffered(idx, ls.pixFactor, ls.factor, ls.clipRange))
+                    inRam++;
+            }
+            return org.helioviewer.jhv.layers.FrameBufferer.aggregateState(total, onDisk, inRam);
+        }
+
+        private static void paintTrackRun(Graphics2D g, int x, int w, int yMid, org.helioviewer.jhv.layers.FrameBufferer.BufferState state, Palette pal) {
+            if (w <= 0)
+                return;
+            switch (state) {
+                case EMPTY -> {
+                    g.setColor(pal.empty());
+                    g.fillRect(x, yMid - 1, w, 3);
+                }
+                case PARTIAL_DISK -> {
+                    g.setColor(pal.partial());
+                    g.fillRect(x, yMid - 2, w, 4);
+                }
+                case ON_DISK -> {
+                    g.setColor(pal.onDisk());
+                    g.fillRect(x, yMid - 2, w, 4);
+                }
+                case PARTIAL_RAM -> {
+                    g.setColor(pal.onDisk());
+                    g.fillRect(x, yMid - 2, w, 4);
+                    g.setColor(pal.complete());
+                    g.fillRect(x, yMid, w, 2);
+                }
+                case FULL_SCENE_RAM -> {
+                    g.setColor(pal.complete());
+                    g.fillRect(x, yMid - 3, w, 6);
+                    g.setColor(pal.highlight());
+                    g.fillRect(x, yMid - 3, w, 1);
+                }
+            }
         }
 
         private void paintRangeMarkers(Graphics2D g) {

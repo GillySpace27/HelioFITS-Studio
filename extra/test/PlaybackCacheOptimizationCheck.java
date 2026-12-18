@@ -28,6 +28,7 @@ public final class PlaybackCacheOptimizationCheck {
         checkReduceDisplayParity();
         checkNativePoolAndIds();
         checkTimeMapIndexedValues();
+        checkTiledMgnAndChainedDirectHalf();
 
         System.out.println(failures == 0 ? "PlaybackCacheOptimizationCheck: PASS" : "PlaybackCacheOptimizationCheck: " + failures + " FAIL");
         if (failures != 0)
@@ -152,5 +153,32 @@ public final class PlaybackCacheOptimizationCheck {
         ok &= "f0".equals(map.indexedValue(-5));
         ok &= "f63".equals(map.indexedValue(999));
         expect("TimeMap O(1) indexedValue and nearestValue match entries and clamp bounds", ok);
+    }
+
+    private static void checkTiledMgnAndChainedDirectHalf() {
+        int w = 137, h = 113; // non-multiple of V_TILE=32 tests partial strip handling
+        Random rng = new Random(1234L);
+        short[] halves = new short[w * h];
+        for (int i = 0; i < halves.length; i++)
+            halves[i] = Float.floatToFloat16(0.05f + rng.nextFloat() * 0.9f);
+
+        SunCenteredRegion region = SunCenteredRegion.fromImageRegion(
+                new Region(-w * 0.5, -h * 0.5, w, h), org.helioviewer.jhv.math.Vec2.ZERO);
+        FilterChain rhef100 = FilterChain.EMPTY.add(new FilterChain.Stage(ImageFilter.Type.RHEF, 1f));
+        ImageFilter mgnRhef = ImageFilter.of(ImageFilter.Type.MGN, rhef100, region);
+
+        expect("MGN + RHEF (100%) supports direct half-float buffer output", mgnRhef.supportsDirectHalf());
+
+        ImageBuffer direct = ImageBuffer.fromShorts(w, h, ImageBuffer.Format.Gray16F, halves, mgnRhef);
+        float[] ref = mgnRhef.apply(halves, w, h);
+        ShortBuffer got = (ShortBuffer) direct.buffer;
+        int mismatches = 0;
+        for (int i = 0; i < ref.length; i++) {
+            short expected = Float.floatToFloat16(Math.clamp(ref[i], 0f, 1f));
+            if (got.get(i) != expected)
+                mismatches++;
+        }
+        direct.releaseTransient();
+        expect("direct chained MGN+RHEF matches apply() bit-for-bit on odd 137x113 (" + mismatches + " mismatches)", mismatches == 0);
     }
 }

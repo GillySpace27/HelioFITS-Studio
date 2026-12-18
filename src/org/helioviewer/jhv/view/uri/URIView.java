@@ -109,33 +109,56 @@ public final class URIView extends BaseView {
         executor.submit(() -> decodeImage(key, filter), new Callback(key, viewpoint));
     }
 
-    // Frame-level parallelism for playback: a RHEF'd PUNCH mosaic takes far longer to decode than a
-    // movie frame lasts, and the layer's own worker decodes one frame at a time. Prefetches only
-    // fill ImageBufferCache, never publish, so they cannot put a frame on screen out of order.
+    // Frame-level lookahead for playback: a single worker avoids L3 cache and heap contention
+    // with ParallelRange.POOL (which already parallelizes each frame across cores - 2).
     private static final java.util.concurrent.ExecutorService prefetchPool = org.helioviewer.jhv.thread.AppThread.createIdleExecutor(
-            "View-Prefetch", Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
+            "View-Prefetch", 1);
     private static final java.util.Set<DecodeKey> prefetching = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int PREFETCH_QUEUE_MAX = 64; // ponytail: past this, a lookahead request is simply dropped
 
     @Override
     public void prefetch(@Nullable ClipSet.Range range) {
-        ClipSet.Range fixed = fixedRange;
-        DecodeKey key = keyFor(hasFITS() ? (fixed != null ? fixed : range) : null);
+        prefetch(0, 1f, range);
+    }
+
+    @Override
+    public void prefetch(double pixFactor, float factor, @Nullable ClipSet.Range range) {
+        DecodeKey key = keyForRead(range, pixFactor > 0 ? resolveBlockFactor(pixFactor) : blockFactor);
         if (cached(key) != null || prefetching.size() >= PREFETCH_QUEUE_MAX || !prefetching.add(key))
             return;
-        prefetchPool.execute(() -> {
-            try {
-                if (cached(key) == null) {
-                    DecodedImage image = decodeImage(key, createFilter(key.filter(), key.chain()));
-                    if (!image.imageBuffer().isProvisional())
-                        keep(key, image);
+        prefetchPool.execute(() -> prefetchClaimed(key));
+    }
+
+    @Override
+    public boolean isFrameBuffered(int frame, double pixFactor, float factor, @Nullable ClipSet.Range range) {
+        DecodeKey key = keyForRead(range, pixFactor > 0 ? resolveBlockFactor(pixFactor) : blockFactor);
+        return cached(key) != null;
+    }
+
+    @Override
+    public boolean prefetchFrame(int frame, double pixFactor, float factor, @Nullable ClipSet.Range range) {
+        DecodeKey key = keyForRead(range, pixFactor > 0 ? resolveBlockFactor(pixFactor) : blockFactor);
+        if (cached(key) != null || !prefetching.add(key))
+            return false;
+        return prefetchClaimed(key);
+    }
+
+    private boolean prefetchClaimed(DecodeKey key) {
+        try {
+            if (cached(key) == null) {
+                DecodedImage image = decodeImage(key, createFilter(key.filter(), key.chain()));
+                if (!image.imageBuffer().isProvisional()) {
+                    keep(key, image);
+                    return true;
                 }
-            } catch (Exception e) {
-                Log.warn("Could not prefetch " + dataUri.baseName(), e); // the on-demand decode will try again and say so
-            } finally {
-                prefetching.remove(key);
             }
-        });
+            return false;
+        } catch (Exception e) {
+            Log.warn("Could not prefetch " + dataUri.baseName(), e); // the on-demand decode will try again and say so
+            return false;
+        } finally {
+            prefetching.remove(key);
+        }
     }
 
     // Pin every frame of this layer to one display range, overriding the clipping the layer would
@@ -215,19 +238,25 @@ public final class URIView extends BaseView {
     }
 
     private DecodeKey keyFor(@Nullable ClipSet.Range range) {
+        DecodeKey next = keyForRead(range, blockFactor);
+        cachedKey = next;
+        return next;
+    }
+
+    // Thread-safe lookup key without mutating EDT fields; reuses cachedKey on the common match path.
+    private DecodeKey keyForRead(@Nullable ClipSet.Range range, int factor) {
+        ClipSet.Range fixed = fixedRange;
+        ClipSet.Range effectiveRange = hasFITS() ? (fixed != null ? fixed : range) : null;
         ImageFilter.Type filter = processingSettings.getFilter();
         FilterChain chain = processingSettings.getFilterChain();
         ImageProcessingSettings.FITSParameters data = hasFITS() ? processingSettings.fitsParameters() : null;
-        int factor = blockFactor;
         DecodeKey cur = cachedKey;
         if (cur != null && cur.filter() == filter && cur.blockFactor() == factor
                 && cur.chain().equals(chain)
                 && java.util.Objects.equals(cur.fitsData(), data)
-                && java.util.Objects.equals(cur.clipRange(), range))
+                && java.util.Objects.equals(cur.clipRange(), effectiveRange))
             return cur;
-        DecodeKey next = new DecodeKey(dataUri, filter, chain, data, range, factor);
-        cachedKey = next;
-        return next;
+        return new DecodeKey(dataUri, filter, chain, data, effectiveRange, factor);
     }
 
     /**

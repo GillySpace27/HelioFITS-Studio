@@ -51,35 +51,91 @@ class FilterMGN implements ImageFilter.Algorithm {
             return n;
         }
 
-        private void gaussianConv3(float[] dst, float[] src, int N, int stride, int offset, double[] scratch) {
-            int pad = radii[0] + 1;
+        private void gaussianConv3Horizontal(float[] dst, float[] src, int N, int offset, double[] scratch) {
+            int r0 = radii[0], r1 = radii[1], r2 = radii[2];
+            float w0 = weights[0], w1 = weights[1], w2 = weights[2];
+            int pad = r0 + 1;
             double accum = 0;
 
             // Use double precision to preserve small differences between cumulative sums.
             // Compute cumulative sum of src over n = -pad,..., N + pad - 1
             for (int n = -pad; n < 0; ++n) {
-                accum += src[offset + stride * extension(N, n)];
+                accum += src[offset + extension(N, n)];
                 scratch[pad + n] = accum;
             }
-            int srcPos = offset;
             for (int n = 0; n < N; ++n) {
-                accum += src[srcPos];
+                accum += src[offset + n];
                 scratch[pad + n] = accum;
-                srcPos += stride;
             }
             for (int n = N; n < N + pad; ++n) {
-                accum += src[offset + stride * extension(N, n)];
+                accum += src[offset + extension(N, n)];
                 scratch[pad + n] = accum;
             }
 
             // Compute stacked box filters
-            int dstPos = offset;
             for (int n = 0; n < N; ++n) {
                 int center = pad + n;
-                dst[dstPos] = (float) (weights[0] * (scratch[center + radii[0]] - scratch[center - radii[0] - 1]) +
-                        weights[1] * (scratch[center + radii[1]] - scratch[center - radii[1] - 1]) +
-                        weights[2] * (scratch[center + radii[2]] - scratch[center - radii[2] - 1]));
-                dstPos += stride;
+                dst[offset + n] = (float) (w0 * (scratch[center + r0] - scratch[center - r0 - 1]) +
+                        w1 * (scratch[center + r1] - scratch[center - r1 - 1]) +
+                        w2 * (scratch[center + r2] - scratch[center - r2 - 1]));
+            }
+        }
+
+        // Column-strip tiled vertical pass: walks 32 adjacent columns row-by-row so every read and
+        // write hits a contiguous 128-byte cache line instead of striding by width (which on 4096-wide
+        // images hits the same L1/L2 cache set on every step). Computes the exact same per-column sums
+        // in the exact same order, so output is bit-for-bit identical to the single-column loop.
+        private static final int V_TILE = 32;
+
+        private void gaussianConv3VerticalStrip(float[] dst, int width, int height, int x0, int cols, double[] scratch, double[] accum) {
+            int r0 = radii[0], r1 = radii[1], r2 = radii[2];
+            float w0 = weights[0], w1 = weights[1], w2 = weights[2];
+            int pad = r0 + 1;
+            for (int c = 0; c < cols; c++)
+                accum[c] = 0;
+
+            for (int n = -pad; n < 0; ++n) {
+                int rowOff = extension(height, n) * width + x0;
+                int scrOff = (pad + n) * V_TILE;
+                for (int c = 0; c < cols; c++) {
+                    double a = accum[c] + dst[rowOff + c];
+                    accum[c] = a;
+                    scratch[scrOff + c] = a;
+                }
+            }
+            for (int n = 0; n < height; ++n) {
+                int rowOff = n * width + x0;
+                int scrOff = (pad + n) * V_TILE;
+                for (int c = 0; c < cols; c++) {
+                    double a = accum[c] + dst[rowOff + c];
+                    accum[c] = a;
+                    scratch[scrOff + c] = a;
+                }
+            }
+            for (int n = height; n < height + pad; ++n) {
+                int rowOff = extension(height, n) * width + x0;
+                int scrOff = (pad + n) * V_TILE;
+                for (int c = 0; c < cols; c++) {
+                    double a = accum[c] + dst[rowOff + c];
+                    accum[c] = a;
+                    scratch[scrOff + c] = a;
+                }
+            }
+
+            int r0pOff = r0 * V_TILE, r0mOff = (r0 + 1) * V_TILE;
+            int r1pOff = r1 * V_TILE, r1mOff = (r1 + 1) * V_TILE;
+            int r2pOff = r2 * V_TILE, r2mOff = (r2 + 1) * V_TILE;
+            for (int n = 0; n < height; ++n) {
+                int center = (pad + n) * V_TILE;
+                int p0 = center + r0pOff, m0 = center - r0mOff;
+                int p1 = center + r1pOff, m1 = center - r1mOff;
+                int p2 = center + r2pOff, m2 = center - r2mOff;
+                int dstOff = n * width + x0;
+                for (int c = 0; c < cols; c++) {
+                    dst[dstOff + c] = (float) (w0 * (scratch[p0 + c] - scratch[m0 + c]) +
+                            w1 * (scratch[p1 + c] - scratch[m1 + c]) +
+                            w2 * (scratch[p2 + c] - scratch[m2 + c]));
+                }
             }
         }
 
@@ -88,12 +144,16 @@ class FilterMGN implements ImageFilter.Algorithm {
             ParallelRange.run(height, (from, to) -> {
                 double[] scratch = new double[width + 2 * pad];
                 for (int y = from; y < to; y++)
-                    gaussianConv3(dst, src, width, 1, width * y, scratch);
+                    gaussianConv3Horizontal(dst, src, width, width * y, scratch);
             });
-            ParallelRange.run(width, (from, to) -> {
-                double[] scratch = new double[height + 2 * pad];
-                for (int x = from; x < to; x++)
-                    gaussianConv3(dst, dst, height, width, x, scratch);
+            int strips = (width + V_TILE - 1) / V_TILE;
+            ParallelRange.run(strips, (from, to) -> {
+                double[] scratch = new double[(height + 2 * pad) * V_TILE];
+                double[] accum = new double[V_TILE];
+                for (int s = from; s < to; s++) {
+                    int x0 = s * V_TILE;
+                    gaussianConv3VerticalStrip(dst, width, height, x0, Math.min(V_TILE, width - x0), scratch, accum);
+                }
             });
         }
 

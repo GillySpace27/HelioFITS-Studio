@@ -369,9 +369,45 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         return processingSettings.usesRhef();
     }
 
+    private volatile double lastDecodePixFactor;
+    private volatile float lastDecodeFactor = 1f;
+
     void decode(Position viewpoint, double pixFactor, float factor) {
         processingSettings.setCategorical(categoricalLUT()); // a categorical colour table's indices are never block-averaged
-        view.decode(viewpoint, pixFactor, factor, processingSettings.fitsParameters().clipRange(view.getClipSet()));
+        double prevPix = lastDecodePixFactor;
+        float prevFactor = lastDecodeFactor;
+        lastDecodePixFactor = pixFactor;
+        lastDecodeFactor = factor;
+        if (viewLoaded && (prevPix <= 0 || Math.abs(pixFactor - prevPix) > 0.05 * prevPix || factor != prevFactor))
+            FrameBufferer.request();
+        view.decode(viewpoint, pixFactor, factor, currentClipRange());
+    }
+
+    /** Pixel factor used by the last decode, or the viewport's current estimate before the first decode. */
+    public double effectivePixFactor() {
+        double p = lastDecodePixFactor;
+        return p > 0 ? p : ImageLayers.effectivePixFactor(this);
+    }
+
+    public float effectiveDecodeFactor() {
+        return lastDecodeFactor;
+    }
+
+    @Nullable
+    public org.helioviewer.jhv.view.ClipSet.Range currentClipRange() {
+        return processingSettings.fitsParameters().clipRange(view.getClipSet());
+    }
+
+    /** True when {@code frame} is decoded and currently resident in RAM under this layer's active settings. */
+    public boolean isFrameBuffered(int frame) {
+        return viewLoaded && view.isFrameBuffered(frame, effectivePixFactor(), lastDecodeFactor, currentClipRange());
+    }
+
+    /** True when the frame nearest {@code time} is decoded and currently resident in RAM. */
+    public boolean isTimeBuffered(JHVTime time) {
+        if (!viewLoaded || view.getMaximumFrameNumber() < 0)
+            return false;
+        return view.isFrameBuffered(view.nearestFrame(time), effectivePixFactor(), lastDecodeFactor, currentClipRange());
     }
 
     public ImageProcessingSettings getProcessingSettings() {
@@ -400,6 +436,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         imageData = prevImageData = baseImageData = null;
         reference.clear();
         DisplayController.render(1);
+        FrameBufferer.request();
     }
 
     public void load(APIRequest req) {
@@ -555,6 +592,8 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (Display.multiview) {
             ImageLayers.arrangeMultiView(true);
         }
+        if (_enabled && viewLoaded)
+            FrameBufferer.request();
     }
 
     /**
@@ -593,6 +632,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         org.helioviewer.jhv.movie.Player.movieLengthChanged();
         DisplayController.render(1);
         Layers.fireLayerUpdated(this);
+        FrameBufferer.request();
     }
 
     void setView(View _view) {
@@ -851,6 +891,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         fixedRange = new double[]{min, max};
         view.setRange(min, max); // applies now if the real view is already in place
         DisplayController.display();
+        FrameBufferer.request();
     }
 
     // Frame this layer once, when its real view lands. Until then there is nothing to fit to:
@@ -906,6 +947,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         // for FITS, so LASCO, PUNCH and VSO layers showed it plainly. Coalesced in AngleCanvas, so
         // the duplicate on the path that did render costs nothing.
         DisplayController.render(1);
+        FrameBufferer.request();
     }
 
     private void unsetView() {
@@ -928,6 +970,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
             ImageLayers.arrangeMultiView(true);
         }
         dispose();
+        FrameBufferer.request();
         //System.gc(); // reclaim memory asap
     }
 
@@ -1294,6 +1337,7 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         if (!Objects.equals(oldName, getName()))
             Layers.fireNameUpdated(this);
         Layers.fireTimeUpdated(this);
+        FrameBufferer.notifyFrameBuffered();
 
         ImageLayers.displaySynced(imageData.viewpoint());
     }

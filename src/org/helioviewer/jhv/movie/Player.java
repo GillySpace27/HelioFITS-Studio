@@ -140,6 +140,7 @@ public class Player {
             int maximum = view.getMaximumFrameNumber();
             playbackFirstTime = view.getFrameTime(Math.clamp(firstFrame, 0, maximum));
             playbackLastTime = view.getFrameTime(Math.clamp(lastFrame, 0, maximum));
+            org.helioviewer.jhv.layers.FrameBufferer.request();
         }
     }
 
@@ -336,6 +337,7 @@ public class Player {
             achievedRate.reset();
             startClock();
             notifyStatusChanged();
+            org.helioviewer.jhv.layers.FrameBufferer.request();
         }
     }
 

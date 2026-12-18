@@ -242,15 +242,37 @@ public class ManyView implements View {
         // pulled into range rather than reaching past the end of the index.
         TimeMap<FrameInfo> map = frameMap;
         map.indexedValue(targetFrame).view.decode(viewpoint, pixFactor, factor, clipRange);
-        // The next frames in the direction the playhead is moving, wrapping as a looping movie does.
-        // Already-cached frames cost a lookup; the rest decode in parallel, so playback finds them
-        // ready instead of waiting on one decode at a time.
+        // Track playback direction for FrameBufferer and immediate lookahead.
         int frames = map.maxIndex() + 1;
         if (lastDecoded >= 0 && targetFrame != lastDecoded) // the shorter way round says which way it went
             step = Math.floorMod(targetFrame - lastDecoded, frames) <= frames / 2 ? 1 : -1;
         lastDecoded = targetFrame;
+        // Immediate short lookahead using the exact pixFactor; FrameBufferer handles full-range warming.
         for (int i = 1; i <= Math.min(PREFETCH_AHEAD, frames - 1); i++)
-            map.indexedValue(Math.floorMod(targetFrame + step * i, frames)).view.prefetch(clipRange);
+            map.indexedValue(Math.floorMod(targetFrame + step * i, frames)).view.prefetch(pixFactor, factor, clipRange);
+    }
+
+    @Override
+    public boolean isFrameBuffered(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        TimeMap<FrameInfo> map = frameMap;
+        if (frame < 0 || frame > map.maxIndex())
+            return false;
+        FrameInfo info = map.indexedValue(frame);
+        return info.view.isFrameBuffered(info.idxView, pixFactor, factor, clipRange);
+    }
+
+    @Override
+    public boolean prefetchFrame(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        TimeMap<FrameInfo> map = frameMap;
+        if (frame < 0 || frame > map.maxIndex())
+            return false;
+        FrameInfo info = map.indexedValue(frame);
+        return info.view.prefetchFrame(info.idxView, pixFactor, factor, clipRange);
+    }
+
+    /** Last detected playhead step direction (+1 forward, -1 reverse). */
+    public int playbackStep() {
+        return step;
     }
 
     @Override
@@ -258,7 +280,7 @@ public class ManyView implements View {
         return frameMap.indexedValue(targetFrame).view.isCurrentDecode(shown);
     }
 
-    private static final int PREFETCH_AHEAD = 16;
+    private static final int PREFETCH_AHEAD = 6;
     // Which way the playhead last moved: forward, backward on a swing or a reverse scrub. EDT only.
     private int lastDecoded = -1;
     private int step = 1;

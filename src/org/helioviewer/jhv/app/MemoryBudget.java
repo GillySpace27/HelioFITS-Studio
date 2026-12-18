@@ -19,7 +19,7 @@ public final class MemoryBudget {
     private static final long FLOOR = 256L << 20; // below this a single frame's bins would not fit
     private static final long DECODED_FLOOR = 512L << 20; // a few 32 MiB frames, so the viewer still works on a tiny share
     private static final long GPU_CACHE_MIN = 128L << 20;
-    private static final long GPU_CACHE_MAX = 2L << 30;
+    private static final long GPU_CACHE_MAX = 4L << 30;
     private static final java.util.concurrent.atomic.AtomicReference<CachedShare> CACHED_SHARE = new java.util.concurrent.atomic.AtomicReference<>();
 
     private record CachedShare(long version, int sharePercent, long gpuCacheBytes) {}

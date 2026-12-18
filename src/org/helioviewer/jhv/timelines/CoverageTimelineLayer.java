@@ -25,14 +25,27 @@ import org.helioviewer.jhv.view.View;
 import org.json.JSONObject;
 
 // A timeline track per loaded image layer showing frame coverage across time, so it is easy to
-// see which datasets have frames where. Three states, distinguished by line style:
-//   solid  = frame present and downloaded (available),
-//   dashed = a frame that was requested but failed to download — known to exist, retryable
-//            (a short tick at its parsed timestamp, drawn over any gap it falls inside),
-//   dotted = a gap in the archive itself (unavailable — no data was ever requested there).
+// see which datasets have frames where. Four states, distinguished by style and intensity:
+//   vivid full bar + bright edge = decoded and resident in memory (ready for instant scrubbing),
+//   muted thin solid bar         = present on disk / downloaded (not yet decoded into memory),
+//   dashed                       = requested / downloading or failed download (retryable),
+//   dotted                       = a gap in the archive itself (unavailable).
 // A skipped frame (HS-20) is drawn greyed with a strike, never hidden; clicking it brings it back.
 // has to be public for state restore
 public final class CoverageTimelineLayer extends TimelineLayer {
+
+    /** Per-frame availability tier for the Dataset Coverage track. */
+    public enum FrameStatus {
+        PENDING,
+        ON_DISK,
+        IN_MEMORY
+    }
+
+    public static FrameStatus frameStatus(boolean complete, boolean buffered) {
+        if (buffered)
+            return FrameStatus.IN_MEMORY;
+        return complete ? FrameStatus.ON_DISK : FrameStatus.PENDING;
+    }
 
     private static final Color GAP_COLOR = new Color(120, 120, 120);
     
@@ -150,42 +163,74 @@ public final class CoverageTimelineLayer extends TimelineLayer {
             if (asked != null) {
                 g.setColor(color);
                 g.drawString(layer.getName(), graphArea.x + 2, yTop + labelH - 2);
-                drawSegment(g, x.toPixel(asked[0]), x.toPixel(asked[1]), yBar, color, false, graphArea.x, right);
+                drawSegment(g, x.toPixel(asked[0]), x.toPixel(asked[1]), yBar, barH, color, FrameStatus.PENDING, graphArea.x, right);
                 continue;
             }
 
             View view = layer.getView();
             int max = view.getMaximumFrameNumber();
             long[] times = new long[max + 1];
-            for (int i = 0; i <= max; i++)
+            double pixFactor = layer.effectivePixFactor();
+            float decodeFactor = layer.effectiveDecodeFactor();
+            org.helioviewer.jhv.view.ClipSet.Range clipRange = layer.currentClipRange();
+            FrameStatus[] statuses = new FrameStatus[max + 1];
+            int inMemoryCount = 0;
+            for (int i = 0; i <= max; i++) {
                 times[i] = view.getFrameTime(i).milli;
+                boolean buffered = layer.hasPixels() && view.isFrameBuffered(i, pixFactor, decodeFactor, clipRange);
+                FrameStatus st = frameStatus(isComplete(view, i), buffered);
+                statuses[i] = st;
+                if (st == FrameStatus.IN_MEMORY)
+                    inMemoryCount++;
+            }
             // Cadence and gaps over every frame, skipped ones included: a skipped frame was downloaded,
             // so the interval around it is not an archive gap.
             long[] all = layer.frameMovie() != null ? layer.frameMovie().allFrameTimes() : times;
             long cadence = medianCadence(all);
 
-            // dataset label directly above its own bar so the two always align
+            // dataset label directly above its own bar so the two always align, with RAM residency count
             g.setColor(color);
-            g.drawString(layer.getName(), graphArea.x + 2, yTop + labelH - 2);
+            String label = max > 0
+                    ? layer.getName() + " (" + inMemoryCount + "/" + (max + 1) + " in RAM)"
+                    : layer.getName();
+            g.drawString(label, graphArea.x + 2, yTop + labelH - 2);
 
-            if (max == 0) { // single frame: a downloaded/missing tick
-                drawSegment(g, x.toPixel(times[0]) - 1, x.toPixel(times[0]) + 1, yBar, color, isComplete(view, 0), graphArea.x, right);
+            if (max == 0) { // single frame: a buffered/on-disk/missing tick
+                drawSegment(g, x.toPixel(times[0]) - 1, x.toPixel(times[0]) + 1, yBar, barH, color, statuses[0], graphArea.x, right);
                 drawSkipped(g, layer, color, x, yBar, barH, graphArea.x, right, marks);
                 continue;
             }
+            FrameStatus runStatus = null;
+            int runX0 = 0;
+            int runX1 = 0;
             for (int i = 0; i < max; i++) {
                 int x0 = x.toPixel(times[i]);
                 int x1 = x.toPixel(times[i + 1]);
                 if (x1 < graphArea.x || x0 > right) // off-screen
                     continue;
                 if (isGap(times[i], times[i + 1], all, cadence)) { // gap larger than cadence: unavailable
+                    if (runStatus != null) {
+                        drawSegment(g, runX0, runX1, yBar, barH, color, runStatus, graphArea.x, right);
+                        runStatus = null;
+                    }
                     g.setColor(GAP_COLOR);
                     g.setStroke(DOTTED);
                     g.drawLine(Math.max(x0, graphArea.x), yBar, Math.min(x1, right), yBar);
                 } else {
-                    drawSegment(g, x0, x1, yBar, color, isComplete(view, i), graphArea.x, right);
+                    FrameStatus st = statuses[i];
+                    if (runStatus == st && x0 <= runX1 + 1) {
+                        runX1 = Math.max(runX1, x1);
+                    } else {
+                        if (runStatus != null)
+                            drawSegment(g, runX0, runX1, yBar, barH, color, runStatus, graphArea.x, right);
+                        runStatus = st;
+                        runX0 = x0;
+                        runX1 = x1;
+                    }
                 }
             }
+            if (runStatus != null)
+                drawSegment(g, runX0, runX1, yBar, barH, color, runStatus, graphArea.x, right);
 
             // Failed downloads: known to exist (were requested), just not retrieved — distinct
             // from a genuine archive gap, drawn as short dashed ticks over the (dotted) gap.
@@ -272,18 +317,41 @@ public final class CoverageTimelineLayer extends TimelineLayer {
         return out;
     }
 
-    // Available (downloaded) → solid bar; present-but-not-downloaded → dashed line.
-    private static void drawSegment(Graphics2D g, int x0, int x1, int yMid, Color color, boolean complete, int left, int right) {
+    // In memory -> full-height vivid bar with a bright top highlight;
+    // on disk (not decoded in RAM) -> thinner muted solid bar;
+    // pending / not downloaded -> translucent dashed line.
+    private static void drawSegment(Graphics2D g, int x0, int x1, int yMid, int barH, Color color, FrameStatus status, int left, int right) {
         int a = Math.max(x0, left);
         int b = Math.min(Math.max(x1, x0 + 1), right);
-        g.setColor(color);
-        if (complete) {
-            g.setStroke(new BasicStroke(Math.max(2f, org.helioviewer.jhv.timelines.draw.DrawConstants.getBarHeight() - 1)));
-        } else {
-            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 150));
-            g.setStroke(DASHED);
+        if (b < a)
+            return;
+        int w = Math.max(1, b - a);
+        switch (status) {
+            case IN_MEMORY -> {
+                int h = Math.max(3, barH);
+                int y0 = yMid - h / 2;
+                g.setColor(color);
+                g.fillRect(a, y0, w, h);
+                Color hi = new Color(
+                        Math.min(255, color.getRed() + 70),
+                        Math.min(255, color.getGreen() + 70),
+                        Math.min(255, color.getBlue() + 70),
+                        220);
+                g.setColor(hi);
+                g.fillRect(a, y0, w, 1);
+            }
+            case ON_DISK -> {
+                int h = Math.max(2, barH / 2);
+                int y0 = yMid - h / 2;
+                g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 125));
+                g.fillRect(a, y0, w, h);
+            }
+            case PENDING -> {
+                g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 135));
+                g.setStroke(DASHED);
+                g.drawLine(a, yMid, b, yMid);
+            }
         }
-        g.drawLine(a, yMid, b, yMid);
     }
 
     private static boolean isComplete(View view, int frame) {

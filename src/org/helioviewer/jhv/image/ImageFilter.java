@@ -122,7 +122,13 @@ public class ImageFilter {
         }
 
         private float[] stages(float[] y, int width, int height) {
-            for (FilterChain.Stage stage : chain.stages()) {
+            return stagesUpTo(y, width, height, chain.stages().size());
+        }
+
+        private float[] stagesUpTo(float[] y, int width, int height, int limit) {
+            var list = chain.stages();
+            for (int idx = 0; idx < limit; idx++) {
+                FilterChain.Stage stage = list.get(idx);
                 float w = stage.strength();
                 if (w == 0) // passes y through
                     continue;
@@ -135,6 +141,20 @@ public class ImageFilter {
                 y = w == 1 ? f : mix(keep, f, w, width, height);
             }
             return y;
+        }
+
+        boolean endsWithFullHalfRhef() {
+            var list = chain.stages();
+            if (list.isEmpty() || !rhefInputHalf())
+                return false;
+            FilterChain.Stage last = list.getLast();
+            return last.type() == Type.RHEF && last.strength() == 1f;
+        }
+
+        void filterHalfToBuffer(short[] halves, int width, int height, java.nio.ShortBuffer dst) {
+            var list = chain.stages();
+            float[] y = stagesUpTo(first.filterHalf(halves, width, height), width, height, list.size() - 1);
+            new FilterRHEF(region).filterHalfToBuffer(toHalves(y, width, height), width, height, dst);
         }
     }
 
@@ -190,12 +210,16 @@ public class ImageFilter {
 
     /** Whether this filter has a zero-float[] direct half-float-to-ShortBuffer fast path. */
     boolean supportsDirectHalf() {
-        return algorithm instanceof FilterRHEF;
+        return algorithm instanceof FilterRHEF
+                || (algorithm instanceof ChainedAlgorithm chained && chained.endsWithFullHalfRhef());
     }
 
-    /** Direct half-float-to-ShortBuffer fast path when the algorithm supports it without an intermediate float[]. */
+    /** Direct half-float-to-ShortBuffer fast path when the algorithm supports it without a final float[]. */
     void applyDirectHalf(short[] array, int width, int height, java.nio.ShortBuffer dst) {
-        ((FilterRHEF) algorithm).filterHalfToBuffer(array, width, height, dst);
+        if (algorithm instanceof FilterRHEF rhef)
+            rhef.filterHalfToBuffer(array, width, height, dst);
+        else
+            ((ChainedAlgorithm) algorithm).filterHalfToBuffer(array, width, height, dst);
     }
 
 }

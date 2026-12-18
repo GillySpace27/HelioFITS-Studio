@@ -46,23 +46,48 @@ public final class ImageLayers {
         return null;
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean decodingBatch = new java.util.concurrent.atomic.AtomicBoolean();
+
     public static boolean decode(float factor, Position viewpoint) {
         requestedViewpoint = viewpoint;
         boolean decoded = false;
-        for (ImageLayer layer : Layers.getImageLayers()) {
-            int idx = layer.isVisibleIdx();
-            if (idx != -1) {
-                double pixFactor = DisplayController.getImagePixelFactor(Display.getViewport(idx));
-                int outputHeight = org.helioviewer.jhv.movie.ExportMovie.outputHeight();
-                if (outputHeight > 0 && Display.fullViewport.height > 0) // an export is drawn at its own size, not the window's
-                    pixFactor *= outputHeight / (double) Display.fullViewport.height;
-                // Through the layer, so the decode carries the FITS clipping range; the warp
-                // correction stays on pixFactor, which is what picks the resolution level.
-                layer.decode(viewpoint, pixFactor * warpMagnification(layer), factor);
-                decoded = true;
+        decodingBatch.set(true);
+        try {
+            for (ImageLayer layer : Layers.getImageLayers()) {
+                int idx = layer.isVisibleIdx();
+                if (idx != -1) {
+                    // Through the layer, so the decode carries the FITS clipping range; the warp
+                    // correction stays on pixFactor, which is what picks the resolution level.
+                    layer.decode(viewpoint, effectivePixFactor(layer, idx), factor);
+                    decoded = true;
+                }
             }
+        } finally {
+            decodingBatch.set(false);
         }
+        if (awaitedViewpoint != null && !syncWatchdog.isRunning())
+            syncWatchdog.start();
         return decoded;
+    }
+
+    /** Pixel factor (output pixels per solar radius, including warp magnification) for {@code layer}. */
+    public static double effectivePixFactor(ImageLayer layer) {
+        int idx = layer.isVisibleIdx();
+        if (idx == -1) {
+            var vps = Display.getViewports();
+            if (vps.length == 0)
+                return 0;
+            idx = 0;
+        }
+        return effectivePixFactor(layer, idx);
+    }
+
+    private static double effectivePixFactor(ImageLayer layer, int vpIdx) {
+        double pixFactor = DisplayController.getImagePixelFactor(Display.getViewport(vpIdx));
+        int outputHeight = org.helioviewer.jhv.movie.ExportMovie.outputHeight();
+        if (outputHeight > 0 && Display.fullViewport.height > 0) // an export is drawn at its own size, not the window's
+            pixFactor *= outputHeight / (double) Display.fullViewport.height;
+        return pixFactor * warpMagnification(layer);
     }
 
     /**
@@ -200,7 +225,9 @@ public final class ImageLayers {
                 // Started once, never pushed back. Restarting it on every arrival meant a movie at
                 // 20 fps (an arrival every 50 ms) never let the 120 ms run out, so one layer slower
                 // than a frame froze the picture again until the mouse moved.
-                if (!syncWatchdog.isRunning())
+                // During a synchronous multi-layer decode batch, defer arming until the loop ends
+                // so a cache hit across all layers never starts and immediately cancels the timer.
+                if (!decodingBatch.get() && !syncWatchdog.isRunning())
                     syncWatchdog.start();
                 return;
             }

@@ -219,6 +219,11 @@ public class J2KView extends BaseView {
     }
 
     @Override
+    public int nearestFrame(JHVTime time) {
+        return frameMap.nearestValue(time);
+    }
+
+    @Override
     public JHVTime getFrameTime(int frame) {
         return frameMap.key(frame);
     }
@@ -374,6 +379,56 @@ public class J2KView extends BaseView {
                 j2kPrefetching.remove(prefKey);
                 break;
             }
+        }
+    }
+
+    @Override
+    public boolean isFrameBuffered(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        if (frame < 0 || frame > maxFrame || frame > source.getPartialUntil())
+            return false;
+        ResolutionSet resSet = source.resolutionSet(frame);
+        if (resSet == null)
+            return false;
+        J2KParams.Decode params = getDecodeParams(frame, pixFactor, factor);
+        J2KDecodeKey key = new J2KDecodeKey(serial, params, processingSettings.getFilter(), processingSettings.getFilterChain());
+        return ImageBufferCache.get(key) != null;
+    }
+
+    @Override
+    public boolean prefetchFrame(int frame, double pixFactor, float factor, @Nullable ClipSet.Range clipRange) {
+        if (frame < 0 || frame > maxFrame || frame > source.getPartialUntil())
+            return false;
+        OpjSource opjSource = source.source();
+        if (opjSource == null)
+            return false;
+        ResolutionSet resSet = source.resolutionSet(frame);
+        if (resSet == null)
+            return false;
+        J2KParams.Decode params = getDecodeParams(frame, pixFactor, factor);
+        AtomicBoolean st = source.getFrameStatus(frame, params.level);
+        if (st == null || !st.get())
+            return false;
+        org.helioviewer.jhv.image.ImageFilter.Type filterType = processingSettings.getFilter();
+        org.helioviewer.jhv.image.FilterChain chain = processingSettings.getFilterChain();
+        J2KDecodeKey key = new J2KDecodeKey(serial, params, filterType, chain);
+        if (ImageBufferCache.get(key) != null || !j2kPrefetching.add(key))
+            return false;
+        try {
+            if (ImageBufferCache.get(key) != null)
+                return false;
+            ResolutionSet.Level resolution = getResolutionLevel(frame, params.level);
+            OpjDecoder decoder = new OpjDecoder(opjSource, params, resSet.numComps, filterType, chain, metaData[frame],
+                    resolution.factorX(), resolution.factorY());
+            DecodedImage decoded = decoder.call();
+            if (!decoded.imageBuffer().isProvisional()) {
+                ImageBufferCache.put(key, decoded);
+                return true;
+            }
+            return false;
+        } catch (RuntimeException ignored) {
+            return false;
+        } finally {
+            j2kPrefetching.remove(key);
         }
     }
 
