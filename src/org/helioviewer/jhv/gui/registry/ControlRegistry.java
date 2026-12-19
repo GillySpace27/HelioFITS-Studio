@@ -50,7 +50,8 @@ public final class ControlRegistry {
          */
         public String shortcut() {
             ActionCatalog.Entry a = kind == Kind.COMMAND ? ActionCatalog.get(id) : null;
-            return a != null && a.action().getValue(Action.ACCELERATOR_KEY) instanceof KeyStroke ks ? Shortcuts.text(ks) : "";
+            KeyBinding kb = a != null ? KeyBindings.fromAction(a.action()) : null;
+            return kb != null ? Shortcuts.text(kb) : "";
         }
     }
 

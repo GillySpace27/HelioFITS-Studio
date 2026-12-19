@@ -238,8 +238,8 @@ public final class KeybindingsPanel extends JPanel {
     }
 
     private static String text(String id) {
-        KeyStroke ks = KeyBindings.current(id);
-        return (ks == null ? "" : Shortcuts.text(ks)) + (KeyBindings.isCustom(id) ? (ks == null ? "(removed)" : " *") : "");
+        org.helioviewer.jhv.gui.registry.KeyBinding kb = KeyBindings.currentBinding(id);
+        return (kb == null ? "" : Shortcuts.text(kb)) + (KeyBindings.isCustom(id) ? (kb == null ? "(removed)" : " *") : "");
     }
 
     @Nullable
@@ -265,48 +265,160 @@ public final class KeybindingsPanel extends JPanel {
         status.setText(message);
     }
 
+    private static final String[] SIDE_CHOICES = {"Off", "Any", "Left", "Right"};
+
+    private static JComboBox<String> sideCombo(@Nullable org.helioviewer.jhv.gui.registry.KeyBinding now, int modBit, int leftBit, int rightBit) {
+        JComboBox<String> cb = new JComboBox<>(SIDE_CHOICES);
+        if (now != null && (now.modifiers() & modBit) != 0) {
+            int s = now.sides();
+            if ((s & leftBit) != 0 && (s & rightBit) == 0)
+                cb.setSelectedItem("Left");
+            else if ((s & rightBit) != 0 && (s & leftBit) == 0)
+                cb.setSelectedItem("Right");
+            else
+                cb.setSelectedItem("Any");
+        }
+        return cb;
+    }
+
+    private static void applySideChoice(JComboBox<String> cb, int mods, int sides, int modBit, int leftBit, int rightBit) {
+        if ((mods & modBit) == 0) {
+            cb.setSelectedItem("Off");
+        } else if ((sides & leftBit) != 0 && (sides & rightBit) == 0) {
+            cb.setSelectedItem("Left");
+        } else if ((sides & rightBit) != 0 && (sides & leftBit) == 0) {
+            cb.setSelectedItem("Right");
+        } else {
+            cb.setSelectedItem("Any");
+        }
+    }
+
+    private static int choiceMod(JComboBox<String> cb, int modBit) {
+        return "Off".equals(cb.getSelectedItem()) ? 0 : modBit;
+    }
+
+    private static int choiceSide(JComboBox<String> cb, int leftBit, int rightBit) {
+        String sel = (String) cb.getSelectedItem();
+        return "Left".equals(sel) ? leftBit : "Right".equals(sel) ? rightBit : 0;
+    }
+
     private void change() {
         Row r = selected();
         if (r == null) {
             status.setText("Select a command first.");
             return;
         }
-        KeyStroke now = KeyBindings.current(r.id());
-        JCheckBox menu = new JCheckBox(Platform.isMacOS() ? "Cmd" : "Ctrl", now != null && (now.getModifiers() & DesktopIntegration.menuShortcutMask) != 0);
-        JCheckBox alt = new JCheckBox(Platform.isMacOS() ? "Option" : "Alt", now != null && (now.getModifiers() & InputEvent.ALT_DOWN_MASK) != 0);
-        JCheckBox shift = new JCheckBox("Shift", now != null && (now.getModifiers() & InputEvent.SHIFT_DOWN_MASK) != 0);
-        JCheckBox ctrl = new JCheckBox("Ctrl", now != null && (DesktopIntegration.menuShortcutMask & InputEvent.CTRL_DOWN_MASK) == 0
-                && (now.getModifiers() & InputEvent.CTRL_DOWN_MASK) != 0);
+        org.helioviewer.jhv.gui.registry.KeyBinding now = KeyBindings.currentBinding(r.id());
+        boolean mac = Platform.isMacOS();
+        boolean menuIsMeta = (DesktopIntegration.menuShortcutMask & InputEvent.META_DOWN_MASK) != 0;
+        int menuLeft = menuIsMeta ? org.helioviewer.jhv.gui.registry.ModifierSides.META_LEFT : org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_LEFT;
+        int menuRight = menuIsMeta ? org.helioviewer.jhv.gui.registry.ModifierSides.META_RIGHT : org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_RIGHT;
+
+        JComboBox<String> menu = sideCombo(now, DesktopIntegration.menuShortcutMask, menuLeft, menuRight);
+        JComboBox<String> ctrl = sideCombo(now, InputEvent.CTRL_DOWN_MASK,
+                org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_RIGHT);
+        JComboBox<String> alt = sideCombo(now, InputEvent.ALT_DOWN_MASK,
+                org.helioviewer.jhv.gui.registry.ModifierSides.ALT_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.ALT_RIGHT);
+        JComboBox<String> shift = sideCombo(now, InputEvent.SHIFT_DOWN_MASK,
+                org.helioviewer.jhv.gui.registry.ModifierSides.SHIFT_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.SHIFT_RIGHT);
         JComboBox<String> key = new JComboBox<>(KEYS);
         if (now != null)
-            key.setSelectedItem(KeyBindings.keyName(now.getKeyCode()));
-        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
-        p.add(menu);
-        if (Platform.isMacOS())
-            p.add(ctrl);
-        p.add(alt);
-        p.add(shift);
-        p.add(new JLabel("+"));
-        p.add(key);
-        if (JOptionPane.showConfirmDialog(this, p, "Keybinding for " + r.title(), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION)
+            key.setSelectedItem(KeyBindings.keyName(now.keyCode()));
+
+        JPanel grid = new JPanel(new GridLayout(0, 2, 6, 4));
+        grid.add(new JLabel(mac ? "Cmd" : "Ctrl"));
+        grid.add(menu);
+        if (mac) {
+            grid.add(new JLabel("Ctrl"));
+            grid.add(ctrl);
+        }
+        grid.add(new JLabel(mac ? "Option" : "Alt"));
+        grid.add(alt);
+        grid.add(new JLabel("Shift"));
+        grid.add(shift);
+        grid.add(new JLabel("Key"));
+        grid.add(key);
+
+        javax.swing.JToggleButton capture = new javax.swing.JToggleButton("Press shortcut...");
+        capture.setToolTipText("Click, then press your shortcut (records exact Left/Right modifier side)");
+        java.awt.KeyEventDispatcher recorder = e -> {
+            if (!capture.isSelected())
+                return false;
+            org.helioviewer.jhv.gui.registry.ModifierSides.onKey(e);
+            if (e.getID() != KeyEvent.KEY_PRESSED)
+                return false;
+            int code = e.getKeyCode();
+            if (code == KeyEvent.VK_SHIFT || code == KeyEvent.VK_CONTROL || code == KeyEvent.VK_ALT
+                    || code == KeyEvent.VK_META || code == KeyEvent.VK_ALT_GRAPH || code == KeyEvent.VK_UNDEFINED)
+                return false;
+            String name = KeyBindings.keyName(code);
+            boolean validKey = false;
+            for (String k : KEYS) {
+                if (k.equals(name)) {
+                    validKey = true;
+                    break;
+                }
+            }
+            if (!validKey)
+                return false;
+            int mods = e.getModifiersEx() & org.helioviewer.jhv.gui.registry.ModifierSides.ALL_MODS;
+            int sides = org.helioviewer.jhv.gui.registry.ModifierSides.activeSides(e);
+            applySideChoice(menu, mods, sides, DesktopIntegration.menuShortcutMask, menuLeft, menuRight);
+            if (mac)
+                applySideChoice(ctrl, mods, sides, InputEvent.CTRL_DOWN_MASK,
+                        org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_RIGHT);
+            applySideChoice(alt, mods, sides, InputEvent.ALT_DOWN_MASK,
+                    org.helioviewer.jhv.gui.registry.ModifierSides.ALT_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.ALT_RIGHT);
+            applySideChoice(shift, mods, sides, InputEvent.SHIFT_DOWN_MASK,
+                    org.helioviewer.jhv.gui.registry.ModifierSides.SHIFT_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.SHIFT_RIGHT);
+            key.setSelectedItem(name);
+            capture.setSelected(false);
+            capture.setText("Press shortcut...");
+            e.consume();
+            return true;
+        };
+        // api: none: toggles the key-capture prompt label inside the modal keybinding editor
+        capture.addActionListener(e -> capture.setText(capture.isSelected() ? "Listening... press keys" : "Press shortcut..."));
+
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.add(grid, BorderLayout.CENTER);
+        p.add(capture, BorderLayout.PAGE_END);
+
+        java.awt.KeyboardFocusManager kfm = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        kfm.addKeyEventDispatcher(recorder);
+        int choice;
+        try {
+            choice = JOptionPane.showConfirmDialog(this, p, "Keybinding for " + r.title(), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        } finally {
+            kfm.removeKeyEventDispatcher(recorder);
+        }
+        if (choice != JOptionPane.OK_OPTION)
             return;
-        int mods = (menu.isSelected() ? DesktopIntegration.menuShortcutMask : 0) | (alt.isSelected() ? InputEvent.ALT_DOWN_MASK : 0)
-                | (shift.isSelected() ? InputEvent.SHIFT_DOWN_MASK : 0) | (ctrl.isSelected() && Platform.isMacOS() ? InputEvent.CTRL_DOWN_MASK : 0);
-        KeyStroke ks = KeyStroke.getKeyStroke(KeyBindings.keyCode((String) key.getSelectedItem()), mods);
-        apply(ks, false);
+
+        int mods = choiceMod(menu, DesktopIntegration.menuShortcutMask)
+                | (mac ? choiceMod(ctrl, InputEvent.CTRL_DOWN_MASK) : 0)
+                | choiceMod(alt, InputEvent.ALT_DOWN_MASK)
+                | choiceMod(shift, InputEvent.SHIFT_DOWN_MASK);
+        int sides = choiceSide(menu, menuLeft, menuRight)
+                | (mac ? choiceSide(ctrl, org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.CTRL_RIGHT) : 0)
+                | choiceSide(alt, org.helioviewer.jhv.gui.registry.ModifierSides.ALT_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.ALT_RIGHT)
+                | choiceSide(shift, org.helioviewer.jhv.gui.registry.ModifierSides.SHIFT_LEFT, org.helioviewer.jhv.gui.registry.ModifierSides.SHIFT_RIGHT);
+        org.helioviewer.jhv.gui.registry.KeyBinding kb = org.helioviewer.jhv.gui.registry.KeyBinding.of(
+                KeyBindings.keyCode((String) key.getSelectedItem()), mods, sides);
+        apply(kb, false);
     }
 
-    private void apply(@Nullable KeyStroke ks, boolean remove) {
+    private void apply(@Nullable org.helioviewer.jhv.gui.registry.KeyBinding kb, boolean remove) {
         Row r = selected();
         if (r == null) {
             status.setText("Select a command first.");
             return;
         }
-        String problem = KeyBindings.set(r.id(), remove ? null : ks);
+        String problem = KeyBindings.setBinding(r.id(), remove ? null : kb);
         if (problem != null)
             status.setText(problem);
         else
-            done(remove ? r.title() + " has no keybinding now." : r.title() + " is " + Shortcuts.text(ks) + ".");
+            done(remove ? r.title() + " has no keybinding now." : r.title() + " is " + Shortcuts.text(kb) + ".");
     }
 
     private static String[] keyNames() {

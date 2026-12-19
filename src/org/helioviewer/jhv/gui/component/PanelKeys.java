@@ -19,7 +19,9 @@ import javax.swing.event.MenuListener;
 import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.gui.ActionCatalog;
 import org.helioviewer.jhv.gui.MainFrame;
+import org.helioviewer.jhv.gui.registry.KeyBinding;
 import org.helioviewer.jhv.gui.registry.KeyBindings;
+import org.helioviewer.jhv.gui.registry.ModifierSides;
 import org.helioviewer.jhv.gui.registry.Shortcuts;
 
 /**
@@ -56,27 +58,41 @@ public final class PanelKeys {
     }
 
     /**
-     * The modifiers that reach a side. On a Mac (Gilly, 2026-11-10): Option on the left, Shift+Option
-     * on the right; bare Ctrl+digit is the system's "switch to desktop", so the left side is not Ctrl.
-     * Option+digit types a symbol, which {@link CommandKeys} sees past by matching the key's code.
-     * Elsewhere: Ctrl on the left, Alt on the right (Ctrl+Alt is AltGr on many layouts, and Shift+Alt is often the input-language switch on Windows and Linux).
+     * The unsided modifiers that reach a side. On a Mac: Option on both sides, distinguished by
+     * {@link #sideSides(boolean)} (Left Option for the left sidebar, Right Option for the right);
+     * bare Ctrl+digit is the system's "switch to desktop". Option+digit types a symbol, which
+     * {@link CommandKeys} sees past by matching the key's code. Elsewhere: Ctrl on the left, Alt on
+     * the right (Ctrl+Alt is AltGr on many layouts, and Shift+Alt is often the input-language switch).
      */
     static int sideMask(boolean right) {
-        if (Platform.isMacOS()) // left is the plain key, right adds Shift (swapped from Gilly's 2026-11-09 choice, 2026-11-10)
-            return right ? InputEvent.SHIFT_DOWN_MASK | InputEvent.ALT_DOWN_MASK : InputEvent.ALT_DOWN_MASK;
+        if (Platform.isMacOS())
+            return InputEvent.ALT_DOWN_MASK;
         return right ? InputEvent.ALT_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
     }
 
+    /** Physical modifier side required for a sidebar on this platform: Left/Right Option on macOS, 0 (any) elsewhere. */
+    static int sideSides(boolean right) {
+        if (Platform.isMacOS())
+            return right ? ModifierSides.ALT_RIGHT : ModifierSides.ALT_LEFT;
+        return 0;
+    }
+
     /**
-     * The default keystroke of place {@code n} (0 for collapse-all), or null for none: Ctrl+N on the
-     * left, Alt+N on the right (Option+N and Shift+Option+N on a Mac). Off a Mac, Ctrl+9 and Ctrl+0 are the zoom keys, so left 9 and
-     * left collapse-all have none.
+     * The default binding of place {@code n} (0 for collapse-all), or null for none: Left Option+N
+     * and Right Option+N on a Mac; Ctrl+N on the left and Alt+N on the right elsewhere (where
+     * Ctrl+9 and Ctrl+0 stay zoom keys, so left 9 and left collapse-all have none).
      */
     @Nullable
-    static KeyStroke defaultKey(boolean right, int n) {
+    static KeyBinding defaultBinding(boolean right, int n) {
         if (!right && (n == 9 || n == 0) && !Platform.isMacOS())
             return null;
-        return KeyStroke.getKeyStroke(KeyEvent.VK_0 + n, sideMask(right));
+        return KeyBinding.of(KeyEvent.VK_0 + n, sideMask(right), sideSides(right));
+    }
+
+    @Nullable
+    static KeyStroke defaultKey(boolean right, int n) {
+        KeyBinding kb = defaultBinding(right, n);
+        return kb == null ? null : kb.keyStroke();
     }
 
     /** The command for place {@code n}, for ActionCatalog to register. */
@@ -88,9 +104,9 @@ public final class PanelKeys {
                     toggle(right, n);
             }
         };
-        KeyStroke ks = defaultKey(right, n);
-        if (ks != null)
-            a.putValue(Action.ACCELERATOR_KEY, ks);
+        KeyBinding kb = defaultBinding(right, n);
+        if (kb != null)
+            KeyBindings.putOnAction(a, kb);
         return a;
     }
 
@@ -103,9 +119,9 @@ public final class PanelKeys {
                     collapseAll(right);
             }
         };
-        KeyStroke ks = defaultKey(right, 0);
-        if (ks != null)
-            a.putValue(Action.ACCELERATOR_KEY, ks);
+        KeyBinding kb = defaultBinding(right, 0);
+        if (kb != null)
+            KeyBindings.putOnAction(a, kb);
         return a;
     }
 
@@ -236,8 +252,8 @@ public final class PanelKeys {
             int place = shown(host).indexOf(pane) + 1;
             if (place < 1 || place > SLOTS)
                 return null;
-            KeyStroke ks = KeyBindings.current(id(right, place));
-            return ks == null ? null : Shortcuts.text(ks);
+            KeyBinding kb = KeyBindings.currentBinding(id(right, place));
+            return kb == null ? null : Shortcuts.text(kb);
         }
         return null;
     }

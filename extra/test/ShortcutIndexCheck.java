@@ -43,7 +43,7 @@ public final class ShortcutIndexCheck {
         List<ShortcutIndex.Row> rows = ShortcutIndex.build(true);
         int accelerators = 0;
         for (ActionCatalog.Entry e : ActionCatalog.all())
-            if (e.action().getValue(Action.ACCELERATOR_KEY) instanceof KeyStroke)
+            if (KeyBindings.fromAction(e.action()) != null)
                 accelerators++;
         int canvas = (int) CanvasKeys.ALL.stream().filter(c -> CanvasKeys.key(c.id()) >= 0).count();
         expect("one row per binding (" + accelerators + " commands + " + canvas + " canvas keys + " + ShortcutIndex.FIXED.size() + " fixed keys)",

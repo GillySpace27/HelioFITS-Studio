@@ -112,14 +112,40 @@ public final class KeyBindingsCheck {
                 && KeyStroke.getKeyStroke(KeyEvent.VK_E, menu).equals(KeyBindings.defaultFor("quickShare"))
                 && KeyStroke.getKeyStroke(KeyEvent.VK_L, menu).equals(KeyBindings.defaultFor("punchLatest"));
         expect("Copy Frame, Duplicate Layer, Find Body, Identify Under Cursor, Quick Share and PUNCH Latest have their keys", six);
-        java.util.Map<KeyStroke, String> firstOn = new java.util.HashMap<>();
+        java.util.List<java.util.Map.Entry<KeyBinding, String>> seenDefaults = new java.util.ArrayList<>();
         String shared = null;
         for (ActionCatalog.Entry e : ActionCatalog.all()) {
-            KeyStroke d = KeyBindings.defaultFor(e.id());
-            if (d != null && firstOn.putIfAbsent(d, e.id()) != null)
-                shared = e.id() + " and " + firstOn.get(d);
+            KeyBinding d = KeyBindings.defaultBindingFor(e.id());
+            if (d == null)
+                continue;
+            for (var prev : seenDefaults) {
+                if (d.clashesWith(prev.getKey()))
+                    shared = e.id() + " and " + prev.getValue();
+            }
+            seenDefaults.add(java.util.Map.entry(d, e.id()));
         }
-        expect("no two commands share a default key" + (shared == null ? "" : ": " + shared), shared == null);
+        expect("no two commands share a clashing default key" + (shared == null ? "" : ": " + shared), shared == null);
+
+        // Sided modifier round-trips and clash rules (Left vs Right Cmd/Shift/Option/Ctrl)
+        KeyBinding lalt5 = KeyBinding.of(KeyEvent.VK_5, InputEvent.ALT_DOWN_MASK, ModifierSides.ALT_LEFT);
+        KeyBinding ralt5 = KeyBinding.of(KeyEvent.VK_5, InputEvent.ALT_DOWN_MASK, ModifierSides.ALT_RIGHT);
+        KeyBinding anyAlt5 = KeyBinding.of(KeyEvent.VK_5, InputEvent.ALT_DOWN_MASK, 0);
+        expect("sided encode/decode round-trip lalt 5 / ralt 5",
+                "lalt 5".equals(KeyBindings.encode(lalt5)) && lalt5.equals(KeyBindings.decodeBinding("lalt 5"))
+                        && "ralt 5".equals(KeyBindings.encode(ralt5)) && ralt5.equals(KeyBindings.decodeBinding("ralt 5")));
+        expect("Left Option+5 and Right Option+5 do not clash, while unsided Option+5 clashes with both",
+                !lalt5.clashesWith(ralt5) && anyAlt5.clashesWith(lalt5) && anyAlt5.clashesWith(ralt5));
+        KeyBinding lmenuRshiftP = KeyBinding.of(KeyEvent.VK_P, menu | InputEvent.SHIFT_DOWN_MASK,
+                ((menu & InputEvent.META_DOWN_MASK) != 0 ? ModifierSides.META_LEFT : ModifierSides.CTRL_LEFT) | ModifierSides.SHIFT_RIGHT);
+        expect("multi-modifier sided encode/decode round-trip: " + KeyBindings.encode(lmenuRshiftP),
+                "lmenu rshift P".equals(KeyBindings.encode(lmenuRshiftP))
+                        && lmenuRshiftP.equals(KeyBindings.decodeBinding(KeyBindings.encode(lmenuRshiftP))));
+        expect("Left and Right sided bindings can coexist on two different commands",
+                KeyBindings.setBinding(free, KeyBinding.of(KeyEvent.VK_K, InputEvent.ALT_DOWN_MASK, ModifierSides.ALT_LEFT)) == null
+                        && KeyBindings.setBinding("toggleGrid", KeyBinding.of(KeyEvent.VK_K, InputEvent.ALT_DOWN_MASK, ModifierSides.ALT_RIGHT)) == null
+                        && KeyBindings.refusal("toggleCorona", KeyBinding.of(KeyEvent.VK_K, InputEvent.ALT_DOWN_MASK, 0)) != null);
+        KeyBindings.reset(free);
+        KeyBindings.reset("toggleGrid");
         expect("Track, Differential, Corona and Multiview are commands, with no default key yet",
                 java.util.stream.Stream.of("toggleTracking", "toggleDiffRotation", "toggleCorona", "toggleMultiview")
                         .allMatch(id -> ActionCatalog.get(id) != null && KeyBindings.defaultFor(id) == null));

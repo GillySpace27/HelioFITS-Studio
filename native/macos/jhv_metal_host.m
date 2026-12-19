@@ -1,5 +1,7 @@
 #import <AppKit/AppKit.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <dispatch/dispatch.h>
+#import <IOKit/hidsystem/IOLLEvent.h>
 #import <jawt_md.h>
 #import <IOSurface/IOSurfaceRef.h>
 #import <Metal/Metal.h>
@@ -734,4 +736,20 @@ int jhv_mirror_present(void *layerPtr, void *surfPtr, int sw, int sh, int x, int
         });
         return 1;
     }
+}
+
+// Live hardware left/right modifier bitmask (bits 0..7 match ModifierSides constants in Java).
+// CGEventSourceFlagsState reads only modifier state and requires no Accessibility permissions.
+int32_t jhv_macos_modifier_sides(void) {
+    CGEventFlags flags = CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState);
+    int32_t out = 0;
+    if (flags & NX_DEVICELCTLKEYMASK)   out |= (1 << 0);
+    if (flags & NX_DEVICERCTLKEYMASK)   out |= (1 << 1);
+    if (flags & NX_DEVICELALTKEYMASK)   out |= (1 << 2);
+    if (flags & NX_DEVICERALTKEYMASK)   out |= (1 << 3);
+    if (flags & NX_DEVICELSHIFTKEYMASK) out |= (1 << 4);
+    if (flags & NX_DEVICERSHIFTKEYMASK) out |= (1 << 5);
+    if (flags & NX_DEVICELCMDKEYMASK)   out |= (1 << 6);
+    if (flags & NX_DEVICERCMDKEYMASK)   out |= (1 << 7);
+    return out;
 }

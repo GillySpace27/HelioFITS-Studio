@@ -370,10 +370,9 @@ public final class GlobalPreferences {
         return null;
     }
 
-    /** Whether text is a keystroke as KeyBindings stores it ("menu" stands for the platform's shortcut key). */
+    /** Whether text is a keystroke as KeyBindings stores it ("menu" stands for the platform's shortcut key, optional l/r side prefixes). */
     private static boolean keystroke(String text) {
-        javax.swing.KeyStroke ks = javax.swing.KeyStroke.getKeyStroke(text.replaceAll("\\bmenu\\b", "ctrl"));
-        return ks != null && !ks.isOnKeyRelease();
+        return KeyBindings.decodeBinding(text) != null;
     }
 
     /** Write the plan's changes: the settings in one write, the storage folders through their own file. */

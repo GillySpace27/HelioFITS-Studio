@@ -59,10 +59,11 @@ public final class ShortcutIndex {
     public static List<Row> build(boolean mac) {
         List<Row> out = new ArrayList<>();
         for (ActionCatalog.Entry e : ActionCatalog.all()) {
-            if (!(e.action().getValue(Action.ACCELERATOR_KEY) instanceof KeyStroke ks))
+            KeyBinding kb = KeyBindings.fromAction(e.action());
+            if (kb == null)
                 continue;
             ControlRegistry.Entry reg = ControlRegistry.get(e.id());
-            out.add(new Row(group(e.menuPath()), reg != null ? reg.title() : e.id(), caps(ks, mac)));
+            out.add(new Row(group(e.menuPath()), reg != null ? reg.title() : e.id(), caps(kb, mac)));
         }
         for (CanvasKeys.Cmd c : CanvasKeys.ALL) {
             int code = CanvasKeys.key(c.id());
@@ -88,18 +89,32 @@ public final class ShortcutIndex {
 
     /** Key caps in the platform's order and spelling: Ctrl Option Shift ⌘ on a Mac (the symbol only for Command, as Google Docs does), Ctrl Alt Shift Meta elsewhere. */
     public static List<String> caps(KeyStroke ks, boolean mac) {
-        int m = ks.getModifiers();
+        return caps(KeyBinding.unsided(ks), mac);
+    }
+
+    public static List<String> caps(KeyBinding kb, boolean mac) {
+        int m = kb.modifiers();
+        int s = kb.sides();
         List<String> caps = new ArrayList<>();
-        if ((m & InputEvent.CTRL_DOWN_MASK) != 0)
-            caps.add("Ctrl");
-        if ((m & InputEvent.ALT_DOWN_MASK) != 0)
-            caps.add(mac ? "Option" : "Alt");
-        if ((m & InputEvent.SHIFT_DOWN_MASK) != 0)
-            caps.add("Shift");
-        if ((m & InputEvent.META_DOWN_MASK) != 0)
-            caps.add(mac ? "⌘" : "Meta");
-        caps.add(keyCap(ks.getKeyCode()));
+        addCap(caps, m, s, InputEvent.CTRL_DOWN_MASK, ModifierSides.CTRL_LEFT, ModifierSides.CTRL_RIGHT, "Ctrl");
+        addCap(caps, m, s, InputEvent.ALT_DOWN_MASK, ModifierSides.ALT_LEFT, ModifierSides.ALT_RIGHT, mac ? "Option" : "Alt");
+        addCap(caps, m, s, InputEvent.SHIFT_DOWN_MASK, ModifierSides.SHIFT_LEFT, ModifierSides.SHIFT_RIGHT, "Shift");
+        addCap(caps, m, s, InputEvent.META_DOWN_MASK, ModifierSides.META_LEFT, ModifierSides.META_RIGHT, mac ? "⌘" : "Meta");
+        caps.add(keyCap(kb.keyCode()));
         return caps;
+    }
+
+    private static void addCap(List<String> caps, int mods, int sides, int modBit, int leftBit, int rightBit, String name) {
+        if ((mods & modBit) == 0)
+            return;
+        boolean l = (sides & leftBit) != 0;
+        boolean r = (sides & rightBit) != 0;
+        if (l && !r)
+            caps.add("Left " + name);
+        else if (r && !l)
+            caps.add("Right " + name);
+        else
+            caps.add(name);
     }
 
     static String keyCap(int code) {

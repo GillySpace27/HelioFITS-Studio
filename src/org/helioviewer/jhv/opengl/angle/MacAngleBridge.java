@@ -77,6 +77,10 @@ public final class MacAngleBridge {
                     ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
                     ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE));
 
+    // Optional live macOS hardware left/right modifier flags (CGEventSourceFlagsState).
+    private static final MethodHandle MODIFIER_SIDES = optional("jhv_macos_modifier_sides",
+            FunctionDescriptor.of(ValueLayout.JAVA_INT));
+
     public static void prewarm() {
         // Force class initialization and native symbol resolution before the first canvas attach.
     }
@@ -251,6 +255,13 @@ public final class MacAngleBridge {
         if (FILTER_MGN_RHEF_F16 == null)
             return false;
         return call("Metal MGN+RHEF f16 failed", () -> (int) FILTER_MGN_RHEF_F16.invokeExact(in, out, width, height, pixX, pixY, llx, lly)) != 0;
+    }
+
+    /** Live macOS left/right modifier bitmask (bits 0..7), or -1 if the symbol is unavailable. */
+    public static int modifierSides() {
+        if (MODIFIER_SIDES == null)
+            return -1;
+        return call("Failed to query macOS modifier sides", () -> (int) MODIFIER_SIDES.invokeExact());
     }
 
     private interface NativeCall<T> {

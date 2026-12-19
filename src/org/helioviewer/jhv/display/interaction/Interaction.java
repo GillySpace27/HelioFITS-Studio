@@ -188,7 +188,7 @@ public final class Interaction {
         activeDrag.mousePressed(e, vp);
     }
 
-    /** True when a canvas key ({@link CanvasKeys}) took the press. */
+    /** True when a canvas key ({@link CanvasKeys}) or canvas playback/axis key took the press. */
     public boolean keyPressed(KeyInputEvent e) {
         hold(e.metaDown(), e.altDown(), e.ctrlDown());
         // Canvas keys first, Shift or not (Shift is fast): none sits on N, P or Delete, the annotation keys. A pending annotation keeps every key.
@@ -196,21 +196,24 @@ public final class Interaction {
             return true; // W A S D Q E turn the scene, [ and ] zoom, , and . warp, ' and ; crop, G the grid, R resets the view, Cmd+Left and Right set the playback rate (rebindable)
         } else if (annotating(e.shiftDown())) {
             interactionAnnotate.keyPressed(e);
-        } else if (e.key() == KeyInputEvent.Key.X || e.key() == KeyInputEvent.Key.Y || e.key() == KeyInputEvent.Key.Z) {
+        } else if ((e.key() == KeyInputEvent.Key.X || e.key() == KeyInputEvent.Key.Y || e.key() == KeyInputEvent.Key.Z)
+                && !e.metaDown() && !e.ctrlDown() && !e.altDown()) {
             if (axisKeys.add(e.key()))
                 updateAxis();
+            return true;
         } else if (e.key() == KeyInputEvent.Key.SPACE && !e.metaDown() && !e.ctrlDown() && !e.altDown()) {
-            // Space toggles playback when the canvas has focus, matching every video app; Cmd+P
-            // stays in the Play/Pause menu item as the legacy accelerator, off the Print collision
-            // only because this app has no print command to collide with.
+            // Space toggles playback whenever the Studio window has focus (outside text/list/table/tree/combo controls),
+            // matching every video app; Cmd+P stays in the Play/Pause menu item as the legacy accelerator.
             Commands.togglePlayback();
+            return true;
         } else if ((e.key() == KeyInputEvent.Key.LEFT || e.key() == KeyInputEvent.Key.RIGHT)
                 && !e.metaDown() && !e.ctrlDown() && !e.altDown() && !e.shiftDown()) {
-            // The arrows step a frame on the canvas too, as they do on the time slider
+            // The arrows step a frame across the Studio window too, as they do on the time slider
             if (e.key() == KeyInputEvent.Key.LEFT)
                 Commands.previousFrame();
             else
                 Commands.nextFrame();
+            return true;
         }
         return false;
     }

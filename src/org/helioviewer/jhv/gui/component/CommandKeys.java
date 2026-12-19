@@ -15,7 +15,9 @@ import javax.swing.KeyStroke;
 
 import org.helioviewer.jhv.gui.ActionCatalog;
 import org.helioviewer.jhv.gui.MainFrame;
+import org.helioviewer.jhv.gui.registry.KeyBinding;
 import org.helioviewer.jhv.gui.registry.KeyBindings;
+import org.helioviewer.jhv.gui.registry.ModifierSides;
 
 /**
  * Hands the layout and sidebar-section keys to their commands straight from the keyboard, ahead of
@@ -101,6 +103,7 @@ public final class CommandKeys {
 
     /** Package-private for the check: true consumes the event. */
     static boolean onKey(KeyEvent e) {
+        ModifierSides.onKey(e);
         if (e.isConsumed())
             return false;
         if (e.getID() == KeyEvent.KEY_RELEASED) {
@@ -131,17 +134,22 @@ public final class CommandKeys {
         return true;
     }
 
-    /** The routed command whose keystroke this press is, or null. */
+    /** The routed command whose keybinding this press matches (including any catalogued command with a sided binding), or null. */
     @Nullable
     static Action commandFor(KeyEvent e) {
-        int mods = e.getModifiersEx() & MODS;
         int code = keyOf(e);
+        int heldSides = ModifierSides.activeSides(e);
         for (String id : ids()) {
-            KeyStroke ks = KeyBindings.current(id);
+            KeyBinding kb = KeyBindings.currentBinding(id);
             ActionCatalog.Entry entry = ActionCatalog.get(id);
-            if (ks == null || entry == null || ks.isOnKeyRelease())
+            if (kb == null || entry == null)
                 continue;
-            if ((ks.getModifiers() & MODS) == mods && ks.getKeyCode() == code)
+            if (kb.matches(e, code, heldSides))
+                return entry.action();
+        }
+        for (ActionCatalog.Entry entry : ActionCatalog.all()) {
+            KeyBinding kb = KeyBindings.fromAction(entry.action());
+            if (kb != null && kb.isSided() && kb.matches(e, code, heldSides))
                 return entry.action();
         }
         return null;

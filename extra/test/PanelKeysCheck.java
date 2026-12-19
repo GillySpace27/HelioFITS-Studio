@@ -10,7 +10,9 @@ import javax.swing.KeyStroke;
 import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.gui.ActionCatalog;
 import org.helioviewer.jhv.gui.DesktopIntegration;
+import org.helioviewer.jhv.gui.registry.KeyBinding;
 import org.helioviewer.jhv.gui.registry.KeyBindings;
+import org.helioviewer.jhv.gui.registry.ModifierSides;
 
 /**
  * The sidebar panel keys: Cmd+N folds or shows the left sidebar's section N, Cmd+Option+N (Ctrl+Shift+N
@@ -46,15 +48,17 @@ public final class PanelKeysCheck {
         for (boolean right : new boolean[]{false, true})
             for (int n = 0; n <= PanelKeys.SLOTS; n++) {
                 ActionCatalog.Entry e = ActionCatalog.get(n == 0 ? PanelKeys.idAll(right) : PanelKeys.id(right, n));
-                // Ctrl+N left (Option+N on a Mac), Alt+N right (Shift+Option+N on a Mac); off a Mac, Ctrl+9 and Ctrl+0 stay the zoom keys
-                KeyStroke want = !right && (n == 9 || n == 0) && !mac ? null
-                        : KeyStroke.getKeyStroke(KeyEvent.VK_0 + n, (mac ? (right ? InputEvent.SHIFT_DOWN_MASK | InputEvent.ALT_DOWN_MASK : InputEvent.ALT_DOWN_MASK) : right ? InputEvent.ALT_DOWN_MASK : InputEvent.CTRL_DOWN_MASK)); // spelled out here, not read from PanelKeys; bare Ctrl+digit is the system's desktop switch
-                Object got = e == null ? "missing" : e.action().getValue(Action.ACCELERATOR_KEY);
+                // Left Option+N / Right Option+N on macOS; Ctrl+N left / Alt+N right elsewhere (Ctrl+9 and Ctrl+0 stay zoom keys)
+                KeyBinding want = !right && (n == 9 || n == 0) && !mac ? null
+                        : KeyBinding.of(KeyEvent.VK_0 + n,
+                                mac ? InputEvent.ALT_DOWN_MASK : (right ? InputEvent.ALT_DOWN_MASK : InputEvent.CTRL_DOWN_MASK),
+                                mac ? (right ? ModifierSides.ALT_RIGHT : ModifierSides.ALT_LEFT) : 0);
+                KeyBinding got = e == null ? null : KeyBindings.fromAction(e.action());
                 keysOk &= e != null && java.util.Objects.equals(want, got);
                 if (e != null && want != null)
-                    clashFree &= KeyBindings.set(e.id(), want) == null; // refused if another command or the system has it
+                    clashFree &= KeyBindings.setBinding(e.id(), want) == null; // refused if another command or the system has it
             }
-        expect("foldLeftPanel1..9 / foldRightPanel1..9 and the two fold-alls are catalogued with Ctrl+N and Alt+N (Option+N and Shift+Option+N on a Mac)", keysOk);
+        expect("foldLeftPanel1..9 / foldRightPanel1..9 and the two fold-alls are catalogued with Left/Right Option+N on Mac (Ctrl+N and Alt+N elsewhere)", keysOk);
         expect("none of those keys is taken by another command or by the system", clashFree);
         expect("Cmd+9 and Cmd+0 stay Zoom to Fit and Actual Size", KeyStroke.getKeyStroke(KeyEvent.VK_9, menu).equals(KeyBindings.current("zoomFit"))
                 && KeyStroke.getKeyStroke(KeyEvent.VK_0, menu).equals(KeyBindings.current("zoomOne")));
@@ -86,13 +90,21 @@ public final class PanelKeysCheck {
                 == ActionCatalog.get("interfaceScaleUp").action());
         expect("Cmd+= without Shift stays the picture's zoom, not the interface scale", CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, menu, KeyEvent.VK_EQUALS, '=')) == null);
         int rightMask = PanelKeys.sideMask(true), leftMask = PanelKeys.sideMask(false);
-        expect("the section keys are found by code whatever character the modifier makes (Option+2 types a symbol; left mask " + leftMask + ", right " + rightMask + ")",
-                CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, rightMask, KeyEvent.VK_2, '\u2122')) == ActionCatalog.get("foldRightPanel2").action()
-                        && CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, leftMask, KeyEvent.VK_2, '2')) == ActionCatalog.get("foldLeftPanel2").action());
-        expect("the two sides need different modifiers, and only exactly those", leftMask != rightMask
-                && CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, leftMask | rightMask | InputEvent.META_DOWN_MASK, KeyEvent.VK_2, '2')) == null);
-        expect("holding exactly a side's modifiers lights that side", PanelKeyHint.sideOf(leftMask) == 'L' && PanelKeyHint.sideOf(rightMask) == 'R'
-                && PanelKeyHint.sideOf(InputEvent.SHIFT_DOWN_MASK) == 0);
+        int rightSides = PanelKeys.sideSides(true), leftSides = PanelKeys.sideSides(false);
+        ModifierSides.setTrackedForTest(rightSides);
+        Action rightHit = CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, rightMask, KeyEvent.VK_2, '\u2122'));
+        ModifierSides.setTrackedForTest(leftSides);
+        Action leftHit = CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, leftMask, KeyEvent.VK_2, '2'));
+        ModifierSides.clear();
+        expect("the section keys are found by code and side whatever character the modifier makes (Option+2 types a symbol)",
+                rightHit == ActionCatalog.get("foldRightPanel2").action()
+                        && leftHit == ActionCatalog.get("foldLeftPanel2").action());
+        expect("the two sides need different modifiers or sides, and only exactly those",
+                (leftMask != rightMask || leftSides != rightSides)
+                        && CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, leftMask | rightMask | InputEvent.META_DOWN_MASK, KeyEvent.VK_2, '2')) == null);
+        expect("holding exactly a side's modifiers lights that side",
+                PanelKeyHint.sideOf(leftMask, leftSides) == 'L' && PanelKeyHint.sideOf(rightMask, rightSides) == 'R'
+                        && PanelKeyHint.sideOf(InputEvent.SHIFT_DOWN_MASK, 0) == 0);
 
         // System keys are never taken, and one press that arrives twice runs a command once
         for (int code : new int[]{KeyEvent.VK_TAB, KeyEvent.VK_Q, KeyEvent.VK_H, KeyEvent.VK_M, KeyEvent.VK_SPACE, KeyEvent.VK_BACK_QUOTE})
@@ -267,13 +279,17 @@ public final class PanelKeysCheck {
                 if (mac && right && n == 3)
                     continue; // the person's own binding
                 ActionCatalog.Entry e = ActionCatalog.get(PanelKeys.id(right, n));
-                KeyStroke ks = KeyBindings.current(e.id());
-                if (ks == null) // off a Mac, left 9 has none
+                KeyBinding kb = KeyBindings.currentBinding(e.id());
+                if (kb == null) // off a Mac, left 9 has none
                     continue;
-                int mods = ks.getModifiers() & (InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK | InputEvent.META_DOWN_MASK);
+                int mods = kb.modifiers();
+                int sides = kb.sides();
+                ModifierSides.setTrackedForTest(sides);
                 // the key in force, the hint's side for that modifier, and the command that key reaches: one sidebar
-                sameSide &= mods == PanelKeys.sideMask(right) && PanelKeyHint.sideOf(mods) == (right ? 'R' : 'L')
+                sameSide &= mods == PanelKeys.sideMask(right) && sides == PanelKeys.sideSides(right)
+                        && PanelKeyHint.sideOf(mods, sides) == (right ? 'R' : 'L')
                         && CommandKeys.commandFor(new KeyEvent(src, KeyEvent.KEY_PRESSED, 0, mods, KeyEvent.VK_0 + n, (char) ('0' + n))) == e.action();
+                ModifierSides.clear();
             }
         expect("the key in force, the highlighted side and the command it runs are the same sidebar (" + (mac ? "Mac, after a stale old-default setting" : "this platform") + ")", sameSide);
         if (mac)

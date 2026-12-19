@@ -15,6 +15,7 @@ import javax.swing.Timer;
 import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.app.Settings;
 import org.helioviewer.jhv.gui.MainFrame;
+import org.helioviewer.jhv.gui.registry.ModifierSides;
 
 /**
  * Hold Ctrl (Option on a Mac) and the left sidebar's numbers (L1, L2, ...) get a box in the accent colour; hold Shift+Option (Alt off a Mac) and the
@@ -59,28 +60,41 @@ public final class PanelKeyHint {
             return;
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(PanelKeyHint::onKey);
         Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
-            if (e.getID() == MouseEvent.MOUSE_PRESSED || e.getID() == WindowEvent.WINDOW_DEACTIVATED)
+            if (e.getID() == MouseEvent.MOUSE_PRESSED || e.getID() == WindowEvent.WINDOW_DEACTIVATED) {
+                if (e.getID() == WindowEvent.WINDOW_DEACTIVATED)
+                    ModifierSides.clear();
                 cancel();
+            }
         }, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK);
     }
 
-    /** The modifier keys whose being held alone lights a side: Ctrl and Alt. */
+    /** The modifier keys whose being held alone can light a side. */
     private static boolean isSideKey(int code) {
-        return code == KeyEvent.VK_CONTROL || code == KeyEvent.VK_ALT || code == KeyEvent.VK_SHIFT;
+        return code == KeyEvent.VK_CONTROL || code == KeyEvent.VK_ALT || code == KeyEvent.VK_SHIFT || code == KeyEvent.VK_META;
     }
 
-    /** 'L' or 'R' when exactly the modifiers of that side's key are held, else 0. */
+    /** 'L' or 'R' when exactly the modifiers of that side's key are held (unsided), else 0. */
     static char sideOf(int held) {
-        int left = PanelKeys.sideMask(false), right = PanelKeys.sideMask(true);
-        return held == left ? 'L' : held == right ? 'R' : 0;
+        return sideOf(held, 0);
+    }
+
+    /** 'L' or 'R' when held modifiers and physical sides match that sidebar's shortcut modifiers, else 0. */
+    static char sideOf(int held, int heldSides) {
+        if (ModifierSides.matches(held, heldSides, PanelKeys.sideMask(false), PanelKeys.sideSides(false)))
+            return 'L';
+        if (ModifierSides.matches(held, heldSides, PanelKeys.sideMask(true), PanelKeys.sideSides(true)))
+            return 'R';
+        return 0;
     }
 
     /** Package-private for the check: true swallows the event. */
     static boolean onKey(KeyEvent e) {
+        ModifierSides.onKey(e);
         int code = e.getKeyCode();
         if (e.getID() == KeyEvent.KEY_PRESSED) {
-            int alone = e.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
-            char side = isSideKey(code) ? sideOf(alone) : 0;
+            int alone = e.getModifiersEx() & ModifierSides.ALL_MODS;
+            int heldSides = ModifierSides.activeSides(e);
+            char side = isSideKey(code) ? sideOf(alone, heldSides) : 0;
             if (side == 0)
                 cancel();
             else if (enabled() && ARMED[0] != side && LIT[0] != side) { // key repeat sends the press again

@@ -396,6 +396,7 @@ public final class MainFrame {
         canvas.addMouseWheelListener(awtInputAdapter);
         canvas.addKeyListener(awtInputAdapter);
         canvas.addFocusListener(awtInputAdapter);
+        AwtInputAdapter.installWindowKeys(get(), canvas);
         // The canvas is a heavyweight AWT child, so the frame's drop target does not cover it;
         // it gets its own.
         FileDropHandler.attach(canvas);
