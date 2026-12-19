@@ -53,7 +53,7 @@ abstract class GLSLScreenShader extends GLSLShader {
         // The limb's share of the radial axis, which only the Box-Cox scale sets; zero tells the
         // shader to fall back on the geometric 1 / outerRadius. Three std140 rounding floats follow.
         values.put((float) scale.warpLimb()).put(0).put(0).put(0);
-        screenBuffer.upload();
+        screenBuffer.uploadIfChanged();
     }
 
     final void draw() {

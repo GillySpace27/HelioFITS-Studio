@@ -4,7 +4,6 @@ import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.display.MapScale;
 import org.helioviewer.jhv.display.MapView;
 import org.helioviewer.jhv.display.WarpGeometry;
-import org.helioviewer.jhv.opengl.GLSLWarp;
 import org.helioviewer.jhv.display.Viewport;
 import org.helioviewer.jhv.layers.GridLayer;
 import org.helioviewer.jhv.math.FastFormat;
@@ -27,12 +26,43 @@ public final class HelioradialGrid {
     private final double[] rings = new double[MAX_RINGS];
     private final String[] ringLabels = new String[MAX_RINGS];
 
+    // Cached VBO key so playback frames with unchanged grid geometry skip rebuilding 3000+ trig
+    // vertices and re-uploading the line VBO every frame.
+    private boolean cachedValid;
+    private boolean cachedWorld;
+    private double cachedRMin, cachedRMax, cachedLambda, cachedLimb, cachedSpokeStep;
+    private int cachedColorRgba;
+
     public void init() {
+        cachedValid = false;
         line.init();
     }
 
     public void dispose() {
+        cachedValid = false;
         line.dispose();
+    }
+
+    private static int packRgba(byte[] c) {
+        return ((c[0] & 0xFF) << 24) | ((c[1] & 0xFF) << 16) | ((c[2] & 0xFF) << 8) | (c[3] & 0xFF);
+    }
+
+    private boolean matchesCache(boolean world, MapScale scale, double spokeStep, byte[] color) {
+        return cachedValid && cachedWorld == world
+                && cachedRMin == scale.toMapY(0) && cachedRMax == scale.toMapY(1)
+                && cachedLambda == scale.warpLambda() && cachedLimb == scale.warpLimb()
+                && cachedSpokeStep == spokeStep && cachedColorRgba == packRgba(color);
+    }
+
+    private void recordCache(boolean world, MapScale scale, double spokeStep, byte[] color) {
+        cachedValid = true;
+        cachedWorld = world;
+        cachedRMin = scale.toMapY(0);
+        cachedRMax = scale.toMapY(1);
+        cachedLambda = scale.warpLambda();
+        cachedLimb = scale.warpLimb();
+        cachedSpokeStep = spokeStep;
+        cachedColorRgba = packRgba(color);
     }
 
     /**
@@ -50,15 +80,13 @@ public final class HelioradialGrid {
     public void render(MapView mv, Viewport vp, boolean showLabels, double spokeStep, byte[] color, double lineScale, float[] labelColor, double labelSize, double labelAngle) {
         MapScale scale = mv.scale(vp);
         int ringCount = chooseRings(scale);
-        updateLine(scale, ringCount, spokeStep, color);
-        GLSLWarp.disable();
-        try {
-            line.renderLine(vp, GridMath.LINEWIDTH * lineScale);
-            if (showLabels)
-                drawLabels(mv, vp, scale, ringCount, labelColor, labelSize, labelAngle);
-        } finally {
-            GLSLWarp.enable(scale); // the caller left it on; leave it as we found it
+        if (!matchesCache(false, scale, spokeStep, color)) {
+            updateLine(scale, ringCount, spokeStep, color);
+            recordCache(false, scale, spokeStep, color);
         }
+        line.renderLine(vp, GridMath.LINEWIDTH * lineScale);
+        if (showLabels)
+            drawLabels(mv, vp, scale, ringCount, labelColor, labelSize, labelAngle);
     }
 
     /**
@@ -78,7 +106,10 @@ public final class HelioradialGrid {
                             double lineScale, float[] labelColor, double labelSize, double labelAngle) {
         MapScale scale = mv.scale(vp);
         int ringCount = chooseRings(scale);
-        updateWorldLine(ringCount, spokeStep, color, scale);
+        if (!matchesCache(true, scale, spokeStep, color)) {
+            updateWorldLine(ringCount, spokeStep, color, scale);
+            recordCache(true, scale, spokeStep, color);
+        }
         line.renderLine(vp, GridMath.LINEWIDTH * lineScale);
         if (showLabels)
             drawWorldLabels(mv, vp, scale, rings, ringCount, labelColor, labelSize, labelAngle);

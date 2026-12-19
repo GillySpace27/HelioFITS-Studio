@@ -20,7 +20,6 @@ import org.helioviewer.jhv.layers.stars.StarSky;
 import org.helioviewer.jhv.math.Vec3;
 import org.helioviewer.jhv.opengl.BufVertex;
 import org.helioviewer.jhv.opengl.GLSLShape;
-import org.helioviewer.jhv.opengl.GLSLWarp;
 import org.helioviewer.jhv.opengl.Transform;
 import org.helioviewer.jhv.thread.Task;
 
@@ -88,11 +87,16 @@ public final class StarLayer extends AbstractLayer implements ViewpointListener 
     private final GLSLShape points = new GLSLShape(true);
     @Nullable
     private BufVertex uploadedBuf;
-    // The flat views and Helioradial in 3D re-place every point each frame: the page mapping moves
-    // with zoom, pan, the Observer Sky aim and the warp, and a few thousand placements cost less
-    // than tracking all of those
+    // Flat-mode VBO cache key for modes whose page mapping depends only on (sky, mode, observer
+    // distance, aspect, scale parameters) and not on pan/zoom (flat Helioradial and HPC).
+    private record FlatCacheKey(Sky sky, org.helioviewer.jhv.display.MapMode mode, double observerDistance,
+                                double aspect, double mapX0, double mapX1, double mapY0, double mapY1,
+                                double warpLambda, double warpLimb, double warpOuter) {}
+
     private final GLSLShape flatPoints = new GLSLShape(true);
     private final BufVertex flatBuf = new BufVertex();
+    @Nullable
+    private FlatCacheKey uploadedFlatKey;
 
     public StarLayer(JSONObject jo) {
         if (jo == null)
@@ -217,6 +221,7 @@ public final class StarLayer extends AbstractLayer implements ViewpointListener 
                 flatBuf.putVertex((float) at.x, (float) at.y, (float) at.z, p.size()[i], colour);
             }
             flatPoints.uploadAndClear(flatBuf);
+            uploadedFlatKey = null;
             Transform.pushView();
             Transform.rotateViewInverse(layout.rotation());
             flatPoints.renderPoints(1);
@@ -243,24 +248,29 @@ public final class StarLayer extends AbstractLayer implements ViewpointListener 
         Sky sky = sky(vp, observer);
         if (sky == null)
             return;
-        SkyScreen.Layout layout = SkyScreen.layout(mv, vp, observer);
-        StarSky.Points p = sky.points();
-        float[] ray = p.ray();
-        byte[] colour = new byte[4];
-        for (int i = 0; i < p.count(); i++) {
-            double[] pt = layout.page(new Vec3(ray[3 * i], ray[3 * i + 1], ray[3 * i + 2]));
-            if (pt == null)
-                continue;
-            System.arraycopy(p.colour(), 4 * i, colour, 0, 4);
-            flatBuf.putVertex((float) pt[0], (float) pt[1], 0, p.size()[i], colour);
+        FlatCacheKey flatKey = null;
+        if (!mv.isObserverSky()) {
+            org.helioviewer.jhv.display.MapScale scale = mv.scale(vp);
+            flatKey = new FlatCacheKey(sky, mv.mode(), observer.distance, vp.aspect,
+                    scale.toMapX(0), scale.toMapX(1), scale.toMapY(0), scale.toMapY(1),
+                    scale.warpLambda(), scale.warpLimb(), scale.warpOuterRadius());
         }
-        flatPoints.uploadAndClear(flatBuf);
-        // renderScene leaves the radial warp on for every Helioradial draw; these are page coordinates already
-        if (mv.isHelioradial())
-            GLSLWarp.disable();
+        if (flatKey == null || !flatKey.equals(uploadedFlatKey)) {
+            SkyScreen.Layout layout = SkyScreen.layout(mv, vp, observer);
+            StarSky.Points p = sky.points();
+            float[] ray = p.ray();
+            byte[] colour = new byte[4];
+            for (int i = 0; i < p.count(); i++) {
+                double[] pt = layout.page(new Vec3(ray[3 * i], ray[3 * i + 1], ray[3 * i + 2]));
+                if (pt == null)
+                    continue;
+                System.arraycopy(p.colour(), 4 * i, colour, 0, 4);
+                flatBuf.putVertex((float) pt[0], (float) pt[1], 0, p.size()[i], colour);
+            }
+            flatPoints.uploadAndClear(flatBuf);
+            uploadedFlatKey = flatKey;
+        }
         flatPoints.renderPoints(1);
-        if (mv.isHelioradial())
-            GLSLWarp.enable(mv.scale(vp));
     }
 
     @Nullable
@@ -367,6 +377,7 @@ public final class StarLayer extends AbstractLayer implements ViewpointListener 
     @Override
     public void dispose() {
         uploadedBuf = null;
+        uploadedFlatKey = null;
         points.dispose();
         flatPoints.dispose();
     }

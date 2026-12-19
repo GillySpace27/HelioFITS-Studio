@@ -12,6 +12,7 @@ import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.MapMode;
 import org.helioviewer.jhv.display.MapScale;
+import org.helioviewer.jhv.display.Viewport;
 import org.helioviewer.jhv.display.WarpGeometry;
 import org.helioviewer.jhv.io.APIRequest;
 import org.helioviewer.jhv.io.FitsRequest;
@@ -19,7 +20,6 @@ import org.helioviewer.jhv.metadata.FitsMetaData;
 import org.helioviewer.jhv.metadata.MetaData;
 import org.helioviewer.jhv.metadata.Region;
 import org.helioviewer.jhv.movie.Player;
-import org.helioviewer.jhv.opengl.GLRenderer;
 import org.helioviewer.jhv.thread.EDTQueue;
 import org.helioviewer.jhv.thread.EDTTimer;
 import org.helioviewer.jhv.time.JHVTime;
@@ -83,11 +83,46 @@ public final class ImageLayers {
     }
 
     private static double effectivePixFactor(ImageLayer layer, int vpIdx) {
-        double pixFactor = DisplayController.getImagePixelFactor(Display.getViewport(vpIdx));
+        Viewport vp = Display.getViewport(vpIdx);
+        double pixFactor = DisplayController.getImagePixelFactor(vp) / physicalUnitsPerCameraUnit(vp);
         int outputHeight = org.helioviewer.jhv.movie.ExportMovie.outputHeight();
         if (outputHeight > 0 && Display.fullViewport.height > 0) // an export is drawn at its own size, not the window's
             pixFactor *= outputHeight / (double) Display.fullViewport.height;
         return pixFactor * warpMagnification(layer);
+    }
+
+    /**
+     * Solar radii represented by one camera-width unit in the active projection.
+     *
+     * <p>Orthographic and 3D Helioradial size their camera directly in solar radii, so
+     * {@link DisplayController#getImagePixelFactor} is already output pixels per solar radius.
+     * The flat 2D projections normalize their camera to a unit page (1.0 or 1.1), so without
+     * converting back to solar radii their pixel factor was hundreds of times too large, forcing
+     * every FITS frame to blockFactor=1 (4K, 32 MiB) and every J2K/JPIP layer to level 0 even when
+     * drawn small on screen.
+     */
+    public static double physicalUnitsPerCameraUnit(Viewport vp) {
+        return switch (Display.mode) {
+            case Orthographic -> 1;
+            case Helioradial -> Display.isHelioradial3D() ? 1 : Math.max(2 * Display.warpedCropRadius(), 1);
+            case HelioradialUnrolled -> Math.max(Display.warpedCropRadius(), 1);
+            case HPC -> {
+                Region bounds = computeHpcScaleBounds();
+                double halfHeight = Math.max(0.5 * bounds.height, 0.5 * bounds.width / Math.max(vp.aspect, 1e-6));
+                double d = observerDistanceRsun();
+                yield Math.max(2 * d * Math.tan(Math.toRadians(Math.min(halfHeight, 80))), 1);
+            }
+            case ObserverSky -> {
+                double d = observerDistanceRsun();
+                yield Math.max(2 * d * Math.tan(Math.toRadians(Math.min(Display.getSkyFieldDegrees(), 80))), 1);
+            }
+            case Latitudinal -> Math.PI;
+        };
+    }
+
+    private static double observerDistanceRsun() {
+        Position vp = requestedViewpoint;
+        return vp != null && vp.distance > 1 ? vp.distance : org.helioviewer.jhv.astronomy.Sun.MeanEarthDistance;
     }
 
     /**
@@ -97,21 +132,9 @@ public final class ImageLayers {
      * and pixFactor comes from the camera width, which in Helioradial spans the whole warped
      * scene. But the warp expands the inner corona: a layer at radius R is drawn at
      * warpRadius(R), so its true share of the screen is larger than its physical size implies.
-     *
-     * <p>Without this correction a full-disk layer is decoded for the size it would have had
-     * unwarped. At a 215 Rsun outer radius that puts SUVI at roughly six pixels while it is
-     * being displayed across a couple of hundred, which is exactly what "low resolution" looks
-     * like. With a limb anchor set, which is the normal PUNCH configuration, the disk is the
-     * worst hit: ~33x for a full disk against ~4.7x for LASCO C3 at a 215 Rsun outer radius.
-     * The ratio is not monotonic in general, though. Without a limb anchor the on-disk region
-     * is not magnified at all and the peak moves out to a few Rsun, so do not assume the
-     * innermost layer is always the most starved.
-     *
-     * <p>Helioradial only. The flat projections normalize their camera width differently and were
-     * never affected.
      */
     private static double warpMagnification(ImageLayer layer) {
-        if (Display.mode != MapMode.Helioradial)
+        if (Display.mode != MapMode.Helioradial && Display.mode != MapMode.HelioradialUnrolled)
             return 1;
         // Same extent the renderer normalizes the warp over, not the Crop, or the
         // magnification estimate would drift from what is actually drawn.

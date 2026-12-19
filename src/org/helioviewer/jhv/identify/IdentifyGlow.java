@@ -430,7 +430,7 @@ public final class IdentifyGlow {
         } finally {
             GL.glEnable(GL.DEPTH_TEST);
             GL.glViewport(vp.x, vp.yGL, vp.width, vp.height);
-            if (mv.isHelioradial())
+            if (mv.isHelioradial() && mv.rendersIn3D())
                 GLSLWarp.enable(mv.scale(vp));
         }
     }

@@ -30,6 +30,12 @@ public class FlatGrid {
     private final Axis xAxis = new Axis();
     private final Axis yAxis = new Axis();
 
+    private boolean cachedValid;
+    private double cachedXFirst, cachedXStep, cachedYFirst, cachedYStep;
+    private int cachedXCount, cachedYCount, cachedVpW, cachedVpH, cachedColorRgba;
+    private double cachedWidth, cachedAspect, cachedTx, cachedTy, cachedLineScale;
+    private double cachedMapX0, cachedMapX1, cachedMapY0, cachedMapY1, cachedLambda, cachedLimb;
+
     private static final class Axis {
         private double first;
         private double step;
@@ -47,11 +53,53 @@ public class FlatGrid {
     }
 
     public void init() {
+        cachedValid = false;
         shape.init();
     }
 
     public void dispose() {
+        cachedValid = false;
         shape.dispose();
+    }
+
+    private static int packRgba(byte[] c) {
+        return ((c[0] & 0xFF) << 24) | ((c[1] & 0xFF) << 16) | ((c[2] & 0xFF) << 8) | (c[3] & 0xFF);
+    }
+
+    private boolean matchesCache(MapScale scale, MapView mv, Viewport vp, double width, byte[] gridColor, double lineScale) {
+        return cachedValid
+                && cachedXFirst == xAxis.first && cachedXStep == xAxis.step && cachedXCount == xAxis.count
+                && cachedYFirst == yAxis.first && cachedYStep == yAxis.step && cachedYCount == yAxis.count
+                && cachedWidth == width && cachedVpW == vp.width && cachedVpH == vp.height && cachedAspect == vp.aspect
+                && cachedTx == mv.cameraTranslationX() && cachedTy == mv.cameraTranslationY()
+                && cachedLineScale == lineScale && cachedColorRgba == packRgba(gridColor)
+                && cachedMapX0 == scale.toMapX(0) && cachedMapX1 == scale.toMapX(1)
+                && cachedMapY0 == scale.toMapY(0) && cachedMapY1 == scale.toMapY(1)
+                && cachedLambda == scale.warpLambda() && cachedLimb == scale.warpLimb();
+    }
+
+    private void recordCache(MapScale scale, MapView mv, Viewport vp, double width, byte[] gridColor, double lineScale) {
+        cachedValid = true;
+        cachedXFirst = xAxis.first;
+        cachedXStep = xAxis.step;
+        cachedXCount = xAxis.count;
+        cachedYFirst = yAxis.first;
+        cachedYStep = yAxis.step;
+        cachedYCount = yAxis.count;
+        cachedWidth = width;
+        cachedVpW = vp.width;
+        cachedVpH = vp.height;
+        cachedAspect = vp.aspect;
+        cachedTx = mv.cameraTranslationX();
+        cachedTy = mv.cameraTranslationY();
+        cachedLineScale = lineScale;
+        cachedColorRgba = packRgba(gridColor);
+        cachedMapX0 = scale.toMapX(0);
+        cachedMapX1 = scale.toMapX(1);
+        cachedMapY0 = scale.toMapY(0);
+        cachedMapY1 = scale.toMapY(1);
+        cachedLambda = scale.warpLambda();
+        cachedLimb = scale.warpLimb();
     }
 
     public void render(MapView mv, Viewport vp, boolean showLabels, byte[] gridColor, double lineScale, float[] labelColor, double labelSize) {
@@ -66,7 +114,10 @@ public class FlatGrid {
         double y1 = scale.toMapY(Math.clamp(yCenter + halfWidth, 0, 1));
         updateAxis(xAxis, true, x0, x1, vp.width);
         updateAxis(yAxis, mv.isHpc() || mv.isLatitudinal(), y0, y1, vp.height);
-        updateShape(scale, mv, vp, width, gridColor, lineScale);
+        if (!matchesCache(scale, mv, vp, width, gridColor, lineScale)) {
+            updateShape(scale, mv, vp, width, gridColor, lineScale);
+            recordCache(scale, mv, vp, width, gridColor, lineScale);
+        }
         shape.renderShape(GL.TRIANGLES);
         if (showLabels)
             drawLabels(scale, mv, vp, width, labelColor, labelSize);

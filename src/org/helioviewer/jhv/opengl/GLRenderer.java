@@ -325,10 +325,10 @@ public final class GLRenderer {
 
             GLSLScreenShader.setView(sceneView, vp);
 
-            // World-space overlays share the imagery's radial compression, so a point cloud sits
-            // where the imagery would put the same direction and distance. Only Helioradial
-            // warps; every other projection passes geometry through untouched.
-            if (sceneView.isHelioradial())
+            // World-space overlays share the imagery's radial compression in 3D Helioradial.
+            // Flat 2D Helioradial draws overlays in already-warped normalized page coordinates,
+            // so the vertex-stage warp stays disabled there.
+            if (sceneView.isHelioradial() && in3D)
                 GLSLWarp.enable(scale);
             else
                 GLSLWarp.disable();

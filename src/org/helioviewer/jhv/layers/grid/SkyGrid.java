@@ -40,6 +40,11 @@ public final class SkyGrid {
     private final GLSLLine line = new GLSLLine(false);
     private final double[] rings = new double[MAX_RINGS]; // degrees of angular distance
     private final double[] ringRadii = new double[MAX_RINGS]; // the same, as page radii
+    private final double[] cachedRingRadii = new double[MAX_RINGS];
+    private int cachedRingCount = -1;
+    private double cachedSpokeStep = Double.NaN;
+    private int cachedColor;
+    private boolean lineValid;
 
     public void init() {
         line.init();
@@ -47,6 +52,7 @@ public final class SkyGrid {
 
     public void dispose() {
         line.dispose();
+        lineValid = false;
     }
 
     public void render(MapView mv, Viewport vp, boolean showLabels, double spokeStep, byte[] color,
@@ -105,6 +111,19 @@ public final class SkyGrid {
     }
 
     private void updateLine(int ringCount, double spokeStep, byte[] color) {
+        int colorKey = ((color[0] & 0xFF) << 24) | ((color[1] & 0xFF) << 16)
+                | ((color[2] & 0xFF) << 8) | (color[3] & 0xFF);
+        if (lineValid && ringCount == cachedRingCount && spokeStep == cachedSpokeStep && colorKey == cachedColor) {
+            boolean same = true;
+            for (int i = 0; i < ringCount; i++) {
+                if (ringRadii[i] != cachedRingRadii[i]) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same)
+                return;
+        }
         int spokes = (int) Math.round(360 / spokeStep);
         int noPoints = ringCount * (SUBDIVISIONS + 3) + 4 * spokes;
         BufVertex vexBuf = new BufVertex(noPoints);
@@ -137,6 +156,11 @@ public final class SkyGrid {
             vexBuf.endLine();
         }
         line.uploadAndClear(vexBuf);
+        cachedRingCount = ringCount;
+        System.arraycopy(ringRadii, 0, cachedRingRadii, 0, ringCount);
+        cachedSpokeStep = spokeStep;
+        cachedColor = colorKey;
+        lineValid = true;
     }
 
     private void drawLabels(MapView mv, Viewport vp, int ringCount, float[] color, double labelSize, double labelAngle) {

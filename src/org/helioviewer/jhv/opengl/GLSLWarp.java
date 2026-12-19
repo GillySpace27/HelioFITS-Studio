@@ -54,7 +54,7 @@ public final class GLSLWarp {
     private static void upload(float lambda, float limb, float outerRadius, float enabled) {
         FloatBuffer values = warpBuffer.begin();
         values.put(lambda).put(limb).put(outerRadius).put(enabled);
-        warpBuffer.upload();
+        warpBuffer.uploadIfChanged();
     }
 
     private GLSLWarp() {}
