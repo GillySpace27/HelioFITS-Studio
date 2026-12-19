@@ -56,6 +56,14 @@ abstract class GLSLScreenShader extends GLSLShader {
         screenBuffer.uploadIfChanged();
     }
 
+    static void bindWarmupDefaults() {
+        FloatBuffer values = screenBuffer.begin(Transform.getInverse());
+        values.put(-1f).put(1f).put(-1f).put(1f);
+        values.put(0f).put(0f).put(1f).put(1f);
+        values.put(0f).put(0f).put(0f).put(0f);
+        screenBuffer.uploadIfChanged();
+    }
+
     final void draw() {
         quad.bind();
         GL.glDrawArrays(GL.TRIANGLE_STRIP, 0, 4);

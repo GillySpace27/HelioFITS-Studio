@@ -114,6 +114,11 @@ public final class DisplayController {
     }
 
     static void resetCameras() {
+        resetCamerasWithoutRender();
+        render(1);
+    }
+
+    static void resetCamerasWithoutRender() {
         resetCamera(Display.getMiniCamera(), miniViewpointState);
         resetCamera(Display.getCamera(), viewpointModel);
         // The only callers are the projection switches (Display.setMapMode, setHelioradial3D), and
@@ -121,7 +126,20 @@ public final class DisplayController {
         // is suspended or resumed here, since the greyed radio cannot stop it.
         ViewpointLayerOptions.projectionChanged();
         ViewpointLayerOptions.refreshPanel();
-        render(1);
+    }
+
+    static void finishProjectionSwitch() {
+        if (ProjectionTransition.isApplying()) {
+            // Already at the top of GLRenderer.display(): the new projection renders on this very
+            // frame with already-resident GPU textures. Avoid a re-entrant display() or mid-frame
+            // decode; if paused, schedule a single decode pass after the switch frame presents.
+            java.awt.EventQueue.invokeLater(() -> {
+                if (!Player.isPlaying())
+                    render(1);
+            });
+        } else {
+            render(1);
+        }
     }
 
     private static void resetCamera(Camera camera, ViewpointState model) {

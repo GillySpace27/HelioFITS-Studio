@@ -105,8 +105,44 @@ public final class URIView extends BaseView {
             sendDataToHandler(0, viewpoint, image, 0, () -> key.equals(decodeKey()));
             return;
         }
+        // While playing at high FPS, if a projection switch or zoom changes blockFactor, publish
+        // any already-cached resolution of this exact frame immediately so playback never stalls
+        // in waitForSlowLayers(), and let throttled FrameBufferer upgrade resolution cleanly.
+        if (hasFITS() && org.helioviewer.jhv.movie.Player.isPlaying() && !org.helioviewer.jhv.movie.ExportMovie.isRecording()) {
+            DecodedImage fallback = cachedFallback(key);
+            if (fallback != null) {
+                sendDataToHandler(0, viewpoint, fallback, 0, () -> key.equals(decodeKey()));
+                org.helioviewer.jhv.layers.FrameBufferer.request();
+                return;
+            }
+        }
         ImageFilter filter = createFilter(key.filter(), key.chain());
         executor.submit(() -> decodeImage(key, filter), new Callback(key, viewpoint));
+    }
+
+    private static final int[] FALLBACK_BLOCK_FACTORS = {1, 2, 4, 8, 16};
+
+    @Nullable
+    private DecodedImage cachedFallback(DecodeKey target) {
+        int want = target.blockFactor();
+        DecodedImage best = null;
+        int bestDist = Integer.MAX_VALUE;
+        for (int candidate : FALLBACK_BLOCK_FACTORS) {
+            if (candidate == want)
+                continue;
+            int dist = Math.abs(Integer.numberOfTrailingZeros(candidate) - Integer.numberOfTrailingZeros(want));
+            if (dist >= bestDist)
+                continue;
+            DecodedImage hit = cached(new DecodeKey(target.uri(), target.filter(), target.chain(),
+                    target.fitsData(), target.clipRange(), candidate));
+            if (hit != null) {
+                best = hit;
+                bestDist = dist;
+                if (bestDist == 1)
+                    break;
+            }
+        }
+        return best;
     }
 
     // Frame-level lookahead for playback: a single worker avoids L3 cache and heap contention

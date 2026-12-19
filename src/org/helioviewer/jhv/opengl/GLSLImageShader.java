@@ -270,6 +270,81 @@ public final class GLSLImageShader extends GLSLScreenShader {
         legend.use();
     }
 
+    /**
+     * Pre-warm every image projection shader and the transition shader with a 1x1 dummy draw on
+     * the active framebuffer format. ANGLE/Metal compiles Metal RenderPipelineState objects lazily
+     * on the first draw call (costing 10-530 ms per projection when cold), which otherwise causes
+     * a visible freeze the first time the user switches projections during playback.
+     */
+    static void warmupPipelines() {
+        int dummyTex = GL.glGenTexture();
+        try {
+            GL.glActiveTexture(GL.TEXTURE0);
+            GL.glBindTexture(GL.TEXTURE_2D, dummyTex);
+            GL.glBindBuffer(GL.PIXEL_UNPACK_BUFFER, 0);
+            GL.glPixelStorei(GL.UNPACK_ALIGNMENT, 1);
+            GL.glPixelStorei(GL.UNPACK_ROW_LENGTH, 1);
+            GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_BASE_LEVEL, 0);
+            GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAX_LEVEL, 0);
+            GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.NEAREST);
+            GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
+            GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
+            GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
+            java.nio.ByteBuffer pixel = org.helioviewer.jhv.base.BufferUtils.newByteBuffer(4).put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0).flip();
+            GL.glTexImage2D(GL.TEXTURE_2D, 0, GL.RGBA8, 1, 1, 0, GL.RGBA, GL.UNSIGNED_BYTE, pixel);
+            for (int unit = 0; unit < 4; unit++) {
+                GL.glActiveTexture(GL.TEXTURE0 + unit);
+                GL.glBindTexture(GL.TEXTURE_2D, dummyTex);
+            }
+
+            GL.glViewport(0, 0, 1, 1);
+            Transform.ortho2D(1, 1, 0, 0);
+            GLSLScreenShader.bindWarmupDefaults();
+            GLSLWarp.disable();
+
+            FloatBuffer imgBuf = imageBuffer.begin();
+            for (int i = 0; i < UniformBlockLayout.IMAGE.floatCount; i++)
+                imgBuf.put(0f);
+            imageBuffer.uploadIfChanged();
+
+            FloatBuffer dispBuf = displayBuffer.begin();
+            for (int i = 0; i < UniformBlockLayout.DISPLAY.floatCount; i++)
+                dispBuf.put(0f);
+            displayBuffer.uploadIfChanged();
+
+            float[] zeroPv = new float[6];
+            for (GLSLImageShader program : imagePrograms) {
+                current = program;
+                program.use();
+                GL.glUniform1fv(program.pv0Ref, zeroPv);
+                GL.glUniform1fv(program.pv1Ref, zeroPv);
+                if (program == warpSurface) {
+                    renderWarpSurface(215.0, SurfaceModel.PlaneOfSky);
+                    GL.glDepthMask(false);
+                    renderWarpSurface(215.0, SurfaceModel.PlaneOfSky);
+                    GL.glDepthMask(true);
+                    GL.glColorMask(false, false, false, false);
+                    renderWarpSurface(215.0, SurfaceModel.PlaneOfSky);
+                    GL.glColorMask(true, true, true, true);
+                } else {
+                    program.draw();
+                }
+            }
+
+            GL.glDisable(GL.DEPTH_TEST);
+            GLSLTransitionShader.render(dummyTex, 0.5);
+            GL.glEnable(GL.DEPTH_TEST);
+            current = ortho;
+        } finally {
+            for (int unit = 3; unit >= 0; unit--) {
+                GL.glActiveTexture(GL.TEXTURE0 + unit);
+                GL.glBindTexture(GL.TEXTURE_2D, 0);
+            }
+            GL.glDeleteTexture(dummyTex);
+            GL.glClear(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT);
+        }
+    }
+
     public static void drawLegend() {
         legend.draw();
     }

@@ -44,6 +44,10 @@ public class ResolutionSet {
         return resolutions[idx];
     }
 
+    int numLevels() {
+        return numLevels;
+    }
+
     Level getPreviousLevel(int w, int h) {
         int idx = 0;
         for (int i = 0; i < numLevels; i++) {

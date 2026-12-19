@@ -27,35 +27,43 @@ public final class SurfaceTransition {
     // someone comparing the two surfaces by switching back and forth.
     private static final int DURATION_MS = 420;
 
-    private static boolean animateEnabled = !"false".equals(Settings.getProperty("display.animateSurfaceChanges"));
+    private static final class State {
+        boolean animateEnabled = !"false".equals(Settings.getProperty("display.animateSurfaceChanges"));
+        double from;
+        double to;
+        long startNanos;
+        long lastRenderNanos;
+        boolean active;
+    }
 
     /** Where the morph is now, as the family parameter: 0 plane of sky, 1 Thomson, 1/2 celestial. */
     private static double blend = Display.getSurfaceModel().depthFactor();
-    private static double from;
-    private static double to;
-    private static long startMilli;
-    private static boolean active;
-
-    private static final EDTTimer driver = new EDTTimer(16, SurfaceTransition::step);
+    private static final State state = new State();
+    private static final EDTTimer driver = new EDTTimer(8, SurfaceTransition::step);
 
     public static boolean isAnimateEnabled() {
-        return animateEnabled;
+        return state.animateEnabled;
     }
 
     public static void setAnimateEnabled(boolean enabled) {
-        if (animateEnabled == enabled)
+        if (state.animateEnabled == enabled)
             return;
-        animateEnabled = enabled;
+        state.animateEnabled = enabled;
         Settings.setProperty("display.animateSurfaceChanges", Boolean.toString(enabled));
     }
 
     /** The blend the renderer should draw with. */
     public static double blend() {
+        if (state.active) {
+            long now = System.nanoTime();
+            state.lastRenderNanos = now;
+            advanceTo(now);
+        }
         return blend;
     }
 
     public static boolean isActive() {
-        return active;
+        return state.active;
     }
 
     /**
@@ -65,41 +73,49 @@ public final class SurfaceTransition {
      */
     public static void requestSurface(SurfaceModel target) {
         double want = target.depthFactor();
-        if (!animateEnabled) {
+        if (!state.animateEnabled) {
             blend = want;
-            active = false;
+            state.active = false;
             driver.stop();
             DisplayController.display();
             return;
         }
-        if (want == to && active)
+        if (want == state.to && state.active)
             return; // already on the way there
         if (want == blend) {
-            active = false;
+            state.active = false;
             driver.stop();
             return;
         }
-        from = blend;
-        to = want;
-        startMilli = System.currentTimeMillis();
-        active = true;
+        state.from = blend;
+        state.to = want;
+        state.startNanos = System.nanoTime();
+        state.lastRenderNanos = state.startNanos;
+        state.active = true;
         driver.start();
     }
 
+    private static void advanceTo(long now) {
+        double t = Math.clamp(((now - state.startNanos) * 1e-6) / DURATION_MS, 0, 1);
+        // Smoothstep: the surface leaves and arrives at rest, so the eye reads one movement rather
+        // than a start and a stop.
+        blend = state.from + (state.to - state.from) * (t * t * (3 - 2 * t));
+        if (t >= 1) {
+            blend = state.to;
+            state.active = false;
+            driver.stop();
+        }
+    }
+
     private static void step() {
-        if (!active) {
+        if (!state.active) {
             driver.stop();
             return;
         }
-        double t = Math.clamp((System.currentTimeMillis() - startMilli) / (double) DURATION_MS, 0, 1);
-        // Smoothstep: the surface leaves and arrives at rest, so the eye reads one movement rather
-        // than a start and a stop.
-        blend = from + (to - from) * (t * t * (3 - 2 * t));
-        if (t >= 1) {
-            blend = to;
-            active = false;
-            driver.stop();
-        }
+        long now = System.nanoTime();
+        advanceTo(now);
+        if (state.active && org.helioviewer.jhv.movie.Player.isPlaying() && (now - state.lastRenderNanos) < 10_000_000L)
+            return;
         DisplayController.display();
     }
 

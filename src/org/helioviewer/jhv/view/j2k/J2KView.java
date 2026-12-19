@@ -317,9 +317,40 @@ public class J2KView extends BaseView {
             executor.invalidate();
             sendDataToHandler(decodeParams.frame, viewpoint, image, decodeParams.level, () -> sameFilter(key));
         } else {
-            submitDecode(decodeParams, viewpoint, cacheResult);
+            // While playing, if a projection switch or zoom changed the requested resolution level,
+            // publish any already-cached level of this exact frame immediately so playback does not
+            // stall while the target level decodes or arrives over JPIP, and let throttled
+            // FrameBufferer upgrade levels in the background rather than flooding OpenJPEG at 120 Hz.
+            if (Player.isPlaying() && !ExportMovie.isRecording() && publishCachedFallback(decodeParams, viewpoint, key)) {
+                org.helioviewer.jhv.layers.FrameBufferer.request();
+            } else {
+                submitDecode(decodeParams, viewpoint, cacheResult);
+            }
         }
         prefetchAhead(decodeParams.frame, pixFactor, factor);
+    }
+
+    private boolean publishCachedFallback(J2KParams.Decode target, Position viewpoint, J2KDecodeKey targetKey) {
+        ResolutionSet resSet = source.resolutionSet(target.frame);
+        int levels = resSet.numLevels();
+        if (levels <= 1)
+            return false;
+        for (int delta = 1; delta < levels; delta++) {
+            for (int sign = -1; sign <= 1; sign += 2) {
+                int lvl = target.level + sign * delta;
+                if (lvl < 0 || lvl >= levels)
+                    continue;
+                ResolutionSet.Level res = resSet.getLevel(lvl);
+                J2KParams.Decode altParams = new J2KParams.Decode(target.frame, res.subImage(), res.level(), target.factor);
+                J2KDecodeKey altKey = new J2KDecodeKey(serial, altParams, targetKey.filter(), targetKey.chain());
+                DecodedImage hit = ImageBufferCache.get(altKey);
+                if (hit != null) {
+                    sendDataToHandler(target.frame, viewpoint, hit, res.level(), () -> sameFilter(targetKey));
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // Lookahead decode for already-arrived J2K/JPX frames in the playhead's direction so playback

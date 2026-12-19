@@ -129,6 +129,7 @@ public final class GLRenderer {
             printableLine.init();
             org.helioviewer.jhv.identify.IdentifyGlow.init();
             Annotations.init();
+            GLSLImageShader.warmupPipelines();
         } catch (RuntimeException | Error e) {
             Annotations.dispose();
             disposeShaders();

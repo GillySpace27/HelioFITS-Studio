@@ -29,25 +29,32 @@ public final class ProjectionTransition {
 
     private static final int DURATION_MS = 280;
 
-    private static boolean animateEnabled = !"false".equals(Settings.getProperty("display.animateProjectionChanges"));
+    private static final class State {
+        boolean animateEnabled = !"false".equals(Settings.getProperty("display.animateProjectionChanges"));
+        // What to do once the outgoing scene has been captured. A Runnable rather than a MapMode,
+        // because the fade is worth having for any change that replaces the whole picture at once, and
+        // switching the observer-sky projection is one: nothing moves, every pixel is somewhere else.
+        Runnable pendingSwitch;
+        boolean active;
+        boolean applying;
+        long startNanos;
+        long lastRenderNanos;
+    }
 
-    // What to do once the outgoing scene has been captured. A Runnable rather than a MapMode,
-    // because the fade is worth having for any change that replaces the whole picture at once, and
-    // switching the observer-sky projection is one: nothing moves, every pixel is somewhere else.
-    private static Runnable pendingSwitch;
-
-    private static boolean active;
-    private static long startMilli;
-    private static final EDTTimer driver = new EDTTimer(16, ProjectionTransition::step);
+    private static final State state = new State();
+    // 8 ms (~120 Hz) for smooth crossfades on high-refresh displays when paused; while playback
+    // is running at high FPS, step() yields to the player's own render cadence so the two timers
+    // do not inject out-of-phase duplicate frames.
+    private static final EDTTimer driver = new EDTTimer(8, ProjectionTransition::step);
 
     public static boolean isAnimateEnabled() {
-        return animateEnabled;
+        return state.animateEnabled;
     }
 
     public static void setAnimateEnabled(boolean enabled) {
-        if (animateEnabled == enabled)
+        if (state.animateEnabled == enabled)
             return;
-        animateEnabled = enabled;
+        state.animateEnabled = enabled;
         Settings.setProperty("display.animateProjectionChanges", Boolean.toString(enabled));
     }
 
@@ -65,16 +72,16 @@ public final class ProjectionTransition {
      * and the only place a GL call is proven safe is inside GLRenderer.display().
      */
     public static void requestChange(Runnable apply) {
-        if (!animateEnabled) {
+        if (!state.animateEnabled) {
             apply.run();
             return;
         }
-        pendingSwitch = apply;
+        state.pendingSwitch = apply;
         DisplayController.display();
     }
 
     public static boolean hasPendingSwitch() {
-        return pendingSwitch != null;
+        return state.pendingSwitch != null;
     }
 
     /**
@@ -84,24 +91,41 @@ public final class ProjectionTransition {
      * own mapView -- capturing any later would already be looking at the new projection.
      */
     public static void applyPendingSwitch(Runnable captureOutgoingScene) {
-        Runnable apply = pendingSwitch;
-        pendingSwitch = null;
+        Runnable apply = state.pendingSwitch;
+        state.pendingSwitch = null;
         if (apply == null)
             return;
 
         captureOutgoingScene.run();
-        apply.run();
-        active = true;
-        startMilli = System.currentTimeMillis();
+        state.applying = true;
+        try {
+            apply.run();
+        } finally {
+            state.applying = false;
+        }
+        state.active = true;
+        state.startNanos = System.nanoTime();
+        state.lastRenderNanos = state.startNanos;
         driver.start();
     }
 
+    public static boolean isApplying() {
+        return state.applying;
+    }
+
     public static boolean isActive() {
-        return active;
+        return state.active;
     }
 
     public static double fadeAlpha() {
-        return easedFade(System.currentTimeMillis() - startMilli, DURATION_MS);
+        long now = System.nanoTime();
+        state.lastRenderNanos = now;
+        double elapsedMs = (now - state.startNanos) * 1e-6;
+        if (elapsedMs >= DURATION_MS) {
+            state.active = false;
+            driver.stop();
+        }
+        return easedFade(elapsedMs, DURATION_MS);
     }
 
     // Eased 1 -> 0 over the duration (smoothstep, so the fade has no velocity kink at either
@@ -116,14 +140,19 @@ public final class ProjectionTransition {
     }
 
     private static void step() {
-        if (!active) {
+        if (!state.active) {
             driver.stop();
             return;
         }
-        if (System.currentTimeMillis() - startMilli >= DURATION_MS) {
-            active = false;
+        long now = System.nanoTime();
+        if ((now - state.startNanos) * 1e-6 >= DURATION_MS) {
+            state.active = false;
             driver.stop();
+            DisplayController.display();
+            return;
         }
+        if (org.helioviewer.jhv.movie.Player.isPlaying() && (now - state.lastRenderNanos) < 10_000_000L)
+            return;
         DisplayController.display();
     }
 

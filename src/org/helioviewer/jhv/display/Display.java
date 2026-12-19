@@ -31,8 +31,9 @@ public final class Display {
         org.helioviewer.jhv.opengl.RenderGuard.reset();
         double[] keep = preserveDiskSize ? captureLimbFractions(oldMode) : null;
         resetViewportZoom();
-        DisplayController.resetCameras();
+        DisplayController.resetCamerasWithoutRender();
         restoreLimbFractions(_mode, keep);
+        DisplayController.finishProjectionSwitch();
     }
 
     // The limb's current screen fraction per viewport, or null when the old mode has no
@@ -227,7 +228,8 @@ public final class Display {
         if (mode == MapMode.Helioradial) {
             org.helioviewer.jhv.opengl.RenderGuard.reset();
             resetViewportZoom();
-            DisplayController.resetCameras();
+            DisplayController.resetCamerasWithoutRender();
+            DisplayController.finishProjectionSwitch();
         }
     }
 
