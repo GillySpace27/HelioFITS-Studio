@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutionException;
 import javax.annotation.Nullable;
 import javax.swing.Box;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -21,6 +22,7 @@ import javax.swing.SwingWorker;
 
 import org.helioviewer.jhv.app.Message;
 import org.helioviewer.jhv.app.Platform;
+import org.helioviewer.jhv.app.Settings;
 import org.helioviewer.jhv.gui.DesktopIntegration;
 import org.helioviewer.jhv.gui.component.MoviePanel;
 import org.helioviewer.jhv.io.FitsCoreIngest;
@@ -66,6 +68,12 @@ final class FitsLibrarySettings extends JPanel {
     private final JLabel app = new JLabel(" ");
     private final JLabel core = new JLabel(" ");
     private final JLabel downloads = new JLabel(" ");
+    private static final String[][] CORE_CHOICES = {
+            {FitsCoreIngest.CORE_AUTO, "Automatic (Studio's own, else the HelioFITS Cache Manager's)"},
+            {FitsCoreIngest.CORE_STUDIO, "Studio's own"},
+            {FitsCoreIngest.CORE_APP, "The HelioFITS Cache Manager's"}};
+    private final JComboBox<String> coreChoice = new JComboBox<>();
+    private boolean choosing; // a refresh sets the box without it counting as the user's choice
     private final JButton showFolder = new JButton("Show Folder");
     private final JButton openCacheManager = new JButton("Open Cache Manager App");
     private final JButton getCacheManager = new JButton("Get Cache Manager");
@@ -101,11 +109,25 @@ final class FitsLibrarySettings extends JPanel {
             b.addActionListener(e -> chooseFolder());
         }
 
+        for (String[] c : CORE_CHOICES)
+            coreChoice.addItem(c[1]);
+        coreChoice.setToolTipText("Which HelioFITS Core serves the FITS library for Use FITS and downloads. "
+                + "Automatic uses the core packaged with Studio, so a newer Studio is not held back by an older HelioFITS Cache Manager.");
+        coreChoice.addActionListener(e -> { // api: none: a per-machine choice of core; a script sets HFCORE_CORE in the environment
+            int i = coreChoice.getSelectedIndex();
+            if (choosing || i < 0)
+                return;
+            Settings.setProperty(FitsCoreIngest.CORE_KEY, CORE_CHOICES[i][0]);
+            FitsCoreIngest.coreChoiceChanged();
+            refresh();
+        });
+
         found.row("FITS library:", headline)
                 .row("Library:", inline(library, showFolder, choose))
                 .row("Holds:", contents)
                 .row("App:", app)
                 .row("Core:", core)
+                .row("Core from:", coreChoice)
                 .row("Downloads:", downloads)
                 .row(null, inline(openCacheManager, again))
                 .end();
@@ -153,6 +175,14 @@ final class FitsLibrarySettings extends JPanel {
             chooseMissing.setVisible(coreFound);
             return;
         }
+
+        choosing = true;
+        String chosen = Settings.getProperty(FitsCoreIngest.CORE_KEY);
+        coreChoice.setSelectedIndex(0);
+        for (int i = 0; i < CORE_CHOICES.length; i++)
+            if (CORE_CHOICES[i][0].equals(chosen))
+                coreChoice.setSelectedIndex(i);
+        choosing = false;
 
         Path root = now.root();
         headline.setText("On: Studio keeps its FITS downloads here");

@@ -90,6 +90,25 @@ public final class FitsCoreIngestCheck {
         expect("no core variable and no app: no core", FitsCoreIngest.command(null, null, null, null, home, root, p -> true, old) == null);
         expect("an app without its Python: no core", FitsCoreIngest.command("", "", studio, app, home, root, p -> false, old) == null);
 
+        // Which core serves the library is the user's choice (feedback 35): Studio's own, or the Cache Manager's.
+        Path studioPy = studio, appPy = bundled;
+        java.util.function.Predicate<Path> both2 = p -> p.equals(studioPy) || p.equals(appPy);
+        List<String> auto = FitsCoreIngest.command(null, null, studio, app, home, root, both2, old, "auto");
+        expect("auto prefers Studio's own core, got " + auto, auto != null && auto.getFirst().equals(studioPy.toString()));
+        List<String> pickedApp = FitsCoreIngest.command(null, null, studio, app, home, root, both2, old, "app");
+        expect("app uses the Cache Manager's core although Studio has one, got " + pickedApp,
+                pickedApp != null && pickedApp.getFirst().equals(appPy.toString()));
+        List<String> pickedStudio = FitsCoreIngest.command(null, null, studio, app, home, root, both2, old, "studio");
+        expect("studio uses Studio's own core, got " + pickedStudio, pickedStudio != null && pickedStudio.getFirst().equals(studioPy.toString()));
+        expect("studio with no core of Studio's own finds none rather than the Cache Manager's",
+                FitsCoreIngest.command(null, null, null, app, home, root, both2, old, "studio") == null);
+        expect("app with no Cache Manager finds none rather than Studio's own",
+                FitsCoreIngest.command(null, null, studio, null, home, root, both2, old, "app") == null);
+        List<String> unknown = FitsCoreIngest.command(null, null, studio, app, home, root, both2, old, "nonsense");
+        expect("an unknown choice means auto, got " + unknown, unknown != null && unknown.equals(auto));
+        List<String> envWins = FitsCoreIngest.command("~/venv/bin/hfcore", null, studio, app, home, root, p -> true, old, "app");
+        expect("HFCORE_CORE still wins over the choice, got " + envWins, envWins != null && envWins.getFirst().equals(home.resolve("venv/bin/hfcore").toString()));
+
         List<String> newer = FitsCoreIngest.command("/opt/py/bin/python3", null, null, null, home, root, p -> true, renamed);
         expect("a Python that has pyheliofits runs -m pyheliofits.core, got " + newer,
                 List.of(py, "-s", "-P", "-m", "pyheliofits.core", "--library", root.toString(), "serve").equals(newer));
