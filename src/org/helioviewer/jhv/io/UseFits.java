@@ -72,7 +72,8 @@ public final class UseFits {
 
         TooOld() {
             super("The program serving your FITS library is older than this Studio and cannot answer Use FITS. "
-                    + "If the HelioFITS Cache Manager (or Heliad) is open, it serves the library for every program: quit it or update it, then try again.");
+                    + "If the HelioFITS Cache Manager (or Heliad) is open, it serves the library for every program: quit it or update it, "
+                    + "or pick Studio's own core in Settings, FITS library, then try again.");
         }
     }
 

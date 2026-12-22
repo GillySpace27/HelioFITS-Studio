@@ -402,7 +402,27 @@ public final class FitsCoreIngest {
     private static List<String> command(Path root) {
         return command(System.getenv("HFCORE_CORE"), System.getenv("HELIAD_CORE"),
                 studioCore(System.getProperty("jpackage.app-path"), System.getProperty("os.name", "")),
-                FitsLibrary.app(), Path.of(System.getProperty("user.home")), root, p -> Files.isExecutable(p), FitsCoreIngest::moduleOf);
+                FitsLibrary.app(), Path.of(System.getProperty("user.home")), root, p -> Files.isExecutable(p), FitsCoreIngest::moduleOf,
+                Settings.getProperty(CORE_KEY));
+    }
+
+    /** The setting that says which core serves the FITS library: {@link #CORE_AUTO}, {@link #CORE_STUDIO} or {@link #CORE_APP}. */
+    public static final String CORE_KEY = "fits.core";
+    /** Studio's own core, else the one in an installed HelioFITS Cache Manager. */
+    public static final String CORE_AUTO = "auto";
+    /** Only the core packaged with this Studio. */
+    public static final String CORE_STUDIO = "studio";
+    /** Only the core in the installed HelioFITS Cache Manager. */
+    public static final String CORE_APP = "app";
+
+    /** After the core setting changed: drop the running core, so the next call starts the one now chosen. */
+    public static void coreChoiceChanged() {
+        QUEUE.execute(() -> {
+            Core core = CORE.getAndSet(null);
+            if (core != null)
+                core.close();
+            NO_CORE.set(false);
+        });
     }
 
     /**
@@ -768,6 +788,18 @@ public final class FitsCoreIngest {
     @Nullable
     static List<String> command(@Nullable String coreVar, @Nullable String legacyCoreVar, @Nullable Path studioCore, @Nullable Path app,
                                 Path home, Path root, Predicate<Path> executable, Function<Path, String> moduleOf) {
+        return command(coreVar, legacyCoreVar, studioCore, app, home, root, executable, moduleOf, CORE_AUTO);
+    }
+
+    /**
+     * As above, with the user's choice of core ({@code CORE_*}, null or unknown meaning auto) for when no
+     * environment variable names one: {@code studio} and {@code app} look only at that core, and find none
+     * when it is missing, so the choice is never silently overridden.
+     */
+    @Nullable
+    static List<String> command(@Nullable String coreVar, @Nullable String legacyCoreVar, @Nullable Path studioCore, @Nullable Path app,
+                                Path home, Path root, Predicate<Path> executable, Function<Path, String> moduleOf, @Nullable String choice) {
+        boolean onlyApp = CORE_APP.equals(choice), onlyStudio = CORE_STUDIO.equals(choice);
         List<String> command = new ArrayList<>();
         boolean legacy = coreVar == null || coreVar.isEmpty();
         String named = legacy ? legacyCoreVar : coreVar;
@@ -782,9 +814,9 @@ public final class FitsCoreIngest {
                     command.addAll(List.of("-s", "-P", "-m", legacy ? LEGACY_MODULE : moduleOf.apply(path)));
             }
         }
-        if (command.isEmpty() && studioCore != null && executable.test(studioCore))
+        if (command.isEmpty() && !onlyApp && studioCore != null && executable.test(studioCore))
             command.addAll(List.of(studioCore.toString(), "-B", "-s", "-P", "-m", moduleOf.apply(studioCore)));
-        if (command.isEmpty() && app != null) {
+        if (command.isEmpty() && !onlyStudio && app != null) {
             Path python = app.resolve("Contents").resolve("Resources").resolve("python").resolve("bin").resolve("python3");
             boolean oldApp = app.getFileName().toString().equals(FitsLibrary.LEGACY_APP);
             if (executable.test(python))
