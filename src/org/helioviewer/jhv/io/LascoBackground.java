@@ -40,7 +40,9 @@ import nom.tam.fits.Header;
  */
 public final class LascoBackground {
 
-    private static final String BASE_URL = "https://lasco-www.nrl.navy.mil/content/retrieve/monthly/";
+    // An AtomicReference so a check can point it at a local server; nothing else sets it.
+    private static final java.util.concurrent.atomic.AtomicReference<String> BASE =
+            new java.util.concurrent.atomic.AtomicReference<>("https://lasco-www.nrl.navy.mil/content/retrieve/monthly/");
     private static final Pattern ENTRY = Pattern.compile("([123])m_([a-z]{2})([a-z]{2})_(\\d{6})\\.fts");
     // Filenames are two-digit years over a mission that began in 1995, so the century has to be
     // decided rather than assumed; the archive holds 96 through the present.
@@ -249,8 +251,47 @@ public final class LascoBackground {
     // After a failure, do not go back to the network for every frame of a playing movie: the
     // decoders would each block on the same unreachable host. Fail fast for a while instead; the
     // uncached frames retry on their own once this passes.
-    private static final long RETRY_AFTER_MILLI = 30_000;
+    // The pause doubles with each failure in a row (30 s, 1 min, 2 min, up to 5 min) and starts over
+    // after a fetch that works (feedback #41: 752 frames waited minutes on an unreachable server).
+    private static final long RETRY_AFTER_MILLI = 30_000, RETRY_AFTER_MAX_MILLI = 300_000;
+    private static final java.util.concurrent.atomic.AtomicInteger failureStreak = new java.util.concurrent.atomic.AtomicInteger();
     private static volatile long failedUntil;
+
+    private static boolean backingOff() {
+        return System.currentTimeMillis() < failedUntil;
+    }
+
+    /**
+     * Checked again by every decoder that waited on a lock while another one fetched. Without this a
+     * fetch that took a minute to time out was repeated, a minute at a time, by each of the sixteen
+     * decoders queued behind it, before any of them reached the check in perSecond.
+     */
+    private static void requireNetwork() {
+        if (backingOff())
+            throw new Unavailable("LASCO background fetch is backing off after a failure", null);
+    }
+
+    /** Idempotent within one back-off: the lock holder notes its failure before it lets go, perSecond notes it again. */
+    private static void noteFailure() {
+        if (backingOff())
+            return;
+        long pause = Math.min(RETRY_AFTER_MAX_MILLI, RETRY_AFTER_MILLI << Math.min(failureStreak.getAndIncrement(), 4));
+        failedUntil = System.currentTimeMillis() + pause;
+    }
+
+    private static void noteSuccess() {
+        failureStreak.set(0);
+    }
+
+    /** For checks: forget a back-off, and point the fetches at a server of their own (null: the real one). */
+    static void resetForCheck(@Nullable String baseUrl) {
+        failedUntil = 0;
+        failureStreak.set(0);
+        synchronized (catalogs) {
+            catalogs.clear();
+        }
+        BASE.set(baseUrl == null ? "https://lasco-www.nrl.navy.mil/content/retrieve/monthly/" : baseUrl);
+    }
 
     // One lock per background file while it is fetched and decoded, so different files load side by
     // side and a frame whose pair is already cached never waits on another frame's fetch. This used
@@ -277,8 +318,7 @@ public final class LascoBackground {
         String key = productKey(detector, filter, polar);
         if (key == null)
             return null;
-        if (System.currentTimeMillis() < failedUntil)
-            throw new Unavailable("LASCO background fetch is backing off after a failure", null);
+        requireNetwork();
         // Two attempts. The decoders share the common pool with work that gets cancelled, and a
         // cancellation's interrupt flag can be left set on the worker that picks up a live frame
         // next, which then fails its first read with an InterruptedIOException. Clearing the flag
@@ -286,6 +326,8 @@ public final class LascoBackground {
         for (int attempt = 0; ; attempt++) {
             try {
                 return blend(key, milli, pixels, nearest);
+            } catch (Unavailable e) {
+                throw e; // another decoder's failure, already logged and timed
             } catch (Exception e) {
                 boolean interrupted = Thread.interrupted() | wasInterrupted(e);
                 if (interrupted && attempt == 0)
@@ -293,7 +335,7 @@ public final class LascoBackground {
                 // A background that cannot be fetched is not a reason to fail the frame: the layer
                 // still shows, uncorrected. But it is a reason not to remember that frame as done.
                 Log.warn("LASCO background unavailable for " + detector + " " + TimeUtils.format(milli), e);
-                failedUntil = System.currentTimeMillis() + RETRY_AFTER_MILLI;
+                noteFailure();
                 throw new Unavailable("LASCO background unavailable for " + detector, e);
             }
         }
@@ -383,8 +425,17 @@ public final class LascoBackground {
         if (cached != null)
             return cached;
 
+        requireNetwork(); // a decoder that queued on the catalog lock while another one's fetch failed
         NavigableMap<Long, String> found = new TreeMap<>();
-        String html = readIndex();
+        String html;
+        boolean fetched = false;
+        try {
+            html = readIndex();
+            fetched = true;
+        } finally {
+            if (!fetched)
+                noteFailure(); // before the lock is let go, or the next decoder in line goes to the network too
+        }
         Matcher m = ENTRY.matcher(html);
         while (m.find()) {
             String entryKey = m.group(1) + "m_" + m.group(2) + m.group(3);
@@ -396,6 +447,7 @@ public final class LascoBackground {
         }
         Log.info("LASCO background catalog " + key + ": " + found.size() + " images");
         catalogs.put(key, found);
+        noteSuccess();
         return found;
     }
 
@@ -411,7 +463,7 @@ public final class LascoBackground {
     }
 
     private static String readIndex() throws Exception {
-        try (NetClient nc = NetClient.of(URI.create(BASE_URL), true, NetClient.NetCache.CACHE)) {
+        try (NetClient nc = NetClient.of(URI.create(BASE.get()), true, NetClient.NetCache.CACHE)) {
             if (!nc.isSuccessful())
                 throw new Exception("LASCO background index not available");
             return nc.getSource().readUtf8();
@@ -433,14 +485,23 @@ public final class LascoBackground {
             }
             if (cached != null)
                 return cached.length == pixels ? cached : null;
-            return load(name, pixels);
+            requireNetwork(); // as in catalogLocked
+            boolean fetched = false;
+            try {
+                float[] data = load(name, pixels);
+                fetched = true;
+                return data;
+            } finally {
+                if (!fetched)
+                    noteFailure();
+            }
         }
     }
 
     @Nullable
     private static float[] load(String name, int pixels) throws Exception {
         float[] data;
-        try (NetClient nc = NetClient.of(URI.create(BASE_URL + name), true, NetClient.NetCache.CACHE)) {
+        try (NetClient nc = NetClient.of(URI.create(BASE.get() + name), true, NetClient.NetCache.CACHE)) {
             if (!nc.isSuccessful())
                 return null;
             try (Fits fits = new Fits(nc.getStream())) {
@@ -460,6 +521,7 @@ public final class LascoBackground {
         synchronized (images) {
             images.put(name, data);
         }
+        noteSuccess();
         Log.info("LASCO background " + name + " loaded");
         return data;
     }
