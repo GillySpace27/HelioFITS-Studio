@@ -113,7 +113,7 @@ final class FitsLibrarySettings extends JPanel {
             coreChoice.addItem(c[1]);
         coreChoice.setToolTipText("Which HelioFITS Core serves the FITS library for Use FITS and downloads. "
                 + "Automatic uses the core packaged with Studio, so a newer Studio is not held back by an older HelioFITS Cache Manager.");
-        coreChoice.addActionListener(e -> {
+        coreChoice.addActionListener(e -> { // api: none: a per-machine choice of core; a script sets HFCORE_CORE in the environment
             int i = coreChoice.getSelectedIndex();
             if (choosing || i < 0)
                 return;
