@@ -106,6 +106,7 @@ public enum Pref {
     EXPORT_RENAME_OLD_SIDECARS("export.renameOldSidecars", Type.BOOL, Scope.SHARED),
     FEEDBACK_ENDPOINT("feedback.endpoint", Type.STRING, Scope.MACHINE),
     FEEDBACK_INSTALL_ID("feedback.installId", Type.STRING, Scope.SECRET),
+    FITS_CORE("fits.core", Type.STRING, Scope.MACHINE),
     FITSCORE_CACHE_IMPORTED("fitscore.cacheImported", Type.STRING, Scope.MACHINE),
     FITSCORE_CACHE_MOVED("fitscore.cacheMoved", Type.STRING, Scope.MACHINE),
     FITSLIBRARY_AUTO_CREATED("fitslibrary.autoCreated", Type.STRING, Scope.MACHINE),

@@ -66,8 +66,10 @@ import org.json.JSONObject;
  * {@code HFCORE_CORE} or, from before the rename, {@code HELIAD_CORE} (the {@code hfcore} command, or a
  * Python with HelioFITS Core installed), then the core this Studio was packaged with
  * ({@link #studioCore}), then the Python inside an installed HelioFITS Cache Manager (or Heliad.app).
- * Studio's own core comes before the app's, so a Studio always speaks to the core it was released
- * with, whatever app is installed.
+ * By default (setting {@link #CORE_KEY} {@code auto}) Studio's own core comes before the app's, so a Studio
+ * speaks to the core it was released with, whatever app is installed; the setting can pin
+ * {@code studio} or {@code app} instead, and {@code HFCORE_CORE} wins over all three. The setting
+ * governs the core that serves the library, not {@link #runCommand}, which always runs the auto choice.
  */
 public final class FitsCoreIngest {
 
@@ -87,6 +89,7 @@ public final class FitsCoreIngest {
         return t;
     });
     private static final AtomicReference<Core> CORE = new AtomicReference<>(); // touched only on QUEUE
+    private static final AtomicReference<String> CORE_CHOICE = new AtomicReference<>(); // the setting CORE was started under
     private static final AtomicBoolean NO_CORE = new AtomicBoolean(); // looked once and found none
     /** Whether this session's core takes ingest.path's consume (pyHelioFITS schema 6); cleared at its first refusal. */
     private static final AtomicBoolean CONSUME = new AtomicBoolean(true);
@@ -342,7 +345,7 @@ public final class FitsCoreIngest {
 
     /** Whether a HelioFITS Core can be found to run a command line ({@link #runCommand}), without starting one. */
     public static boolean coreFound() {
-        return command(Path.of(System.getProperty("user.home"))) != null;
+        return command(Path.of(System.getProperty("user.home")), CORE_AUTO) != null;
     }
 
     /**
@@ -352,7 +355,7 @@ public final class FitsCoreIngest {
      * the event thread.
      */
     public static String runCommand(Duration wait, String... args) throws IOException {
-        List<String> serve = command(Path.of(System.getProperty("user.home")));
+        List<String> serve = command(Path.of(System.getProperty("user.home")), CORE_AUTO); // command-line work needs the newest core
         if (serve == null)
             throw new IOException("no HelioFITS Core was found");
         List<String> line = new ArrayList<>(serve.subList(0, serve.size() - 3)); // without --library <root> serve
@@ -400,10 +403,15 @@ public final class FitsCoreIngest {
 
     @Nullable
     private static List<String> command(Path root) {
+        return command(root, Settings.getProperty(CORE_KEY));
+    }
+
+    @Nullable
+    private static List<String> command(Path root, @Nullable String choice) {
         return command(System.getenv("HFCORE_CORE"), System.getenv("HELIAD_CORE"),
                 studioCore(System.getProperty("jpackage.app-path"), System.getProperty("os.name", "")),
                 FitsLibrary.app(), Path.of(System.getProperty("user.home")), root, p -> Files.isExecutable(p), FitsCoreIngest::moduleOf,
-                Settings.getProperty(CORE_KEY));
+                choice);
     }
 
     /** The setting that says which core serves the FITS library: {@link #CORE_AUTO}, {@link #CORE_STUDIO} or {@link #CORE_APP}. */
@@ -417,11 +425,12 @@ public final class FitsCoreIngest {
 
     /** After the core setting changed: drop the running core, so the next call starts the one now chosen. */
     public static void coreChoiceChanged() {
+        NO_CORE.set(false); // at once, so a download finishing meanwhile is not skipped
+        CONSUME.set(true); // the chosen core is asked afresh whether it takes files over
         QUEUE.execute(() -> {
             Core core = CORE.getAndSet(null);
             if (core != null)
                 core.close();
-            NO_CORE.set(false);
         });
     }
 
@@ -751,7 +760,8 @@ public final class FitsCoreIngest {
     @Nullable
     private static Core core(Path root) {
         Core core = CORE.get();
-        if (core != null && core.alive() && core.root.equals(root))
+        String choice = Settings.getProperty(CORE_KEY);
+        if (core != null && core.alive() && core.root.equals(root) && java.util.Objects.equals(CORE_CHOICE.get(), choice))
             return core;
         if (core != null)
             core.close();
@@ -770,6 +780,7 @@ public final class FitsCoreIngest {
             return null;
         }
         CORE.set(core);
+        CORE_CHOICE.set(choice);
         NO_CORE.set(false); // found after all (Settings asked again, say), so downloads go to it too
         return core;
     }

@@ -69,9 +69,9 @@ final class FitsLibrarySettings extends JPanel {
     private final JLabel core = new JLabel(" ");
     private final JLabel downloads = new JLabel(" ");
     private static final String[][] CORE_CHOICES = {
-            {FitsCoreIngest.CORE_AUTO, "Automatic (Studio's own, else the Cache Manager's)"},
+            {FitsCoreIngest.CORE_AUTO, "Automatic (Studio's own, else the HelioFITS Cache Manager's)"},
             {FitsCoreIngest.CORE_STUDIO, "Studio's own"},
-            {FitsCoreIngest.CORE_APP, "The Cache Manager's"}};
+            {FitsCoreIngest.CORE_APP, "The HelioFITS Cache Manager's"}};
     private final JComboBox<String> coreChoice = new JComboBox<>();
     private boolean choosing; // a refresh sets the box without it counting as the user's choice
     private final JButton showFolder = new JButton("Show Folder");
@@ -112,7 +112,7 @@ final class FitsLibrarySettings extends JPanel {
         for (String[] c : CORE_CHOICES)
             coreChoice.addItem(c[1]);
         coreChoice.setToolTipText("Which HelioFITS Core serves the FITS library for Use FITS and downloads. "
-                + "Automatic uses the core packaged with Studio, so a newer Studio is not held back by an older Cache Manager.");
+                + "Automatic uses the core packaged with Studio, so a newer Studio is not held back by an older HelioFITS Cache Manager.");
         coreChoice.addActionListener(e -> {
             int i = coreChoice.getSelectedIndex();
             if (choosing || i < 0)
