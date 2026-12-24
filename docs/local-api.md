@@ -13,6 +13,11 @@ exportStill, exportMovie, saveSession, saveSessionAs, exportSessionWithData) or 
 `write` command; reads and UI commands never ask). A setting from before the levels, `api.confirmDestructive=false`,
 reads as `ALL`. Both apply at once, no restart.
 
+**Writes outside Exports.** exportStill, exportMovie, timeHeightMap and regionStats write wherever their
+`path` says. When that is outside the Exports folder (`~/HFStudio/Exports`, or the one set in Settings > Storage),
+Studio asks first at every level, `ALL` included, and a timed approval does not cover it. Symlinks and `..` are
+resolved before the comparison. A path inside Exports is asked only when the level asks anyway.
+
 **Timed approval.** When the question has come up three times within two minutes, its dialog gets
 "Approve all commands for the next N minutes" (N from 1 to 240, remembered as `api.approveMinutes`, 10 at first).
 Ticked, the same caller (by its client name) is not asked again for N minutes, except for the commands that discard
