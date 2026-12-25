@@ -112,16 +112,20 @@ public final class ApiPermission {
             return false;
         try {
             return !real(Path.of(args.getString("path"))).startsWith(real(Path.of(Directories.EXPORTS.getPath())));
-        } catch (Exception e) { // a path that will not resolve is asked about, not trusted
+        } catch (java.io.IOException | java.nio.file.InvalidPathException | org.json.JSONException e) { // a path that will not resolve is asked about, not trusted
             return true;
         }
     }
 
-    /** The path with every existing part resolved; a ".." in the part not yet made counts as outside. */
+    /**
+     * The path with every existing part resolved; a ".." in the part not yet made counts as outside, and so
+     * does a dangling link (toRealPath throws). ponytail: checked once before the command runs, so a link
+     * swapped in between check and write is not caught; the caller could write the file directly anyway.
+     */
     private static Path real(Path p) throws java.io.IOException {
         Path abs = p.toAbsolutePath();
         Path have = abs;
-        while (have != null && !Files.exists(have))
+        while (have != null && !Files.exists(have, java.nio.file.LinkOption.NOFOLLOW_LINKS)) // a dangling link counts as there, and toRealPath then fails on it
             have = have.getParent();
         if (have == null)
             return abs.normalize();

@@ -200,12 +200,24 @@ public final class LocalApiCheck {
         Path elsewhere = Files.createDirectories(home.resolve("elsewhere"));
         Path link = exportsDir.resolve("out-link");
         Files.deleteIfExists(link);
-        Files.createSymbolicLink(link, elsewhere);
+        boolean links = true;
+        try {
+            Files.createSymbolicLink(link, elsewhere);
+        } catch (UnsupportedOperationException | IOException e) { // Windows without the privilege
+            links = false;
+        }
         expect("a path inside Exports is not an outside write",
                 !ApiPermission.writesOutsideExports(still, new JSONObject().put("path", exportsDir.resolve("sub/new/frame.png").toString())));
         expect("a path elsewhere is", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", elsewhere.resolve("frame.png").toString())));
         expect("so is Exports/../frame.png", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", exportsDir.resolve("../frame.png").toString())));
-        expect("so is a symlink in Exports that points out", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", link.resolve("frame.png").toString())));
+        if (links) {
+            expect("so is a symlink in Exports that points out", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", link.resolve("frame.png").toString())));
+            Path dangling = exportsDir.resolve("dangling.png");
+            Files.deleteIfExists(dangling);
+            Files.createSymbolicLink(dangling, elsewhere.resolve("not-yet.png"));
+            expect("so is a dangling link in Exports", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", dangling.toString())));
+        } else
+            System.out.println("  SKIP symlink checks: this system will not make one");
         expect("so is '..' under a folder not made yet", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", exportsDir.resolve("new/../../frame.png").toString())));
         expect("a command that writes no file is never one",
                 !ApiPermission.writesOutsideExports(org.helioviewer.jhv.gui.registry.CommandRegistry.get("zoomIn"), new JSONObject().put("path", "/tmp/x")));
