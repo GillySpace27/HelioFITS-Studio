@@ -115,6 +115,12 @@ layer pixels per screen pixel, so a picture at exactly 1:1 is not softened. The 
 what the layer stores after the stretch, not the data's own units as the blocks do. Turn it off to
 see the blocks' leftovers sampled by nearest pixel.
 
+The footprint also covers views that squeeze one direction hard, such as the outer field of
+Helioradial, where a screen pixel can span many layer pixels along the radius and only one or two
+across it. Up to 512 layer pixels go into each screen pixel; where the footprint holds more, evenly
+spaced ones are used. At the seam of a wrapped map, and where the footprint would reach more than 512
+layer pixels from its centre, the nearest pixel is drawn.
+
 A per-frame filter such as MGN or RHEF runs on the full grid first, and its output is averaged; there
 a missing pixel counts as 0, the value the filter's output gives it, rather than being left out.
 JPEG 2000 layers keep the server's own resolution levels and are not averaged; neither are

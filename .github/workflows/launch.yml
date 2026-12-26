@@ -102,6 +102,12 @@ jobs:
           done
           "$RUNNER_TEMP/footprint-venv/bin/python" -I extra/test/footprint_e2e.py check "$D"
 
+      # The same filter where Helioradial squeezes the image past 4 to 1, through the shader alone.
+      - name: Footprint filter holds in the warped views
+        run: |
+          xvfb-run -a "$RUNNER_TEMP/footprint-venv/bin/python" -I extra/test/footprint_warp_test.py | tee footprint-warp.log
+          test "${PIPESTATUS[0]}" = 0 && ! grep -q SKIP footprint-warp.log
+
       - name: Show the round trip's inputs when it fails
         if: failure()
         run: |
