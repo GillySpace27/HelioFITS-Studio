@@ -68,7 +68,8 @@ final class TrackCommands {
                 Effect.WRITE,
                 object("{\"fronts\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"Replaces the list; [] clears it, and leaving it out only reads it. "
                         + "Each: name, position_angle_deg (counterclockwise from solar north), and either onset (UTC) with speed_km_s, "
-                        + "or heights, two or more of {time, rsun} in time order, straight between them and on at the last pair's speed\"}}"),
+                        + "or heights, two or more of {time, rsun} in time order, straight between them and on at the last pair's speed. "
+                        + "selected (default false) plots its height against time in the timeline panel\"}}"),
                 out("{\"fronts\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
                 args -> {
                     if (args.has("fronts"))

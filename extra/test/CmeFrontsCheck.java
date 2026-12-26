@@ -82,6 +82,13 @@ public final class CmeFrontsCheck {
             expect("and the tracked front's own time when one is", CMETracker.markerTime(1234) != 1234);
             CMETracker.cancel();
 
+            CmeFronts.set(new JSONArray("[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"selected\":true},{\"name\":\"b\",\"position_angle_deg\":2,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5}]"));
+            expect("selected is per front, and off unless asked", CmeFronts.isSelected("a") && !CmeFronts.isSelected("b"));
+            CmeFronts.toggleSelected("b");
+            CmeFronts.toggleSelected("a");
+            expect("selecting one leaves the other alone", !CmeFronts.isSelected("a") && CmeFronts.isSelected("b"));
+            expect("the selection reads back", CmeFronts.toJson().getJSONObject(1).getBoolean("selected"));
+
             CmeFronts.set(new JSONArray());
             expect("an empty list clears them", CmeFronts.get().isEmpty());
         });

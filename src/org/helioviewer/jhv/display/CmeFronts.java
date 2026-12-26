@@ -18,6 +18,7 @@ import org.json.JSONObject;
  * position angle and a plane-of-sky height for any time: either straight out at one speed from an
  * onset, as the catalogues give it, or through measured heights, straight between them and on at
  * the outermost pair's speed past the last. They never drive the view; only the tracked front does.
+ * A selected front also has its height plotted in the timeline panel (CmeHeightTimelineLayer).
  */
 public final class CmeFronts {
 
@@ -41,7 +42,7 @@ public final class CmeFronts {
         }
 
         JSONObject toJson() {
-            JSONObject jo = new JSONObject().put("name", name).put("position_angle_deg", angleDeg);
+            JSONObject jo = new JSONObject().put("name", name).put("position_angle_deg", angleDeg).put("selected", isSelected(name));
             if (heights.size() == 1)
                 return jo.put("onset", TimeUtils.format(heights.getFirst().milli)).put("speed_km_s", speedKmSec);
             JSONArray ja = new JSONArray();
@@ -52,6 +53,8 @@ public final class CmeFronts {
     }
 
     private static final List<Front> fronts = new ArrayList<>();
+    private static final Set<String> selected = new HashSet<>();
+    private static final List<Runnable> listeners = new ArrayList<>();
 
     private CmeFronts() {}
 
@@ -59,10 +62,30 @@ public final class CmeFronts {
         return List.copyOf(fronts);
     }
 
+    public static boolean isSelected(String name) {
+        return selected.contains(name);
+    }
+
+    public static void toggleSelected(String name) {
+        if (!selected.remove(name))
+            selected.add(name);
+        changed();
+    }
+
+    /** Told on the EDT when the list or the selection changes. */
+    public static void onChange(Runnable r) {
+        listeners.add(r);
+    }
+
+    private static void changed() {
+        listeners.forEach(Runnable::run);
+        DisplayController.display();
+    }
+
     /** Replaces the whole list, or throws IllegalArgumentException saying what is wrong and changes nothing. */
     public static void set(JSONArray ja) {
         List<Front> parsed = new ArrayList<>();
-        Set<String> names = new HashSet<>();
+        Set<String> names = new HashSet<>(), picked = new HashSet<>();
         for (int i = 0; i < ja.length(); i++) {
             Front f;
             try {
@@ -73,10 +96,14 @@ public final class CmeFronts {
             if (!names.add(f.name))
                 throw new IllegalArgumentException("two fronts are named '" + f.name + "'");
             parsed.add(f);
+            if (ja.getJSONObject(i).optBoolean("selected"))
+                picked.add(f.name);
         }
         fronts.clear();
         fronts.addAll(parsed);
-        DisplayController.display();
+        selected.clear();
+        selected.addAll(picked);
+        changed();
     }
 
     public static JSONArray toJson() {
