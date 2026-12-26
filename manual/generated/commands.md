@@ -595,7 +595,7 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Track a comet along its ephemeris: jump to where it enters the field, switch to Helioradial and animate the radial scaling to follow it
   - Arguments: `mode`, `designation`
   - `cometTrack`
-* - Stop tracking a CME or comet; with restore, put the warp (lambda) and crop back as they were before it started, as the palette's Cancel does
+* - Stop tracking a CME or comet; with restore, put the warp (lambda), the crop and a pinned view back as they were before it started, as the palette's Cancel does
   - Arguments: `restore`
   - `trackStop`
 * - Whether a CME or comet is being tracked, and where its front is now

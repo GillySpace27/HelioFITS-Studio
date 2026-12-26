@@ -115,10 +115,11 @@ final class ProjectionPaletteContent {
             return;
         syncingFromTracker = true;
         try {
-            if (CMETracker.getMode() == CMETracker.Mode.WARP) {
+            if (CMETracker.getMode() != CMETracker.Mode.CROP) {
                 warpLambdaSlider.setValue(warpLambdaToSlider(Display.getWarpLambda()));
                 warpLambdaValue.setText(String.format("%.3f", Display.getWarpLambda()));
-            } else {
+            }
+            if (CMETracker.getMode() != CMETracker.Mode.WARP) {
                 double radius = Display.getWarpOuterRadius();
                 int t = cropRadiusToSlider(radius, Math.max(ImageLayers.getLargestRadialSize(), 2));
                 warpCropSlider.setValue(t);

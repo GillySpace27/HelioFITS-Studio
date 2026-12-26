@@ -3497,11 +3497,12 @@
         "type": "object",
         "properties": {
           "mode": {
-            "description": "warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front",
+            "description": "warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front; pin: move the view with the target at the zoom you have, with no warp. The frame and view stay as they are when the target is in the field and the projection is linear (Orthographic, HPC, or Helioradial at lambda 1); otherwise it jumps to the start, switches to Orthographic, or both, and centres the target. Zooming then goes about the target, and cameraPan moves where it is held",
             "type": "string",
             "enum": [
               "warp",
-              "crop"
+              "crop",
+              "pin"
             ]
           },
           "speed_km_s": {
@@ -3570,11 +3571,12 @@
         "type": "object",
         "properties": {
           "mode": {
-            "description": "warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front",
+            "description": "warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front; pin: move the view with the target at the zoom you have, with no warp. The frame and view stay as they are when the target is in the field and the projection is linear (Orthographic, HPC, or Helioradial at lambda 1); otherwise it jumps to the start, switches to Orthographic, or both, and centres the target. Zooming then goes about the target, and cameraPan moves where it is held",
             "type": "string",
             "enum": [
               "warp",
-              "crop"
+              "crop",
+              "pin"
             ]
           },
           "designation": {
@@ -3607,7 +3609,7 @@
         "required": []
       },
       "name": "trackStop",
-      "description": "Stop tracking a CME or comet; with restore, put the warp (lambda) and crop back as they were before it started, as the palette's Cancel does",
+      "description": "Stop tracking a CME or comet; with restore, put the warp (lambda), the crop and a pinned view back as they were before it started, as the palette's Cancel does",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false

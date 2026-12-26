@@ -5,6 +5,9 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 
 ## HelioFITS Studio 0.9.5 (unreleased)
 
+### New
+- Track CME and Track Comet have a third way to follow a target, Track (Pin): the view moves with it at a fixed zoom, with no warp, so it stays where you framed it on screen and in exports while it evolves. Warp and Crop are unchanged. [docs: manual/views.md]
+
 ### Fixed
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer. [docs: none]
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror. [docs: none]
