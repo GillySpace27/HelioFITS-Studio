@@ -54,6 +54,10 @@ jobs:
       - name: Run the checks
         run: xvfb-run -a ant test
 
+      # The one library whose build could be wrong without failing: see how close it is to x86_64.
+      - name: SPICE against the x86_64 numbers
+        run: cat extra/test-classes/logs/SpiceReferenceCheck.log
+
       - name: Prove the decoder actually ran
         run: |
           CP="bin:extra/test-classes:resources:$(find lib -name '*.jar' | tr '\n' ':')"
