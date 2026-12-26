@@ -58,7 +58,7 @@ release is cut. Older builds stay on the repository's `/releases` page, which is
 the way back to a previous one. GitHub Pages is case-sensitive, so `/jhv` and `/JHV` are separate paths;
 both exist and both were fixed. Only ever hand out the lowercase form.
 
-Eight assets, six from `publish` on the Mac and two added by CI. A ninth, `HFStudio-<version>-parity.json` (step 5b), was appended later and is also attached by `publish`. Their names are
+Nine assets, six from `publish` on the Mac and three added by CI. A tenth, `HFStudio-<version>-parity.json` (step 5b), was appended later and is also attached by `publish`. Their names are
 listed once, in **`release/assets.txt`** (`<pattern> local|ci`, `{v}` for the
 version); `publish`, the tracker and `package.yml` read that file, and rows are
 only ever appended:
@@ -88,6 +88,11 @@ only ever appended:
   warn on first run (More info, Run anyway; no admin needed: it is an
   app-image, not an installer). CI draws in software. A few people have run
   the Windows package; nobody has used the Linux one on real hardware yet.
+- `HFStudio-<version>-linux-arm64.tar.gz`: the same for ARM64 (aarch64) Linux, from
+  0.9.5 on, built and started by `.github/workflows/linux-arm64.yml` (which
+  `package.yml` calls) on GitHub's ARM machine. Its libraries are put together
+  during the build from pinned downloads (`extra/linux-arm64/README.md`). The
+  attach job waits for it too: if it fails, no CI package is attached.
 - `HFStudio-Guide.pdf` / `.md`: the field guide, generated from
   `guide_content.json` + `guide_assets/`.
 - `fabric_suvi.json.gz`: demo point cloud, opened from the Point Cloud layer.
@@ -543,9 +548,9 @@ gh release view "v$(cat ../VERSION)" --repo GillySpace27/HelioFITS-Studio \
 ```
 
 Every asset's `updatedAt` should be from this run. An asset with an older date
-was not replaced, which is the exact failure logged for 2026-07-14 below. Eight
-assets once CI has finished (seven if no Intel dmg was built); two fewer means
-the Windows and Linux packages are missing, and the `package` run for the tag
+was not replaced, which is the exact failure logged for 2026-07-14 below. Nine
+assets once CI has finished (eight if no Intel dmg was built); three fewer means
+the Windows and both Linux packages are missing, and the `package` run for the tag
 says why.
 
 `release/ship.sh confirm` does this wait (30 minutes at most) and then runs the tracker,

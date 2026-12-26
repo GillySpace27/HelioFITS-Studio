@@ -60,7 +60,8 @@ runs:
       run: |
         ant -q natives   # not in git (build.xml)
         mkdir -p natives
-        unzip -j -o lib/jhv/jhv-natives-linux.jar 'jhv/linux-amd64/*' -d natives
+        if [ "$(uname -m)" = aarch64 ]; then J=linux-arm64 D=linux-arm64; else J=linux D=linux-amd64; fi
+        unzip -j -o "lib/jhv/jhv-natives-$J.jar" "jhv/$D/*" -d natives
         ls -l natives
         echo "LD_LIBRARY_PATH=$PWD/natives" >> "$GITHUB_ENV"
 

@@ -150,7 +150,22 @@
             </fail>
         </sequential>
     </macrodef>
-    <target name="natives" description="fetch the Windows and Linux natives jars that are not in git">
+    <!-- ARM64 Linux has no jar on that release: extra/linux-arm64/build_natives.py puts it together
+         from pinned downloads, on that platform only, and again when a pin changes. -->
+    <condition property="natives.arm64.wanted">
+        <and>
+            <os name="Linux" arch="aarch64"/>
+            <not><uptodate targetfile="lib/jhv/jhv-natives-linux-arm64.jar">
+                <srcfiles dir="extra" includes="linux-arm64/natives.json,linux-arm64/build_natives.py,ffmpeg/ffmpeg.json"/>
+            </uptodate></not>
+        </and>
+    </condition>
+    <target name="natives-linux-arm64" if="natives.arm64.wanted">
+        <exec executable="python3" failonerror="true">
+            <arg value="extra/linux-arm64/build_natives.py"/>
+        </exec>
+    </target>
+    <target name="natives" depends="natives-linux-arm64" description="fetch the Windows and Linux natives jars that are not in git">
         <fetch-native name="jhv-natives-windows.jar" sha256="d67351f5c497d12766741450fa281bc3160c205cbfa210aa7d2af7f027caac82"/>
         <fetch-native name="jhv-natives-linux.jar" sha256="32c3a87718e2c3225a02e2e460fc1690a9b073d470f845ba51af510206484ce8"/>
     </target>

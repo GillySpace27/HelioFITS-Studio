@@ -89,3 +89,21 @@ Archive SHA-256:
   232c44b96c3e553c5e57311fad22eb5f8feaee7246ebc68310c9ea53bcca4a52
 Executable SHA-256:
   ca0b5de80e63e70dae9679fed716815d92d9ab52b3ba4e20295cadc00e35d90c
+
+linux-arm64
+-----------
+Provider: BtbN
+Version: n9.0.1-11-ge47273f4d9-20260831
+FFmpeg revision: e47273f4d9227152dcbf543cebaf9e2430ddbcc4
+FFmpeg source:
+  https://github.com/FFmpeg/FFmpeg/tree/e47273f4d9227152dcbf543cebaf9e2430ddbcc4
+Published build recipes:
+  https://github.com/BtbN/FFmpeg-Builds/tree/8267213e26c1031621e6e1210fe3aa4867214f6a
+Build information:
+  https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-08-31-13-27
+Binary archive:
+  https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-31-13-27/ffmpeg-n9.0.1-11-ge47273f4d9-linuxarm64-gpl-9.0.tar.xz
+Archive SHA-256:
+  e2dd447c8a47849c5812d87e54a47b20ae0f3603d38989440f4a5fe1af8755b1
+Executable SHA-256:
+  b29645560116ab4934c077ac1d2daf570078a0edd034c0b89654151463e200cf

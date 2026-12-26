@@ -4,6 +4,9 @@
 
 ## HelioFITS Studio 0.9.5 (unreleased)
 
+### New
+- Linux: a package for ARM64 (aarch64) machines, HFStudio-<version>-linux-arm64.tar.gz, with its own Java like the others. It is checked on an ARM machine without a graphics card and has not been used on a desktop yet.
+
 ### Fixed
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer.
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror.

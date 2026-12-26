@@ -180,6 +180,7 @@ skipped_step() { # skipped_step <name> <reason>: a skip is a failure under CHECK
 unittests() {
     "$PY" -m unittest discover -s extra/ffmpeg &&
         "$PY" -m unittest discover -s extra/angle &&
+        "$PY" -m unittest discover -s extra/linux-arm64 &&
         "$PY" -m unittest discover -s extra/licenses &&
         "$PY" -m unittest discover -s extra/samp -p 'test_*.py' &&
         { [ ! -f extra/test/test_release_assets.py ] || "$PY" extra/test/test_release_assets.py; } &&

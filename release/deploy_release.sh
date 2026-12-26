@@ -160,12 +160,12 @@ $INTEL_INSTALL
 **Windows and Linux (early):** download **$TOP-windows.zip** or **$TOP-linux.tar.gz**. Each carries
 its own Java and needs no installer and no administrator rights. On Windows, right-click the zip,
 choose Extract All (it will not start from inside the zip), then run \`HFStudio\HFStudio.exe\`; on
-Linux, untar and run \`HFStudio/bin/HFStudio\`. Linux is x86_64 (64-bit Intel and AMD) only: on an ARM64 (aarch64) machine the launcher stops with \"Exec format error\"; an ARM64 package is planned. The Windows build
+Linux, untar and run \`HFStudio/bin/HFStudio\`. On an ARM64 (aarch64) Linux machine take **$TOP-linux-arm64.tar.gz** instead. The Windows build
 is code-signed, but Windows SmartScreen may still say it "protected your PC" until the signing certificate builds reputation; if so, choose More info, then Run anyway.
-Our build service adds these two to this page about ten minutes after it is published, and only
-once each has been started, drawn an image and decoded a JPEG 2000 file on a Windows and a Linux
-machine without a graphics card. A few people have used the Windows package; nobody has tried the
-Linux one on a real machine yet, so please tell us how it goes, and how it breaks if it does.
+Our build service adds these three to this page about ten minutes after it is published, and only
+once each has been started, drawn an image and decoded a JPEG 2000 file on a Windows, a Linux and an
+ARM64 Linux machine without a graphics card. A few people have used the Windows package; nobody has tried
+either Linux one on a real machine yet, so please tell us how it goes, and how it breaks if it does.
 
 The full walkthrough is the **${PDF##*/}** asset on this release (also as \`.md\`).
 
@@ -173,7 +173,7 @@ The full walkthrough is the **${PDF##*/}** asset on this release (also as \`.md\
 - \`$TOP.dmg\`: macOS app, Apple Silicon (signed + notarized, embedded Java; sha256 below)
 $INTEL_FILE
 - \`$TOP.zip\`: any system with your own Java 25 installed (sha256 below)
-- \`$TOP-windows.zip\` / \`$TOP-linux.tar.gz\`: Windows and Linux, embedded Java, added by the build service (sha256 appended below when they land)
+- \`$TOP-windows.zip\` / \`$TOP-linux.tar.gz\` / \`$TOP-linux-arm64.tar.gz\`: Windows, Linux and ARM64 Linux, embedded Java, added by the build service (sha256 appended below when they land)
 - \`${PDF##*/}\` / \`.md\`: the field guide (updated independently of the binary)
 - \`fabric_suvi.json.gz\`: demo point cloud; Open… it in the Point Cloud layer
 

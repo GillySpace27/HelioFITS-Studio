@@ -189,6 +189,18 @@ class UpdateFFmpegTest(unittest.TestCase):
             self.manifest["builds"]["linux-amd64"]["binary_sha256"],
         )
 
+    def test_linux_arm64_record_survives_an_update_and_is_in_the_notice(self):
+        arm = dict(self.manifest["builds"]["linux-amd64"], version="9.0.1-arm")
+        previous = copy.deepcopy(self.manifest)
+        previous["builds"][updater.LINUX_ARM64] = arm
+        discovered = copy.deepcopy(self.manifest)
+        updater.reuse_recorded_hashes(discovered, previous)
+        self.assertEqual(discovered["builds"][updater.LINUX_ARM64], arm)
+        updater.update(self.root, discovered)
+        self.assertIn("linux-arm64\n-----------\n", self.notice.read_text())
+        self.assertIn("9.0.1-arm", self.notice.read_text())
+        self.assertEqual(updater.load_manifest(self.record), discovered)
+
     def test_refuses_downgrade(self):
         discovered = copy.deepcopy(self.manifest)
         for version in ("8.1.2", "9.0"):
