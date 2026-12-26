@@ -16,6 +16,67 @@ These are the app's own tours, written out. To take one in the app, with each co
 8. **Record a movie.** The red dot records the view as a movie; click it again to stop. Under Playback and Recording in the sidebar, choose One loop, Screenshot or Unlimited, and the output size. Files are saved in the Exports folder inside the HFStudio folder in your home folder.
 9. **Getting help.** The Help menu in the menu bar holds the Interaction Guide, which lists the mouse and keyboard shortcuts, and the User Manual. Help > Tours runs this tour again and lists the others.
 
+## Make a movie of an event
+
+1. **Set the dates.** Start with when it happened. Type the start and end into these two fields, in UTC, or click a field's calendar. The span buttons on the left keep the start and move the end. Leave some quiet time before the event, so the change is plain when it comes.
+2. **Choose the time step.** Match the step to the event: short for a flare, longer for a CME that takes hours to cross the field. The line below shows the time span and how long the movie will run at the current play rate, before anything downloads.
+3. **Add the images.** New Layer opens on these dates. On the HV (JPEG 2000) tab pick a dataset, for example SDO/AIA 171 for the disk or SOHO/LASCO C2 for the corona, and click Add. This needs a network connection. These images are fast but 8-bit; the VSO (FITS) and Direct (FITS) tabs have the full-depth files.
+4. **Let it arrive, then play.** The spinner at the bottom left turns into a check mark once everything has landed. Then press Play and look for the first and last frames worth keeping.
+5. **Cut to the event.** Step to the first frame you want and choose Movie > Trim Start Here (I). Step to the last one and choose Trim End Here (O). Playback and the recording then cover only that part. Movie > Reset Trim brings the rest back.
+6. **Frame it.** Scroll to zoom in on the event, and use Pan on the toolbar to centre it. For a region on the disk, turn on Track, also on the toolbar, so the region stays put as the Sun turns.
+7. **Set the output.** Set Record to One loop and choose the aspect and the long side. Frame, beside the Record choices, outlines on the canvas what the file will hold. The Share anywhere preset plays in every player, browser and slide deck.
+8. **Record it.** Click the red dot. It records the trimmed movie once through and stops by itself.
+9. **Find the file.** File > Open Exports Folder shows the movie. File > Save Session keeps the scene, so you can change something and record it again.
+
+## Disk, corona and heliosphere in one picture
+
+1. **Start from a ready-made one.** Help > Open Demo Scene holds one moment, 2025-08-14 near 09:00 UTC, seen by SDO/AIA, Proba-3 ASPIICS, SOHO/LASCO C2 and C3, and PUNCH. Nothing downloads. It starts a new session, and asks first if there are layers to lose.
+2. **Or load your own date.** Set the time range above, then add one layer for each distance: AIA for the disk, a coronagraph for the corona, PUNCH for the heliosphere. The HV (JPEG 2000) tab has AIA and LASCO; the Direct (FITS) tab has ASPIICS, LASCO C2 and C3, and PUNCH.
+3. **Stack them outward.** Rows are drawn from the top down, so a row covers the ones above it. Keep the disk first and the widest field last, as the demo scene does. Drag a row by its grip to move it. The radio button marks the layer that sets the clock; the others show their nearest frame.
+4. **Switch to Helioradial.** On one plain scale the Sun is a dot in the middle of PUNCH's field. Open Projection, on the toolbar or in its More menu, and choose Helioradial, which stretches distance from the Sun so every layer gets room. The disk itself is not warped.
+5. **Share out the space.** Warp sets the stretch. Move it right to give the inner corona more of the picture, left to give the outer field more. All the way left is no stretch at all.
+6. **Choose the outer edge.** Crop cuts the picture to a disc of the radius you pick, in solar radii, and fills the view with it. All the way left shows everything that is loaded.
+7. **Make the layers match.** Select a layer to change it. RHEF, in its Filter list, evens out the steep fade with height. One Color table on every white-light layer makes them read as one corona. Mask, under Geometry, trims a layer to a ring, to hide an occulter's edge.
+8. **Show the distances.** A stretched picture needs a ruler. Open Grid, on the toolbar or in its More menu: the radial grid's rings mark distance from the Sun, and line and label opacity are set separately, so the lines can be faint and the numbers clear.
+9. **Keep the scene.** File > Save Session writes the whole arrangement to one file. To turn it into a figure, take Help > Tours > Make a figure for a paper.
+
+## Follow a CME and measure its speed
+
+1. **Start before the eruption.** Set the start an hour or so before the CME appears and the end after it has left the field. If you do not know when it was, set the whole day: the catalogue in a later step lists the times.
+2. **Load a coronagraph as FITS.** In New Layer, open the Direct (FITS) tab and click LASCO C2 (NRL) or LASCO C3 (NRL). Take FITS rather than JPEG 2000, because the measurement reads the values in the files. The images and the CME catalogue both need a network connection.
+3. **Find the CME.** Layers > Find CMEs to Track lists the CACTus events in the loaded movie: onset, speed, width and position angle (PA). Click a row to highlight that CME on the picture, and note its PA. The catalogue is made by software, so it can miss a CME or split one in two.
+4. **Hold the front still.** With the CME selected, press Track (Warp) or Track (Crop). Both jump to its onset and switch to Helioradial. Warp changes the stretch so the front stays at one radius on the screen; Crop widens the field to follow it, like zooming out.
+5. **See if it stays put.** Press Play. Tracking moves at the catalogue's one constant speed, so a front that drifts off its place was moving differently: speeding up, slowing down, or at another speed. Cancel, in the Track CME panel, stops tracking and puts the view back.
+6. **Pick the layer to measure.** The next step measures the layer whose radio button is on. Turn it on for the coronagraph, and wait until all its frames have downloaded.
+7. **Draw height against time.** Choose Layers > Time-Height Map. Enter a narrow range of position angle around the CME's PA, counted counter-clockwise from solar north, and the heights the coronagraph sees, then press Build. Set Grey to Each height / its median, and the CME shows as a slanted streak.
+8. **Fit the speed.** Click along the front edge of the streak; a right-click takes back the last point. Fit line gives a speed, and Fit parabola gives a speed and an acceleration. Use more points than the fit needs, or there is no 1-sigma uncertainty.
+9. **Know what the number means.** This is the speed in the plane of the sky. A CME aimed partly toward or away from you is usually faster than it looks. The 1-sigma covers the scatter of your clicks, not your choice of edge, so measure again with another wedge. PNG, FITS and CSV save the map.
+
+## Compare two wavelengths or instruments
+
+1. **Get two layers.** New Layer adds them. On the HV (JPEG 2000) tab you can pick two at once, for example AIA 171 and AIA 193, by holding Cmd (Ctrl elsewhere). With no network, Help > Open Demo Scene starts a new session with both, and LASCO, ASPIICS and PUNCH too.
+2. **Check the times.** Two instruments rarely take a picture at the same moment. The radio button marks the layer that sets the clock, and the other shows its nearest frame. Compare the times in the list before you trust a difference.
+3. **Pick A and B.** Open Compare, on the toolbar or in its More menu, and choose the two layers as A and B. Neither layer is changed, and Off goes back to the ordinary view.
+4. **Blink to see what moved.** Blink shows A, then B, over and over, at the rate you set. It is the quickest way to spot small shifts, new loops or a layer that is not lined up.
+5. **Swipe to match features.** Swipe puts A on one side of a divider and B on the other. Move the divider across a loop or a streamer to see where it goes in the other image.
+6. **Subtract, when it is fair.** Difference shows A minus B in the files' own units. It needs two FITS layers from the same instrument, in the same unit, with no filter on. When it cannot be drawn, the palette says why.
+7. **Or look side by side.** Multiview gives each shown layer a view of its own. Set Compare to Off first, and hide the layers you do not need with their checkboxes.
+8. **Set the brightness fairly.** Color and Levels belong to each layer. For the same channel at two times, use the same settings on both, or a change of setting looks like a change on the Sun. Two wavelengths respond to different temperatures, so brighter in one does not mean more plasma.
+9. **Put a number on it.** Layers > Measure Region gives the mean, median and other statistics of one patch in every frame. It reads FITS files, for the layer whose radio button is on. It remembers the region, so you can measure the second layer over the same patch.
+
+## Make a figure for a paper
+
+1. **Choose the frame.** Step to the frame that shows it best with the arrows beside Play. When the tour starts on an empty canvas it loads the bundled SDO/AIA 171 sample, so there is a picture to try.
+2. **Colour and brightness.** Color picks the table, and Levels, under Intensity, sets the brightness window. The button beside Color draws the table along the bottom of the view; it carries no numbers. If RHEF is on, say so in the caption: it is a visualization, not a calibrated radiance.
+3. **Show the scale.** Open Grid, on the toolbar or in its More menu, for the coordinate grid and the solar limb. Fade the lines and keep the labels, so the scale can be read without covering the data.
+4. **Time and background.** The time is drawn at the top left. Its row is Timestamp, under Overlays in the left sidebar, where you can move it, resize it, and add the projection, the filter or a credit line. View > Use White Background suits a printed page.
+5. **Set the size.** Set Record to Screenshot, then choose the aspect and the pixels on the long side for the size it will be printed. Frame, beside the Record choices, outlines on the canvas what the file will hold.
+6. **Write the picture.** The red dot now writes one 16-bit PNG to the Exports folder inside the HFStudio folder in your home folder. A .hfrec file beside it records the data, the settings and the build that made it.
+7. **Get the methods text.** File > Open Export Record reads that .hfrec file back as a report. When HelioFITS Core is on this computer it can also copy a methods paragraph or LaTeX, or save a Python script.
+8. **Name the data.** File > Copy Provenance puts the program, its build and each layer's data source on the clipboard, for the caption. Check each mission's own rules for how to credit it.
+9. **More than one panel.** For several panels, choose Movie > Save View to Study at each view. Managers > Study Manager then lists them, and Export set writes every panel in one go.
+10. **Keep it for the referee.** File > Save Session keeps the scene behind the figure. When a change is asked for, open it, make the change and export again.
+
 ## Loading data
 
 1. **New Layer.** New Layer adds an image layer. Pick a format at the top of its menu: JPEG 2000 for Helioviewer's fast, streamed 8-bit images; FITS (VSO) for calibrated files at full bit depth through the Virtual Solar Observatory; or FITS (native) for a mission's own archive, such as PUNCH, Solar Orbiter, Proba-3 ASPIICS, MLSO or LASCO.

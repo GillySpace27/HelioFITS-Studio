@@ -1,0 +1,58 @@
+{
+  "title": "Make a figure for a paper",
+  "sample": true,
+  "steps": [
+    {
+      "target": "transport",
+      "title": "Choose the frame",
+      "body": "Step to the frame that shows it best with the arrows beside Play. When the tour starts on an empty canvas it loads the bundled SDO/AIA 171 sample, so there is a picture to try."
+    },
+    {
+      "target": "imageLayersOptions",
+      "action": "showImageLayers",
+      "title": "Colour and brightness",
+      "body": "Color picks the table, and Levels, under Intensity, sets the brightness window. The button beside Color draws the table along the bottom of the view; it carries no numbers. If RHEF is on, say so in the caption: it is a visualization, not a calibrated radiance."
+    },
+    {
+      "target": "grid",
+      "title": "Show the scale",
+      "body": "Open Grid, on the toolbar or in its More menu, for the coordinate grid and the solar limb. Fade the lines and keep the labels, so the scale can be read without covering the data."
+    },
+    {
+      "target": "imageCanvas",
+      "title": "Time and background",
+      "body": "The time is drawn at the top left. Its row is Timestamp, under Overlays in the left sidebar, where you can move it, resize it, and add the projection, the filter or a credit line. View > Use White Background suits a printed page."
+    },
+    {
+      "target": "playbackOptions",
+      "action": "showPlayback",
+      "title": "Set the size",
+      "body": "Set Record to Screenshot, then choose the aspect and the pixels on the long side for the size it will be printed. Frame, beside the Record choices, outlines on the canvas what the file will hold."
+    },
+    {
+      "target": "transportRecord",
+      "title": "Write the picture",
+      "body": "The red dot now writes one 16-bit PNG to the Exports folder inside the HFStudio folder in your home folder. A .hfrec file beside it records the data, the settings and the build that made it."
+    },
+    {
+      "target": "openExportRecord",
+      "title": "Get the methods text",
+      "body": "File > Open Export Record reads that .hfrec file back as a report. When HelioFITS Core is on this computer it can also copy a methods paragraph or LaTeX, or save a Python script."
+    },
+    {
+      "target": "copyProvenance",
+      "title": "Name the data",
+      "body": "File > Copy Provenance puts the program, its build and each layer's data source on the clipboard, for the caption. Check each mission's own rules for how to credit it."
+    },
+    {
+      "target": "studySaveView",
+      "title": "More than one panel",
+      "body": "For several panels, choose Movie > Save View to Study at each view. Managers > Study Manager then lists them, and Export set writes every panel in one go."
+    },
+    {
+      "target": "saveSession",
+      "title": "Keep it for the referee",
+      "body": "File > Save Session keeps the scene behind the figure. When a change is asked for, open it, make the change and export again."
+    }
+  ]
+}

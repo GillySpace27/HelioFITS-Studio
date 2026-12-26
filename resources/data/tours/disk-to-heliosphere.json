@@ -1,0 +1,55 @@
+{
+  "title": "Disk, corona and heliosphere in one picture",
+  "steps": [
+    {
+      "target": "openDemo",
+      "title": "Start from a ready-made one",
+      "body": "Help > Open Demo Scene holds one moment, 2025-08-14 near 09:00 UTC, seen by SDO/AIA, Proba-3 ASPIICS, SOHO/LASCO C2 and C3, and PUNCH. Nothing downloads. It starts a new session, and asks first if there are layers to lose."
+    },
+    {
+      "target": "imageLayersNew",
+      "action": "showImageLayers",
+      "title": "Or load your own date",
+      "body": "Set the time range above, then add one layer for each distance: AIA for the disk, a coronagraph for the corona, PUNCH for the heliosphere. The HV (JPEG 2000) tab has AIA and LASCO; the Direct (FITS) tab has ASPIICS, LASCO C2 and C3, and PUNCH."
+    },
+    {
+      "target": "imageLayersList",
+      "action": "showImageLayers",
+      "title": "Stack them outward",
+      "body": "Rows are drawn from the top down, so a row covers the ones above it. Keep the disk first and the widest field last, as the demo scene does. Drag a row by its grip to move it. The radio button marks the layer that sets the clock; the others show their nearest frame."
+    },
+    {
+      "target": "projection",
+      "title": "Switch to Helioradial",
+      "body": "On one plain scale the Sun is a dot in the middle of PUNCH's field. Open Projection, on the toolbar or in its More menu, and choose Helioradial, which stretches distance from the Sun so every layer gets room. The disk itself is not warped."
+    },
+    {
+      "target": "projectionWarp",
+      "action": "showProjection",
+      "title": "Share out the space",
+      "body": "Warp sets the stretch. Move it right to give the inner corona more of the picture, left to give the outer field more. All the way left is no stretch at all."
+    },
+    {
+      "target": "projectionCrop",
+      "action": "showProjection",
+      "title": "Choose the outer edge",
+      "body": "Crop cuts the picture to a disc of the radius you pick, in solar radii, and fills the view with it. All the way left shows everything that is loaded."
+    },
+    {
+      "target": "imageLayersOptions",
+      "action": "showImageLayers",
+      "title": "Make the layers match",
+      "body": "Select a layer to change it. RHEF, in its Filter list, evens out the steep fade with height. One Color table on every white-light layer makes them read as one corona. Mask, under Geometry, trims a layer to a ring, to hide an occulter's edge."
+    },
+    {
+      "target": "grid",
+      "title": "Show the distances",
+      "body": "A stretched picture needs a ruler. Open Grid, on the toolbar or in its More menu: the radial grid's rings mark distance from the Sun, and line and label opacity are set separately, so the lines can be faint and the numbers clear."
+    },
+    {
+      "target": "saveSession",
+      "title": "Keep the scene",
+      "body": "File > Save Session writes the whole arrangement to one file. To turn it into a figure, take Help > Tours > Make a figure for a paper."
+    }
+  ]
+}
