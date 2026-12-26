@@ -9,7 +9,8 @@ library shared with HelioFITS Core.
 
 This manual is for version {{ release }}. It is built from the same files the app reads
 (its menus, tours, tips and changelog), so where it lists a command or a tour step it says what the
-app says. To go on with a scene in Python, see {doc}`from-studio-to-python`. HelioFITS Studio is an unofficial fork, maintained at
+app says. To go on with a scene in Python, see {doc}`from-studio-to-python`. HelioFITS Studio is an
+unofficial fork, maintained at
 [github.com/GillySpace27/HelioFITS-Studio](https://github.com/GillySpace27/HelioFITS-Studio).
 
 ```{toctree}

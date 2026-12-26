@@ -123,7 +123,8 @@ Every command in {doc}`generated/commands` that has an id is a method, spelled e
 [pyHelioFITS notebooks](https://github.com/GillySpace27/pyHelioFITS/tree/main/notebooks) step through
 a movie, sweep filters and projections, fill a gap in a dataset's cadence, export at several sizes,
 follow a CME over a list of events, and replay a figure from its record.
-[docs/local-api.md](../docs/local-api.md) describes the connection itself.
+[docs/local-api.md](https://github.com/GillySpace27/HelioFITS-Studio/blob/master/docs/local-api.md)
+describes the connection itself.
 
 The same package has `pyheliofits.core`, for finding solar data and keeping it in the library Studio
 reads, and `heliofits-mcp`, for an AI assistant.
