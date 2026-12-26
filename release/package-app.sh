@@ -2,7 +2,7 @@
 # Package HelioFITS Studio for Windows or Linux with its own Java, so nobody has to install anything:
 # the counterpart of what `deploy_release.sh notarize` builds for the Mac.
 #
-#   release/package-app.sh windows|linux|macos-x64 [image|archive]     (run from the repository root, after `ant jar`)
+#   release/package-app.sh windows|linux|linux-arm64|macos-x64 [image|archive]     (run from the repository root, after `ant jar`)
 #
 # With no second argument it builds the app-image and archives it. `image` stops before the archive
 # and `archive` archives the pkg-out/HFStudio already there (it needs only VERSION and this
@@ -13,6 +13,7 @@
 # platform tiles recognise it:
 #   HFStudio-<version>-windows.zip     unzip anywhere, run HFStudio\HFStudio.exe
 #   HFStudio-<version>-linux.tar.gz    untar anywhere, run HFStudio/bin/HFStudio
+#   HFStudio-<version>-linux-arm64.tar.gz    the same for ARM64 (aarch64) Linux, built on that platform
 # An app-image rather than an installer: no WiX toolchain, no admin rights, nothing to uninstall.
 # macos-x64 builds an UNSIGNED pkg-out/HFStudio.app and no archive: it exists so CI can start the
 # Intel Mac build on an Intel Mac. The dmg people download is built and signed by
@@ -20,9 +21,16 @@
 set -euo pipefail
 OS="$1"
 STEP="${2:-all}"
-case "$OS" in windows|linux|macos-x64) ;; *) echo "usage: $0 windows|linux|macos-x64 [image|archive]" >&2; exit 2 ;; esac
-case "$STEP" in all|image|archive) ;; *) echo "usage: $0 windows|linux|macos-x64 [image|archive]" >&2; exit 2 ;; esac
+case "$OS" in windows|linux|linux-arm64|macos-x64) ;; *) echo "usage: $0 windows|linux|linux-arm64|macos-x64 [image|archive]" >&2; exit 2 ;; esac
+case "$STEP" in all|image|archive) ;; *) echo "usage: $0 windows|linux|linux-arm64|macos-x64 [image|archive]" >&2; exit 2 ;; esac
 VERSION="$(tr -d '[:space:]' < VERSION)"
+# jpackage, jlink and the bundled Python all come out for the machine this runs on, so a wrong name
+# would be a package that cannot start.
+case "$OS-$(uname -m)" in
+    linux-aarch64)    echo "!! this is an ARM64 machine: use linux-arm64" >&2; exit 1 ;;
+    linux-arm64-aarch64) ;;
+    linux-arm64-*)    echo "!! linux-arm64 is packaged on an ARM64 Linux machine, not on $(uname -m)" >&2; exit 1 ;;
+esac
 
 if [ "$STEP" != archive ]; then
 [ -f HFStudio.jar ] || { echo "!! no HFStudio.jar: run 'ant jar' first" >&2; exit 1; }
@@ -84,7 +92,7 @@ fi
 # where FitsCoreIngest.studioCore looks for it (the Mac app gets it from deploy_release.sh).
 if [ "$OS" = windows ]; then
     python release/bundle_core.py windows pkg-out/HFStudio/heliofits-core
-elif [ "$OS" = linux ]; then
+elif [ "$OS" = linux ] || [ "$OS" = linux-arm64 ]; then
     python3 release/bundle_core.py linux pkg-out/HFStudio/lib/heliofits-core
 fi
 fi
@@ -104,6 +112,7 @@ if [ "$OS" = windows ]; then
     ( cd pkg-out && 7z a -tzip -mx=7 "../$ARCHIVE" HFStudio > /dev/null )
 else
     ARCHIVE="HFStudio-$VERSION-linux.tar.gz"
+    [ "$OS" = linux-arm64 ] && ARCHIVE="HFStudio-$VERSION-linux-arm64.tar.gz"
     tar -C pkg-out -czf "$ARCHIVE" HFStudio
 fi
 echo "==> $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"

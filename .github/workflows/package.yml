@@ -106,6 +106,10 @@ jobs:
           compression-level: 0   # already compressed
           retention-days: 14
 
+  # The same package for ARM64 (aarch64) Linux, built and started on GitHub's ARM machine.
+  linux-arm64:
+    uses: ./.github/workflows/linux-arm64.yml
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -362,7 +366,7 @@ jobs:
             app-macos-intel.out
 
   attach:
-    needs: [linux, windows-sign]
+    needs: [linux, linux-arm64, windows-sign]
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -374,7 +378,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: package-*   # the two packages, plus their evidence, which is harmless here
+          pattern: package-*   # the packages, plus their evidence, which is harmless here
           merge-multiple: true
 
       # The names CI attaches are the "ci" rows of release/assets.txt at the commit that was built, the
@@ -409,7 +413,7 @@ jobs:
             echo
             echo "Windows and Linux packages, added by the build service from commit ${GITHUB_SHA:0:9}:"
             echo '```'
-            sha256sum HFStudio-*-windows.zip HFStudio-*-linux.tar.gz | sed 's/^/sha256  /'
+            sha256sum HFStudio-*-windows.zip HFStudio-*-linux.tar.gz HFStudio-*-linux-arm64.tar.gz | sed 's/^/sha256  /'
             echo '```'
           } >> notes.md
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md

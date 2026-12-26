@@ -32,6 +32,9 @@ JARS = {
     "linux-amd64": "jhv-natives-linux.jar",
     "windows-amd64": "jhv-natives-windows.jar",
 }
+# Recorded here like the others, but not updated by this script: extra/linux-arm64/build_natives.py
+# puts that platform's jar together from this record each time it is packaged.
+LINUX_ARM64 = "linux-arm64"
 REQUIRED_FLAGS = {
     b"--enable-gpl",
     b"--enable-version3",
@@ -192,6 +195,8 @@ def reuse_recorded_hashes(discovered, previous):
             build[key] == old.get(key) for key in ("url", "archive_sha256", "member")
         ):
             build["binary_sha256"] = old["binary_sha256"]
+    if LINUX_ARM64 in previous["builds"]:
+        discovered["builds"][LINUX_ARM64] = previous["builds"][LINUX_ARM64]
 
 
 def version_key(version):
@@ -203,7 +208,7 @@ def version_key(version):
 
 def load_manifest(path):
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    if set(manifest["builds"]) != set(JARS):
+    if set(manifest["builds"]) - {LINUX_ARM64} != set(JARS):
         raise ValueError("Manifest must contain exactly the four supported platforms")
     for platform, build in manifest["builds"].items():
         for field, length in (
@@ -243,7 +248,9 @@ FFmpeg itself. JHelioviewer's H.264 and H.265 exports use:
   x264: https://www.videolan.org/developers/x264.html
   x265: https://www.videolan.org/developers/x265.html
 """
-    for platform in JARS:
+    for platform in (*JARS, LINUX_ARM64):
+        if platform not in manifest["builds"]:
+            continue
         build = manifest["builds"][platform]
         text += f"""
 {platform}

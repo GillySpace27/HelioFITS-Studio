@@ -1,0 +1,93 @@
+{
+  "downloads": [
+    {
+      "what": "JNISpice (CSPICE N0067)",
+      "version": "N0067",
+      "built_by": "JHelioviewer, extra/jnispice at this commit, in GitHub Actions (gcc 10, glibc 2.17)",
+      "licence": "SPICE.txt",
+      "url": "https://raw.githubusercontent.com/Helioviewer-Project/JHelioviewer-SWHV/9709fb51c8bcc46218b61b715ca7650ced777ade/lib/jhv/linux-arm64/libJNISpice.so",
+      "sha256": "1be4b4fc58f5e9625b29dd47eb4913a8499754b01c3a047ba8f12ebf052f949e",
+      "matches": "lib/jnispice.jar",
+      "member": "jhv/linux-arm64/libJNISpice.so"
+    },
+    {
+      "what": "ANGLE libEGL",
+      "version": "4f2e7d39252ed0e8387ebee1b222d4715f2dea7d",
+      "built_by": "bogdanni/angle-builds for Electron 44.12.1, as shipped by JHelioviewer",
+      "licence": "LinuxARM64-Notices.txt",
+      "url": "https://raw.githubusercontent.com/Helioviewer-Project/JHelioviewer-SWHV/9709fb51c8bcc46218b61b715ca7650ced777ade/lib/jhv/linux-arm64/libEGL.so",
+      "sha256": "94c6c8ff1f92461cf0dbed4eab56a14e366d24d20b1cb671fa2444cd2a4ed481",
+      "member": "jhv/linux-arm64/libEGL.so"
+    },
+    {
+      "what": "ANGLE libGLESv2",
+      "version": "4f2e7d39252ed0e8387ebee1b222d4715f2dea7d",
+      "built_by": "bogdanni/angle-builds for Electron 44.12.1, as shipped by JHelioviewer",
+      "licence": "LinuxARM64-Notices.txt",
+      "url": "https://raw.githubusercontent.com/Helioviewer-Project/JHelioviewer-SWHV/9709fb51c8bcc46218b61b715ca7650ced777ade/lib/jhv/linux-arm64/libGLESv2.so",
+      "sha256": "22095f863ff2b3415dd1abcaec674747b1af017540c8d4acef10e161ba1d9199",
+      "member": "jhv/linux-arm64/libGLESv2.so"
+    },
+    {
+      "what": "LWJGL",
+      "version": "3.4.3",
+      "licence": "LWJGL.txt, libffi.txt",
+      "url": "https://repo1.maven.org/maven2/org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3-natives-linux-arm64.jar",
+      "sha256": "80a500dfb39fdea719a6bb2458235756e9b1e488fcbd7345aee9fd2cdaced6ff",
+      "matches": "lib/lwjgl/lwjgl-3.4.3.jar",
+      "prefix": ["linux/arm64/", "META-INF/linux/arm64/"]
+    },
+    {
+      "what": "LWJGL Assimp",
+      "version": "3.4.3",
+      "licence": "LWJGL.txt, Assimp.txt, Draco.txt",
+      "url": "https://repo1.maven.org/maven2/org/lwjgl/lwjgl-assimp/3.4.3/lwjgl-assimp-3.4.3-natives-linux-arm64.jar",
+      "sha256": "61abb8b377923b60a32c8a1102c1ee94828df6f478c0167c2602c572714b7dfa",
+      "matches": "lib/lwjgl/lwjgl-assimp-3.4.3.jar",
+      "prefix": ["linux/arm64/", "META-INF/linux/arm64/"]
+    },
+    {
+      "what": "LWJGL OpenGL ES",
+      "version": "3.4.3",
+      "licence": "LWJGL.txt",
+      "url": "https://repo1.maven.org/maven2/org/lwjgl/lwjgl-opengles/3.4.3/lwjgl-opengles-3.4.3-natives-linux-arm64.jar",
+      "sha256": "bbed79d6578e8eeb6decc5aa1bd50777a4a4f86f4c5702b6939cb4449506bf19",
+      "matches": "lib/lwjgl/lwjgl-opengles-3.4.3.jar",
+      "prefix": ["linux/arm64/", "META-INF/linux/arm64/"]
+    },
+    {
+      "what": "LWJGL stb",
+      "version": "3.4.3",
+      "licence": "LWJGL.txt, stb.txt",
+      "url": "https://repo1.maven.org/maven2/org/lwjgl/lwjgl-stb/3.4.3/lwjgl-stb-3.4.3-natives-linux-arm64.jar",
+      "sha256": "1b8ac3ca18850a967cad194587c5b6c51016f9ff2f8a4c442c2b9c38ccc22345",
+      "matches": "lib/lwjgl/lwjgl-stb-3.4.3.jar",
+      "prefix": ["linux/arm64/", "META-INF/linux/arm64/"]
+    },
+    {
+      "what": "SQLite JDBC",
+      "version": "3.53.0.0",
+      "licence": "Apache-2.0.txt, SQLite.txt",
+      "url": "https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.53.0.0/sqlite-jdbc-3.53.0.0-natives-linux.jar",
+      "sha256": "b56611404e866e2fc9bf5b5b7d731d650205a275e6bb4b035e03d5f28b89ddd1",
+      "matches": "lib/sqlite/sqlite-jdbc-3.53.0.0-without-natives.jar",
+      "prefix": ["org/sqlite/native/Linux/aarch64/"]
+    },
+    {
+      "what": "FlatLaf",
+      "version": "3.7.2",
+      "licence": "Apache-2.0.txt",
+      "url": "https://repo1.maven.org/maven2/com/formdev/flatlaf/3.7.2/flatlaf-3.7.2-linux-arm64.so",
+      "sha256": "5cb60b7846f72ca5a3cb7936f1fb848c76e7eb047c959eeb4fbf6fec77c6fe57",
+      "matches": "lib/ui/flatlaf-3.7.2.jar",
+      "member": "com/formdev/flatlaf/natives/libflatlaf-linux-arm64.so"
+    }
+  ],
+  "openjpeg": {
+    "version": "2.5.4",
+    "repository": "https://github.com/uclouvain/openjpeg",
+    "commit": "6c4a29b00211eb0430fa0e5e890f1ce5c80f409f",
+    "licence": "OpenJPEG.txt",
+    "member": "jhv/linux-arm64/libopenjp2.so"
+  }
+}
