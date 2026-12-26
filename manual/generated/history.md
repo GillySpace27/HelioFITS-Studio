@@ -4,6 +4,10 @@
 
 ## HelioFITS Studio 0.9.5 (unreleased)
 
+### New
+- Helioviewer (JPEG 2000) frames are kept once per computer and shared by every Studio on it, whatever its version, also while several are open. A session or an export record opens from disk in another build, and one opened before opens without a network.
+- Those frames no longer expire after a week or past 8 GB. The Cache Manager has a tab that shows them and deletes them, and Settings > Storage can keep them on another drive. Frames saved by earlier versions are brought in at launch; the old cache stays as it was.
+
 ### Fixed
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer.
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror.

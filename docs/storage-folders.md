@@ -1,10 +1,11 @@
 # Storage folders
 
-Two folders can be large: the exports (`~/HFStudio/Exports`, movies, screenshots, Send to Python
-folders and their `.hfrec` records) and the persistent download cache (`~/HFStudio/FileCache`).
+Three folders can be large: the exports (`~/HFStudio/Exports`, movies, screenshots, Send to Python
+folders and their `.hfrec` records), the persistent download cache (`~/HFStudio/FileCache`) and the
+Helioviewer frames (`~/HFStudio/JPEG2000`, below).
 Settings, sessions and the log always stay under `~/HFStudio`.
 
-Settings > Storage chooses another place for either. The choice is kept in
+Settings > Storage chooses another place for any of them. The choice is kept in
 `~/HFStudio/storage.properties` (keys `exports` and `filecache`), a file of its own because the
 folders are created before Settings is read. It takes effect at once; `Directories.EXPORTS` and
 `Directories.FILECACHE` ask `StorageFolders` on every call.
@@ -58,6 +59,41 @@ With a FITS library (HelioFITS Core), the library is the one place a downloaded 
   core is found. Once per computer (`fitslibrary.autoCreated` in Settings), with one notice.
 - Not built yet: **Move library** (moving the files of a library to another place). Today that is:
   quit Studio and the Cache Manager, move the folder, then Choose Folder... at the new place.
+
+## One store for Helioviewer frames (JPEG 2000)
+
+Frames streamed from a Helioviewer server are kept once per computer, for every Studio on it: release,
+development and debug builds, whatever home each has (Gilly, 2026-12-25). `JPIPStore`, one file per frame:
+
+```
+~/HFStudio/JPEG2000/v1/frames/<server>/<source id>/<yyyy-MM-dd>/<epoch ms>-L<level>.bins
+~/HFStudio/JPEG2000/v1/movies/<request>.head
+```
+
+- **Where.** `Directories.dataHome()`: `~/HFStudio`, also when `HFS_HOME` gives the install another home. `HFS_DATA`
+  (or `-Dhfs.data`) names another folder, for a run that must not touch the real one. Settings > Storage can move the
+  frames to another drive; that choice is for every install, so it is kept in the shared folder's
+  `storage.properties` (key `jpeg2000`), and a drive that is not connected means the default folder for now.
+- **Several copies at once.** There is no lock. A file is written under `v1/tmp` and moved into place whole, so a reader
+  sees all of it or none. Each has a checksum: a damaged one counts as missing and the next download replaces it. A new
+  format gets a folder beside `v1`, so an older Studio never meets a file it cannot read.
+- **Nothing expires.** Frames go when someone deletes them: the Cache Manager's Helioviewer tab (one source at a time)
+  or Settings' Clear Cache (all). There is no size limit; saving stops while less than 2 GB is free on that drive.
+- **Without the server.** `movies/` keeps what the server said a request is made of (`JPIPMovieHead`: the headers of its
+  frames and the address of its stream). While the server answers, it is asked, because a request that reaches up to now
+  gets more frames later; when it cannot be reached, a request opened before by any install opens from disk.
+- **What was there before.** Up to 0.9.4 each install kept its own cache, `Cache/JPIPStream-7` in its home, which one
+  running copy locked, and which dropped frames after a week without use, past 8 GB, or when Studio did not quit cleanly.
+  At launch `JPIPImport` copies each of these (this install's, the regular one's, the other installs' below), opens the
+  copy and saves its frames in the store, also those older than a week. The old cache is never changed or deleted: a
+  release that is still used, or gone back to, finds it as it left it, and after it was used again its new frames are
+  brought in (at most once a day). A cache that is open, or was not closed properly, is left for another launch, and so is
+  one there is no room to copy. Once no older release is used, `Cache/JPIPStream-7` can be deleted by hand.
+- Checks: `extra/test/JPIPStoreCheck.java`, `JPIPImportCheck.java` and `JpipReopenCheck.java` (three installs, a made-up
+  Helioviewer server, and the server gone).
+
+Not shared yet: exports and records, sessions, and downloads when there is no FITS library. Those of a debug or
+development home stay in it.
 
 ## Other installs on this computer
 

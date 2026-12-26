@@ -88,6 +88,8 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
 
     // The second source: HelioFITS Core's FITS library, read-only here; its writes go through LibraryTools.
     private final FitsLibraryTab libraryTab = new FitsLibraryTab(this::enableActions, this::load, this::rangeStart, this::rangeEnd);
+    // The third: the Helioviewer frames, shared by every Studio on this computer.
+    private final J2KStoreTab j2kTab = new J2KStoreTab(this::enableActions);
     private final JTabbedPane tabs = new JTabbedPane();
     private final JLabel lede = new JLabel();
     private final JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
@@ -109,6 +111,10 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
 
     private boolean libraryFront() {
         return tabs.getSelectedComponent() == libraryTab;
+    }
+
+    private boolean j2kFront() {
+        return tabs.getSelectedComponent() == j2kTab;
     }
 
     @Override
@@ -190,6 +196,8 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
         tabs.setToolTipTextAt(0, "What Studio itself has downloaded, in ~/HFStudio's cache");
         tabs.addTab("FITS Library", libraryTab);
         tabs.setToolTipTextAt(1, "The FITS library HelioFITS Core keeps, which Studio reads and adds its own FITS downloads to");
+        tabs.addTab("Helioviewer (JPEG 2000)", j2kTab);
+        tabs.setToolTipTextAt(2, "The frames Studio streamed from Helioviewer servers, kept for every Studio on this computer until you delete them");
         tabs.addChangeListener(e -> tabChanged());
         panel.add(tabs, BorderLayout.CENTER);
         tabChanged();
@@ -231,6 +239,7 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
             setLocationRelativeTo(MainFrame.get());
         }
         rescan();
+        j2kTab.rescan();
         setVisible(true);
     }
 
@@ -268,15 +277,16 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
     }
 
     private void tabChanged() {
-        boolean lib = libraryFront();
+        boolean lib = libraryFront(), j2k = j2kFront();
         libraryTab.setFront(lib);
-        lede.setText(lib ? "The FITS library HelioFITS Core keeps on this computer, and how much of the master time range each dataset reaches."
+        lede.setText(j2k ? "Frames streamed from Helioviewer servers. Sessions and export records that show them open from here."
+                : lib ? "The FITS library HelioFITS Core keeps on this computer, and how much of the master time range each dataset reaches."
                 : "Datasets Studio has already downloaded, and how much of the master time range each one covers.");
         for (Component c : filters.getComponents())
-            c.setEnabled(!lib);
-        status.setVisible(!lib); // the library tab has its own status line
+            c.setEnabled(!lib && !j2k);
+        status.setVisible(!lib && !j2k); // the other tabs have their own status lines
         quickLook.setEnabled(!lib && selected() != null);
-        datasetFolders.setEnabled(!lib);
+        datasetFolders.setEnabled(!lib && !j2k);
         enableActions();
     }
 
@@ -289,6 +299,15 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
             delete.setEnabled(any && core);
             delete.putValue(javax.swing.Action.SHORT_DESCRIPTION, core ? "Delete the selected datasets' files from the FITS library, after showing what would go"
                     : LibraryTools.whyNoCore(libraryTab));
+            quickLook.setEnabled(false);
+            return;
+        }
+        if (j2kFront()) {
+            boolean some = j2kTab.hasSelection();
+            load.setEnabled(false); // they are frames of movies: a layer asks the server for its movie
+            reveal.setEnabled(some);
+            delete.setEnabled(some);
+            delete.putValue(javax.swing.Action.SHORT_DESCRIPTION, "Delete the selected source's saved frames, for every Studio on this computer");
             quickLook.setEnabled(false);
             return;
         }
@@ -334,6 +353,10 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
             LibraryTools.reveal(libraryTab);
             return;
         }
+        if (j2kFront()) {
+            j2kTab.reveal();
+            return;
+        }
         Row row = selected();
         if (row != null)
             DesktopIntegration.reveal(CacheIndex.files(row.set()).getFirst());
@@ -361,6 +384,10 @@ public final class CacheDialog extends StandardDialog implements Interfaces.Show
     private void delete() {
         if (libraryFront()) {
             LibraryTools.delete(libraryTab, this);
+            return;
+        }
+        if (j2kFront()) {
+            j2kTab.delete();
             return;
         }
         Row row = selected();
