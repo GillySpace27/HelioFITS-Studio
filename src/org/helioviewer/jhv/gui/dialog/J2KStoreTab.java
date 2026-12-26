@@ -45,7 +45,7 @@ final class J2KStoreTab extends JPanel {
 
             @Override
             protected void setValue(Object value) { // the model keeps bytes, so the column sorts by size
-                setText(value instanceof Size s ? s.toString() : value == null ? "" : String.format("%,d", value));
+                setText(value instanceof Long n ? String.format("%,d", n) : value == null ? "" : value.toString());
             }
         });
         table.setDefaultRenderer(Size.class, table.getDefaultRenderer(Long.class));
