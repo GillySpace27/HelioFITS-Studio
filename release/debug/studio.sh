@@ -16,7 +16,7 @@ target_build() {
     if [ "${FAST:-0}" = 1 ]; then
         ( cd "$clone" && HFS_CHANNEL=debug HFS_UNSIGNED=1 HFS_FAST_DEBUG=1 \
             HFS_APP_OUT="$out" HFS_CORE_CACHE_DIR="$core_cache" HFS_CORE_SEED_DIR="$seed_core" \
-            HFS_HOME="$clone/.smoke-home" release/deploy_release.sh notarize ) || return 1
+            HFS_HOME="$clone/.smoke-home" HFS_DATA="$clone/.smoke-home" release/deploy_release.sh notarize ) || return 1
         rm -rf "$clone/.smoke-home"
         [ -d "$out/$TARGET_NAME.app" ] || { echo "!! no app at $out/$TARGET_NAME.app" >&2; return 1; }
         return 0
@@ -24,7 +24,7 @@ target_build() {
     rm -f "$clone/release/HFStudio-$ver.dmg"
     ( cd "$clone" && HFS_CHANNEL=debug HFS_UNSIGNED=1 \
         HFS_CORE_CACHE_DIR="$core_cache" HFS_CORE_SEED_DIR="$seed_core" \
-        HFS_HOME="$clone/.smoke-home" release/deploy_release.sh notarize ) || return 1
+        HFS_HOME="$clone/.smoke-home" HFS_DATA="$clone/.smoke-home" release/deploy_release.sh notarize ) || return 1
     rm -rf "$clone/.smoke-home"
     dmg="$clone/release/HFStudio-$ver.dmg"
     [ -f "$dmg" ] || { echo "!! no dmg at $dmg" >&2; return 1; }

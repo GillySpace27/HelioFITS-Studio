@@ -6,11 +6,14 @@ import java.util.ArrayDeque;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import javax.annotation.Nullable;
+
 import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.gui.UITimer;
 import org.helioviewer.jhv.view.j2k.jpip.JPIPBinBudget;
 import org.helioviewer.jhv.view.j2k.jpip.JPIPCache;
 import org.helioviewer.jhv.view.j2k.jpip.JPIPCacheManager;
+import org.helioviewer.jhv.view.j2k.jpip.JPIPMovieHead;
 import org.helioviewer.jhv.view.j2k.jpip.JPIPSocket;
 
 
@@ -22,19 +25,29 @@ class J2KReader implements Runnable {
 
     private volatile boolean isAbolished;
     private volatile boolean readAheadStopped; // from here on only the frames asked for are fetched
+    @Nullable // until a frame is needed that is not on disk
     private volatile JPIPSocket socket;
     private String[] cacheKey;
 
     J2KReader(URI _uri, J2KSource.Remote source) throws IOException {
+        this(_uri, source, null);
+    }
+
+    /** @param head what the server said when this movie was last opened, to start without asking it; null to ask */
+    J2KReader(URI _uri, J2KSource.Remote source, @Nullable JPIPMovieHead head) throws IOException {
         uri = _uri;
 
         JPIPCache cache = source.cache();
-        socket = new JPIPSocket(uri, cache);
-        try {
-            socket.init(cache);
-        } catch (Exception e) {
-            initCloseSocket();
-            throw new IOException("Error in the server communication: " + e.getMessage(), e);
+        if (head != null) {
+            cache.putHead(head.stream());
+        } else {
+            socket = new JPIPSocket(uri, cache);
+            try {
+                socket.init(cache);
+            } catch (Exception e) {
+                initCloseSocket();
+                throw new IOException("Error in the server communication: " + e.getMessage(), e);
+            }
         }
 
         // Virtual-thread interruption also closes a socket still inside its constructor.
@@ -131,6 +144,19 @@ class J2KReader implements Runnable {
         return response;
     }
 
+    @SuppressWarnings("try")
+    private void connect(J2KSource.Remote source) throws IOException {
+        if (socket == null)
+            try (J2KSource.Use ignored = source.use()) {
+                socket = new JPIPSocket(uri, source.cache());
+            }
+    }
+
+    private int pendingCount() {
+        JPIPSocket currentSocket = socket;
+        return currentSocket == null ? 0 : currentSocket.pendingCount();
+    }
+
     private static boolean isHeld(J2KSource.Remote source, int frame, int level) {
         AtomicBoolean status = source.getFrameStatus(frame, level);
         return status != null && status.get();
@@ -161,18 +187,19 @@ class J2KReader implements Runnable {
             draining |= readingInterrupted() || !singleFrame && readAheadStopped;
             int frame;
             boolean complete;
-            if (!draining && socket.pendingCount() < limit && !remaining.isEmpty()) {
+            if (!draining && pendingCount() < limit && !remaining.isEmpty()) {
                 frame = remaining.removeFirst();
                 if (!singleFrame && !JPIPBinBudget.worthLoading(source.cache(), frame) && !isHeld(source, frame, decode.level)) {
                     remaining.clear(); // the budget is full: stop reading ahead, what is not held loads when it is asked for
                     continue;
                 }
                 if (!restoreFrame(source, frame, decode.level)) {
+                    connect(source);
                     socket.sendFrame(frame, size);
                     continue;
                 }
                 complete = true;
-            } else if (socket.pendingCount() > 0) {
+            } else if (pendingCount() > 0) {
                 JPIPSocket.FrameResponse response = receiveFrame(source, decode.level);
                 frame = response.frame();
                 complete = response.complete();
@@ -214,12 +241,9 @@ class J2KReader implements Runnable {
             view.setDownloading(true);
 
             try {
-                if (socket.isClosed()) {
-                    // System.out.println(">>> reconnect");
-                    try (J2KSource.Use ignored = source.use()) {
-                        socket = new JPIPSocket(uri, source.cache());
-                    }
-                }
+                JPIPSocket oldSocket = socket;
+                if (oldSocket != null && oldSocket.isClosed())
+                    socket = null; // reconnects when a frame has to be asked for
 
                 boolean singleFrame = cacheKey.length <= 1 || params.priority() || readAheadStopped;
                 String size = width + "," + height;
@@ -228,7 +252,8 @@ class J2KReader implements Runnable {
                 // suicide if fully done
                 if (source.isComplete(0)) {
                     try {
-                        socket.close();
+                        if (socket != null)
+                            socket.close();
                     } catch (IOException ignore) {}
                     return;
                 }
@@ -240,7 +265,8 @@ class J2KReader implements Runnable {
                 retries = 0;
             } catch (Exception e) {
                 try {
-                    socket.abort();
+                    if (socket != null)
+                        socket.abort();
                 } catch (IOException ioe) {
                     Log.error("Error closing JPIPSocket", ioe);
                 }

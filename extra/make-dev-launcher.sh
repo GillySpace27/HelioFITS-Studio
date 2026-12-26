@@ -9,7 +9,7 @@
 #
 # Each click first quits every running copy (dev jars and the installed app) through its own Quit,
 # so each saves its session, then builds and starts one copy. Two copies must not share a home:
-# the second cannot take the JPIP cache lock and every image read fails (CLAUDE.md).
+# each would write over the other's settings and autosave (CLAUDE.md).
 #
 # It builds the repository's main checkout, whichever worktree this script is run from, because
 # that is where master lives, and running it from a worktree used to point the Dock at that

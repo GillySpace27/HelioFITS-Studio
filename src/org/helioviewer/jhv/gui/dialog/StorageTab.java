@@ -32,6 +32,8 @@ final class StorageTab extends JPanel {
             StorageFolders.EXPORTS, Directories.EXPORTS, true);
     private final Row cache = new Row("Download cache", "Downloaded data. Safe to delete: it downloads again when needed.",
             StorageFolders.FILECACHE, Directories.FILECACHE, false);
+    private final Row jpeg2000 = new Row("Helioviewer frames (JPEG 2000)", "Shared by every Studio on this computer, and kept until you delete them in the Cache Manager.",
+            StorageFolders.JPEG2000, Directories.JPEG2000, false);
     private final JLabel note = new JLabel();
 
     StorageTab() {
@@ -46,12 +48,14 @@ final class StorageTab extends JPanel {
         c.gridy = 1;
         add(cache, c);
         c.gridy = 2;
-        add(note, c);
+        add(jpeg2000, c);
         c.gridy = 3;
-        add(cacheCap(), c);
+        add(note, c);
         c.gridy = 4;
-        add(otherInstalls(), c);
+        add(cacheCap(), c);
         c.gridy = 5;
+        add(otherInstalls(), c);
+        c.gridy = 6;
         c.weighty = 1;
         c.fill = GridBagConstraints.BOTH;
         add(new JLabel(), c);
@@ -118,6 +122,7 @@ final class StorageTab extends JPanel {
     void refresh() {
         exports.refresh();
         cache.refresh();
+        jpeg2000.refresh();
         String fallback = StorageFolders.note();
         note.setText(fallback == null ? " " : "<html>" + fallback + "</html>");
     }
