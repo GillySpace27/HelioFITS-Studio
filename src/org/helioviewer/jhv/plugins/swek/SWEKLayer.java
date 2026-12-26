@@ -360,8 +360,8 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     // reticle holds still there while the corona streams past, which is what tracking means.
     private void drawTrackerMarkers(MapView mv, Viewport vp, MapScale scale) {
         Vec3 front = markerPoint(mv, vp, scale, CMETracker.markerRadius(), CMETracker.positionAngleDeg());
-        ringInto(front, FRONT_RING, TRACK_RETICLE);
-        ringInto(front, 0.007, TRACK_RETICLE);
+        ringInto(bufEvent, front, FRONT_RING, TRACK_RETICLE);
+        ringInto(bufEvent, front, 0.007, TRACK_RETICLE);
     }
 
     private static Vec3 markerPoint(MapView mv, Viewport vp, MapScale scale, double r, double paDeg) {
@@ -377,7 +377,27 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
         return scale.toUnitY(r) > 1 ? null : markerPoint(mv, vp, scale, r, front.angleDeg());
     }
 
-    // The named fronts: the tracked one's ring without its inner dot, and the name beside it.
+    /** The named front whose circle holds canvas point (x, y), the nearest if they overlap, or null. */
+    @Nullable
+    static String frontAt(MapView mv, Viewport vp, int x, int y, long time) {
+        if (!mv.isHelioradial() && !mv.isHelioradialUnrolled())
+            return null;
+        Vec2 m = mv.mouseToScreen(vp, x, y);
+        MapScale scale = mv.scale(vp);
+        String hit = null;
+        double best = FRONT_RING;
+        for (CmeFronts.Front f : CmeFronts.get()) {
+            Vec3 p = frontPoint(mv, vp, scale, f, time);
+            double d = p == null ? Double.MAX_VALUE : Math.hypot(p.x - m.x, p.y - m.y);
+            if (d <= best) {
+                best = d;
+                hit = f.name();
+            }
+        }
+        return hit;
+    }
+
+    // The named fronts: the tracked one's ring without its inner dot, heavier when selected, and the name beside it.
     private void drawFronts(MapView mv, Viewport vp, MapScale scale, long time) {
         SdfTextRenderer text = GLText.renderer();
         double height = FRONT_TEXT * Display.pixelScale[1] * Display.captureScale * Math.min(mv.cameraWidth(vp), 1) / vp.height;
@@ -387,23 +407,23 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
             Vec3 p = frontPoint(mv, vp, scale, f, time);
             if (p == null)
                 continue;
-            ringInto(p, FRONT_RING, TRACK_RETICLE);
+            ringInto(CmeFronts.isSelected(f.name()) ? bufThick : bufEvent, p, FRONT_RING, TRACK_RETICLE);
             text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING), (float) (p.y - height / 3), 0, (float) (height / text.getFontSize()));
         }
         text.end3DRendering();
     }
 
-    private void ringInto(Vec3 center, double radius, byte[] color) {
+    private static void ringInto(BufVertex vexBuf, Vec3 center, double radius, byte[] color) {
         int n = 48;
         for (int i = 0; i <= n; i++) {
             double a = 2 * Math.PI * i / n;
             Vec3 p = new Vec3(center.x + radius * Math.cos(a), center.y + radius * Math.sin(a), 0);
             if (i == 0)
-                bufEvent.startLine(p, color);
+                vexBuf.startLine(p, color);
             else
-                bufEvent.putVertex(p, color);
+                vexBuf.putVertex(p, color);
         }
-        bufEvent.endLine();
+        vexBuf.endLine();
     }
 
     private void drawCactusArcScale(Viewport vp, RelatedEvents relatedEvents, SolarEvent evt, long timestamp, MapScale scale) {
