@@ -173,6 +173,7 @@ final class DataCommands {
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
                         + "\"multiview\":{\"type\":\"boolean\"},"
                         + "\"render_3d\":{\"type\":\"boolean\",\"description\":\"The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial\"},"
+                        + "\"jhv_scale\":{\"type\":\"boolean\",\"description\":\"The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer\"},"
                         + "\"auto_refresh\":{\"type\":\"boolean\",\"description\":\"The toolbar's Refresh: keep the layers' newest data coming in\"},"
                         + "\"crop_rsun\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":1},{\"type\":\"string\",\"enum\":[\"auto\"]}],"
                         + "\"description\":\"The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field\"}}"),
@@ -198,6 +199,8 @@ final class DataCommands {
                         ViewState.setMultiview(args.getBoolean("multiview"));
                     if (args.has("render_3d") && args.getBoolean("render_3d") != Display.isHelioradial3D())
                         Commands.toggleRender3D();
+                    if (args.has("jhv_scale"))
+                        Display.setJhvScale(args.getBoolean("jhv_scale"));
                     if (args.has("auto_refresh"))
                         ViewState.setRefresh(args.getBoolean("auto_refresh"));
                     if (args.has("zoom")) {
@@ -212,7 +215,7 @@ final class DataCommands {
                 out("{\"projection\":{\"type\":\"string\"},\"warp_lambda\":{\"type\":\"number\"},\"zoom\":{\"type\":\"number\"},"
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
                         + "\"multiview\":{\"type\":\"boolean\"},\"surface_model\":{\"type\":\"string\"},\"annotation_mode\":{\"type\":\"string\"},"
-                        + "\"render_3d\":{\"type\":\"boolean\"},\"auto_refresh\":{\"type\":\"boolean\"},"
+                        + "\"render_3d\":{\"type\":\"boolean\"},\"jhv_scale\":{\"type\":\"boolean\"},\"auto_refresh\":{\"type\":\"boolean\"},"
                         + "\"crop_rsun\":{\"description\":\"The Crop's outer radius in solar radii, or auto\"}}"),
                 args -> {
                     ViewState.ModeData mode = ViewState.modeData();
@@ -227,6 +230,7 @@ final class DataCommands {
                             .put("surface_model", mode.surfaceModel().name())
                             .put("annotation_mode", mode.annotationMode().name())
                             .put("render_3d", Display.isHelioradial3D())
+                            .put("jhv_scale", Display.isJhvScale())
                             .put("auto_refresh", ViewState.isRefresh())
                             .put("crop_rsun", Display.getWarpOuterRadius() > 0 ? (Object) Display.getWarpOuterRadius() : "auto");
                 }, () -> true));

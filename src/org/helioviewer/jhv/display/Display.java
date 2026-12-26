@@ -288,7 +288,7 @@ public final class Display {
     }
 
     public static double fullWarpFieldRadius() {
-        return Math.max(fieldRadius.getAsDouble(), 1.1);
+        return Math.max(fieldRadius.getAsDouble(), isJhvScale() ? 1 : 1.1); // JHelioviewer's floor is the limb itself
     }
 
     // ponytail: a seam for the headless checks, which cannot initialize the layer stack (it needs
@@ -663,6 +663,29 @@ public final class Display {
      */
     public static void applyDiskScale(double scale) {
         diskScale = Math.clamp(scale, DISK_SCALE_MIN, DISK_SCALE_MAX);
+    }
+
+    // Helioradial on JHelioviewer's own scale: the disk at its true share of the radial axis,
+    // 1 / field radius for every exponent, and the field run out to the corner of the widest layer
+    // (ImageLayers.getLargestRadialSize) rather than to its edge. Both or neither: with only one of
+    // them the two programs still draw every radius beyond the limb in different places. The disk
+    // scale has nothing to act on while it is on. Off as shipped. A final holder: guards ratchet.
+    private static final java.util.concurrent.atomic.AtomicBoolean jhvScale =
+            new java.util.concurrent.atomic.AtomicBoolean(Boolean.parseBoolean(Settings.getProperty("display.jhvScale")));
+
+    public static boolean isJhvScale() {
+        return jhvScale.get();
+    }
+
+    public static void setJhvScale(boolean value) {
+        applyJhvScale(value);
+        Settings.setProperty("display.jhvScale", Boolean.toString(value));
+        DisplayController.display();
+    }
+
+    /** The state change on its own, for the headless checks, as {@link #applyDiskScale}. */
+    static void applyJhvScale(boolean value) {
+        jhvScale.set(value);
     }
 
     static {

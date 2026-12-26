@@ -347,6 +347,16 @@ final class ProjectionPaletteContent {
             org.helioviewer.jhv.display.DisplayController.display();
         });
         refreshPerObserverBox();
+        jhvScaleBox = new javax.swing.JCheckBox("JHelioviewer scale", Display.isJhvScale());
+        jhvScaleBox.setName("projectionJhvScale");
+        jhvScaleBox.setToolTipText("Place every radius where JHelioviewer's warp projections do: the disk at its true size, 1 over the field radius, "
+                + "and the field out to the corner of the widest layer. The Disk slider has nothing to act on while this is on. Leave Crop on auto to compare. (available in Helioradial projections)");
+        jhvScaleBox.addItemListener(e -> { // api: viewSet.jhv_scale
+            if (jhvScaleBox.isSelected() != Display.isJhvScale())
+                Display.setJhvScale(jhvScaleBox.isSelected());
+            showSliderRows(); // the Disk row goes and comes with it
+            Palette.repackAll();
+        });
 
         // Puts every control in this palette back to neutral in one press: warp off, crop wide
         // open, magnification 1x. "Warp off" is lambda = 1, NOT the app's start-up lambda of 0
@@ -361,16 +371,24 @@ final class ProjectionPaletteContent {
 
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-        JPanel boxes = new JPanel(new java.awt.GridLayout(2, 1));
+        JPanel boxes = new JPanel(new java.awt.GridLayout(3, 1));
         boxes.setOpaque(false);
         boxes.add(helioradial3DBox);
         boxes.add(perObserverBox);
+        boxes.add(jhvScaleBox);
         panel.add(boxes, BorderLayout.LINE_START);
         panel.add(resetView, BorderLayout.LINE_END);
         return panel;
     }
 
     private javax.swing.JCheckBox perObserverBox;
+    private javax.swing.JCheckBox jhvScaleBox;
+
+    /** The setting can change from a script (viewSet.jhv_scale); the box follows it (ToolBar.paletteTick). */
+    void syncJhvScale() {
+        if (jhvScaleBox != null)
+            jhvScaleBox.setSelected(Display.isJhvScale());
+    }
 
     private void refreshPerObserverBox() {
         if (perObserverBox == null)
@@ -388,6 +406,8 @@ final class ProjectionPaletteContent {
         Display.setDiskScale(Display.DEFAULT_DISK_SCALE); // the shipped default, not the raw anchor
         if (diskSlider != null)
             diskSlider.setValue(diskScaleToSlider(Display.DEFAULT_DISK_SCALE));
+        if (jhvScaleBox != null)
+            jhvScaleBox.setSelected(false);
 
         syncingFromTracker = true; // the widgets are following state here, not driving it
         try {
@@ -823,7 +843,9 @@ final class ProjectionPaletteContent {
     private void showSliderRows() {
         MapMode projection = ViewState.getProjection();
         showRow(warpLambdaSlider, projection.usesWarpLambda());
-        showRow(diskSlider, projection.usesWarpLambda());
+        showRow(diskSlider, projection.usesWarpLambda() && !Display.isJhvScale());
+        if (jhvScaleBox != null)
+            jhvScaleBox.setEnabled(projection.usesWarpLambda());
         showRow(warpCropSlider, projection.usesWarpCrop());
         showRow(skyFieldSlider, projection == MapMode.ObserverSky);
     }

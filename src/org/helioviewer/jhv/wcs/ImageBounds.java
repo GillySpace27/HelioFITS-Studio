@@ -10,6 +10,16 @@ public final class ImageBounds {
         return radial(metaData.getWcsHeader(), metaData.getViewpoint().distance, metaData.getPhysicalRegion());
     }
 
+    /**
+     * The radius JHelioviewer normalizes its warp over: {@link #radial}, except that a surface map
+     * reaches only the limb. The sight line tangent to the sphere from distance D meets the plane
+     * of sky at D / sqrt(D^2 - 1), factored to keep its digits near D = 1.
+     */
+    public static double jhvRadial(MetaData metaData, double viewpointDistance) {
+        return metaData.getWcsHeader().projection.isSurfaceMap()
+                ? viewpointDistance / Math.sqrt((viewpointDistance - 1) * (viewpointDistance + 1)) : radial(metaData);
+    }
+
     /** Radius of the smallest Sun-centred circle that contains the FOV: the distance to a corner. */
     static double radial(WcsHeader wcsHeader, double distance, Region region) {
         double x0 = region.llx;

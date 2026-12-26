@@ -4,6 +4,9 @@
 
 ## HelioFITS Studio 0.9.5 (unreleased)
 
+### New
+- Helioradial: a JHelioviewer scale switch in the Projection palette (viewSet's jhv_scale) draws the disk at its true size and runs the field to the corner of the widest layer, so each radius sits where JHelioviewer's warp projections put it. Off as shipped.
+
 ### Fixed
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer.
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror.

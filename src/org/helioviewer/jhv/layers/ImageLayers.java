@@ -168,6 +168,8 @@ public final class ImageLayers {
      *
      * <p>A layer whose field does not enclose the Sun has no inscribed radius at all, so it
      * falls back to its corner rather than contributing nothing and being cropped away.
+     *
+     * <p>On JHelioviewer's scale (Display.isJhvScale) it is the corner for every layer, as there.
      */
     public static double getLargestRadialSize() {
         double size = 0;
@@ -175,6 +177,10 @@ public final class ImageLayers {
             if (!layer.isEnabled())
                 continue;
             MetaData metaData = layer.getMetaData();
+            if (Display.isJhvScale()) {
+                size = Math.max(size, ImageBounds.jhvRadial(metaData, observerDistanceRsun()));
+                continue;
+            }
             double radius = ImageBounds.inscribed(metaData);
             size = Math.max(size, radius > 0 ? radius : ImageBounds.radial(metaData));
         }
