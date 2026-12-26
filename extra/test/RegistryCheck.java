@@ -132,6 +132,7 @@ public final class RegistryCheck {
         data.put("layerOpenFiles", CommandSpec.Effect.WRITE);
         data.put("cmeList", CommandSpec.Effect.READ);
         data.put("cmeTrack", CommandSpec.Effect.WRITE);
+        data.put("cmeFronts", CommandSpec.Effect.WRITE);
         data.put("cometList", CommandSpec.Effect.READ);
         data.put("cometTrack", CommandSpec.Effect.WRITE);
         data.put("trackStop", CommandSpec.Effect.WRITE);

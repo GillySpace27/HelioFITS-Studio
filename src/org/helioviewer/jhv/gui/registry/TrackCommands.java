@@ -8,6 +8,7 @@ import javax.swing.Timer;
 
 import org.helioviewer.jhv.astronomy.Comets;
 import org.helioviewer.jhv.display.CMETracker;
+import org.helioviewer.jhv.display.CmeFronts;
 import org.helioviewer.jhv.event.RelatedEvents;
 import org.helioviewer.jhv.event.SWEKDownloader;
 import org.helioviewer.jhv.event.SolarEvent;
@@ -62,6 +63,18 @@ final class TrackCommands {
                 out("{\"onset\":{\"type\":\"string\"},\"speed_km_s\":{\"type\":\"number\"},\"position_angle_deg\":{\"type\":\"number\"},"
                         + "\"mode\":{\"type\":\"string\"},\"catalogued\":{\"type\":\"boolean\"}}"),
                 TrackCommands::cmeTrack, () -> true));
+        CommandRegistry.add(new CommandSpec("cmeFronts",
+                "Draw the tracking circle, with a name beside it, on any number of CMEs in the Helioradial views; the view goes on following only the one cmeTrack follows",
+                Effect.WRITE,
+                object("{\"fronts\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"Replaces the list; [] clears it, and leaving it out only reads it. "
+                        + "Each: name, position_angle_deg (counterclockwise from solar north), and either onset (UTC) with speed_km_s, "
+                        + "or heights, two or more of {time, rsun} in time order, straight between them and on at the last pair's speed\"}}"),
+                out("{\"fronts\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
+                args -> {
+                    if (args.has("fronts"))
+                        CmeFronts.set(args.getJSONArray("fronts"));
+                    return new JSONObject().put("fronts", CmeFronts.toJson());
+                }, () -> true));
         CommandRegistry.add(new CommandSpec("cometList",
                 "The catalogued comets that cross the loaded field during the loaded movie's time range (JPL), as the Track Comet palette lists them",
                 Effect.READ, CommandRegistry.object("{}"),

@@ -28,7 +28,7 @@ public final class CMETracker implements TimeListener.Change {
     private static final double EDGE_FRACTION = 0.10;   // log-radial band held at the FOV edges: below it the entry
                                                         // lambda is held (the front emerges naturally), beyond it
                                                         // the lambda freezes and the front drifts out
-    private static final double ONSET_RSUN = 2.4;       // front start radius; matches SWEKLayer.DIST_SUN_BEGIN so
+    static final double ONSET_RSUN = 2.4;               // front start radius; matches SWEKLayer.DIST_SUN_BEGIN so
                                                         // the drawn CACTus arc rides exactly at the pinned front
 
     // Which knob is animated to hold the front. WARP re-solves the Box-Cox lambda against a fixed
@@ -174,6 +174,11 @@ public final class CMETracker implements TimeListener.Change {
     // the marker swept in across the Sun; instead it waits on the limb and rises with the CME.
     public static double markerRadius() {
         return Math.max(currentFront(), 1);
+    }
+
+    /** The movie time to place other markers at: the eased one while tracking, so they glide with this one. */
+    public static long markerTime(long shown) {
+        return tracking ? Math.round(animMilli) : shown;
     }
 
     // Notified (on the EDT) whenever tracking turns on or off — the SWEK "Track"/"Tracking"

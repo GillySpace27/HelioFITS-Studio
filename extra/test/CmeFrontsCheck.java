@@ -1,0 +1,91 @@
+package org.helioviewer.jhv.display;
+
+import java.awt.EventQueue;
+
+import org.helioviewer.jhv.app.AppInit;
+import org.helioviewer.jhv.app.Platform;
+import org.helioviewer.jhv.time.JHVTime;
+
+import org.json.JSONArray;
+
+/**
+ * Named fronts: the height each gives for a time, from an onset and speed or from measured heights,
+ * and a bad list refused without touching the one in force.
+ *
+ * <p>Run: java -cp "bin:extra/test-classes:resources:lib/*" org.helioviewer.jhv.display.CmeFrontsCheck
+ */
+public final class CmeFrontsCheck {
+
+    private static int failures;
+
+    private static void expect(String what, boolean ok) {
+        System.out.println((ok ? "  ok   " : "  FAIL ") + what);
+        if (!ok)
+            failures++;
+    }
+
+    private static void near(String what, double got, double want) {
+        expect(what + " (" + got + ", want " + want + ")", Math.abs(got - want) < 0.01);
+    }
+
+    private static long t(String s) {
+        return new JHVTime(s).milli;
+    }
+
+    private static void refused(String what, String json) {
+        String before = CmeFronts.toJson().toString();
+        try {
+            CmeFronts.set(new JSONArray(json));
+            expect("refused: " + what, false);
+        } catch (IllegalArgumentException e) {
+            expect("refused: " + what + ": " + e.getMessage(), before.equals(CmeFronts.toJson().toString()));
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        System.setProperty("java.awt.headless", "true");
+        Platform.init();
+        org.helioviewer.jhv.io.Directories.createCacheDirs();
+        AppInit.loadSpice();
+
+        EventQueue.invokeAndWait(() -> {
+            CmeFronts.set(new JSONArray("""
+                    [{"name":"speed","position_angle_deg":100,"onset":"2024-01-10T22:30","speed_km_s":695.7},
+                     {"name":"measured","position_angle_deg":200,"heights":[{"time":"2024-01-10T20:00","rsun":2},
+                      {"time":"2024-01-10T21:00","rsun":4},{"time":"2024-01-10T23:00","rsun":20}]}]"""));
+            CmeFronts.Front speed = CmeFronts.get().get(0), measured = CmeFronts.get().get(1);
+            near("onset and speed: 2.4 at the onset", speed.height(t("2024-01-10T22:30")), 2.4);
+            near("onset and speed: a solar radius every 1000 s", speed.height(t("2024-01-10T22:30") + 10_000_000), 12.4);
+            near("heights: the first point", measured.height(t("2024-01-10T20:00")), 2);
+            near("heights: straight between two points", measured.height(t("2024-01-10T20:30")), 3);
+            near("heights: the middle point", measured.height(t("2024-01-10T21:00")), 4);
+            near("heights: the second pair's own speed", measured.height(t("2024-01-10T22:00")), 12);
+            near("heights: on at the last pair's speed", measured.height(t("2024-01-11T00:00")), 28);
+            near("heights: back at the first pair's speed", measured.height(t("2024-01-10T19:30")), 1);
+
+            String saved = CmeFronts.toJson().toString();
+            CmeFronts.set(new JSONArray(saved));
+            expect("the list reads back as it was set", saved.equals(CmeFronts.toJson().toString()));
+
+            refused("no way to know the height", "[{\"name\":\"a\",\"position_angle_deg\":1}]");
+            refused("both ways at once", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"heights\":[]}]");
+            refused("a speed of 0", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":0}]");
+            refused("one height", "[{\"name\":\"a\",\"position_angle_deg\":1,\"heights\":[{\"time\":\"2024-01-10T20:00\",\"rsun\":2}]}]");
+            refused("heights out of order", "[{\"name\":\"a\",\"position_angle_deg\":1,\"heights\":[{\"time\":\"2024-01-10T20:00\",\"rsun\":2},{\"time\":\"2024-01-10T19:00\",\"rsun\":3}]}]");
+            refused("a time that is not one", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"soon\",\"speed_km_s\":5}]");
+            refused("no position angle", "[{\"name\":\"a\",\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5}]");
+            refused("two of one name", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5},{\"name\":\"a\",\"position_angle_deg\":2,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5}]");
+
+            expect("markers follow the frame's time when nothing is tracked", CMETracker.markerTime(1234) == 1234);
+            CMETracker.setMode(CMETracker.Mode.CROP); // the one mode that acts in the Orthographic view a bare run starts in
+            CMETracker.track(500, t("2024-01-10T22:30"), 100);
+            expect("and the tracked front's own time when one is", CMETracker.markerTime(1234) != 1234);
+            CMETracker.cancel();
+
+            CmeFronts.set(new JSONArray());
+            expect("an empty list clears them", CmeFronts.get().isEmpty());
+        });
+        System.out.println(failures == 0 ? "CmeFrontsCheck: all passed" : "CmeFrontsCheck: " + failures + " FAILED");
+        System.exit(failures == 0 ? 0 : 1);
+    }
+}
