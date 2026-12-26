@@ -66,7 +66,7 @@ These are the app's own tours, written out. To take one in the app, with each co
 4. **Take the data too.** File > Export Session with Data saves the session plus a .data.zip of its local files, to open on another computer.
 5. **Copy Provenance.** File > Copy Provenance puts the program, its build and each layer's data source on the clipboard, for a caption or a methods section.
 6. **Copy Frame.** Edit > Copy Frame puts the canvas picture on the clipboard, as an 8-bit screenshot.
-7. **Send to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS, plus a manifest and a sunpy snippet.
+7. **Send to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS and puts code on the clipboard that opens every frame with sunpy. The user manual's page From Studio to Python goes on from there.
 8. **SAMP.** SAMP sends a message to other astronomy tools that speak SAMP, the Virtual Observatory's messaging protocol.
 
 ## The manager windows

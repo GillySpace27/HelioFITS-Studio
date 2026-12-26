@@ -128,7 +128,7 @@ public final class ActionCatalog {
         put("punchLatest", new Actions.PunchLatestAction(), "Layers/PUNCH Latest", "Open the newest day of PUNCH clear average mosaics (CAM) in Helioradial with RHEF");
         put("newSoarLayer", new Actions.NewSoarLayer(), "Layers/New SOAR Layer…", "");
         put("newAspiicsLayer", new Actions.NewAspiicsLayer(), "Layers/New ASPIICS Layer...", "");
-        put("sendToPython", new Actions.SendToPython(), "Layers/Send to Python", "Write the active layer's FITS files as double-precision science FITS plus a manifest and a sunpy snippet");
+        put("sendToPython", new Actions.SendToPython(), "Layers/Send to Python", "Write the active layer's FITS files as double-precision science FITS plus a manifest, and put code that opens every frame with sunpy on the clipboard");
         put("timeHeight", new javax.swing.AbstractAction("Time-Height Map...") {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent e) {

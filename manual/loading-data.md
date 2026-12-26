@@ -18,7 +18,8 @@ short step can be thinned before it costs you a large download.
 
 The HV (JPEG 2000) tab streams Helioviewer's browse images. They are fast, but they are 8-bit, and
 no stretch can recover levels they never carried; that is where the terracing in a heavily filtered
-layer comes from. When the faint structure matters, load FITS:
+layer comes from. When the faint structure matters, or you mean to go on in Python
+({doc}`from-studio-to-python`), load FITS:
 
 - **VSO (FITS)** queries the Virtual Solar Observatory for the calibrated FITS behind most missions
   (LASCO, EIT, AIA, HMI, SECCHI, XRT, EIS) at full bit depth, plus GOES SUVI and AIA channel by

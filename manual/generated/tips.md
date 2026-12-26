@@ -62,7 +62,7 @@ The Tip of the Day collection (Help > Tip of the Day...), all on one page.
 
 **Take it to another computer.** File > Export Session with Data... saves the session plus a .data.zip of its local files, to open on another computer.
 
-**On to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS, plus a manifest and a sunpy snippet.
+**On to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS and puts code on the clipboard that opens every frame with sunpy. The pyheliofits package drives Studio from a script. Both are in the user manual, under From Studio to Python.
 
 **HDR.** HDR, on the toolbar or in its More menu, sets how the whole view is mapped into the display's extended range: headroom, mapping, knee, in-range share and clipped pixels.
 
