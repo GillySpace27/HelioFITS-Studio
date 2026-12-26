@@ -121,6 +121,7 @@ public class GLGrab {
             // The scene the export composes, built after the capture-sized reshape, so it is a
             // view of the output rather than of the window.
             MapView exportView = GLRenderer.createMapView(Display.getCamera(), GLRenderer.getDisplayedViewpoint());
+            org.helioviewer.jhv.display.CMETracker.pin(exportView); // held at the same place in the output's shape
 
             capture.bindForRender();
             return render.apply(exportView);

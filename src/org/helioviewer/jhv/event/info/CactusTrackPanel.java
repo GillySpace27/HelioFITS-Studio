@@ -2,7 +2,6 @@ package org.helioviewer.jhv.event.info;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
@@ -16,9 +15,7 @@ import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
-import org.helioviewer.jhv.app.state.ViewState;
 import org.helioviewer.jhv.display.CMETracker;
-import org.helioviewer.jhv.display.MapMode;
 import org.helioviewer.jhv.event.EventCache;
 import org.helioviewer.jhv.event.EventListener;
 import org.helioviewer.jhv.event.RelatedEvents;
@@ -31,13 +28,13 @@ import org.helioviewer.jhv.gui.component.RightSidebar;
 import org.helioviewer.jhv.gui.component.PassWheelScrollPane;
 import org.helioviewer.jhv.gui.component.Palette;
 import org.helioviewer.jhv.movie.Player;
-import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeUtils;
 
 /**
  * Browse the CACTus CME events in the current movie range and pick one to lock onto: double-click
  * (or a Track button) jumps the playhead to the event onset, switches to Helioradial and engages
- * CMETracker, so the front holds a fixed screen radius.
+ * CMETracker, so the front holds a fixed screen radius. Track (Pin) moves the view with the front
+ * instead, in the view the user has (CMETracker.enter).
  *
  * <p>A palette rather than the dialog it was. Picking a CME is not a question with one answer you
  * submit and are done with: you try one, watch the corona rubber-band around the front, and want
@@ -132,21 +129,20 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
         JButton trackCropButton = new JButton("Track (Crop)");
         trackCropButton.setToolTipText("Jump to this CME's onset and animate the outer radial crop instead, holding λ: the field of view widens to follow the front, like a zoom-out");
         trackCropButton.addActionListener(e -> trackSelected(CMETracker.Mode.CROP));
+        JButton trackPinButton = new JButton("Track (Pin)");
+        trackPinButton.setToolTipText("Move the view with this CME's front instead, at a fixed zoom with no warp: frame it first and it stays there, or it is centred");
+        trackPinButton.addActionListener(e -> trackSelected(CMETracker.Mode.PIN)); // api: cmeTrack.mode
         JButton detailsButton = new JButton("Details…");
         detailsButton.addActionListener(e -> detailsSelected());
         JButton cancelButton = new JButton("Cancel");
-        cancelButton.setToolTipText("Stop tracking and put the warp (λ) and crop back as they were before it started");
+        cancelButton.setToolTipText("Stop tracking and put the warp (λ), the crop and a pinned view back as they were before it started");
         cancelButton.addActionListener(e -> CMETracker.cancel());
         cancelButton.setEnabled(CMETracker.isTracking());
         CMETracker.addChangeListener(() -> cancelButton.setEnabled(CMETracker.isTracking())); // the panel lives for the app
         // No Close button: the palette's own header closes it, and in a sidebar there is nothing
         // to close. A dialog needed one; a panel that lives somewhere does not.
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING));
-        buttons.add(detailsButton);
-        buttons.add(trackWarpButton);
-        buttons.add(trackCropButton);
-        // Beside the status rather than a fourth button below: that row already fills a narrow
-        // sidebar, and a FlowLayout drops whatever overflows out of sight.
+        JPanel buttons = CometTrackPanel.buttonRow(detailsButton, trackWarpButton, trackCropButton, trackPinButton);
+        // Beside the status rather than a fifth button below: those rows already fill a narrow sidebar.
         JPanel top = new JPanel(new BorderLayout());
         top.add(status, BorderLayout.CENTER);
         top.add(cancelButton, BorderLayout.LINE_END);
@@ -313,8 +309,7 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
     public static void engage(double speedKmSec, long onsetMilli, double positionAngleDeg, CMETracker.Mode mode) {
         CMETracker.stop();                            // disengage first: setTime fires listeners synchronously,
         CMETracker.setMode(mode);                     // ...and pick the knob before engaging
-        Player.setTime(new JHVTime(onsetMilli));      // so a still-registered tracker must not solve with stale params
-        ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
+        CMETracker.enter(CMETracker.front(speedKmSec, onsetMilli), onsetMilli); // so a still-registered tracker must not solve with stale params
         CMETracker.track(speedKmSec, onsetMilli, positionAngleDeg); // re-engage with this CME's params
     }
 

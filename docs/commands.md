@@ -81,10 +81,10 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `layerAddPunch` | write | Adds a PUNCH layer from the public archive, as New PUNCH Layer does: `level` (`1`, `2`, `3`, `Q`), `product` (`PAM`, `CAM`, `PTM`, ...), `start`, `end`, `version` (`v0m` or `latest`, never a mix), `cadence_s`. The layer keeps its query and gets one shared display range. |
 | `layerOpenFiles` | write | Opens files on this computer as one layer, as Open Image Layer does: `paths`, each a file or a folder whose FITS and JPEG 2000 files are opened in name order. |
 | `cmeList` | read | The CACTus CMEs in the loaded movie's range, as the Track CME palette lists them (`onset`, `speed_km_s`, `width_deg`, `position_angle_deg`); turns CACTus on if it is off and waits up to `wait_s` for the download. `complete` is false when it stopped waiting. |
-| `cmeTrack` | write | Tracks a CME as the palette's Track buttons do: jumps to its onset, switches to Helioradial and animates the radial scaling (`mode` `warp`, the Box-Cox lambda, or `crop`, the outer radius) so the front holds still on screen. A catalogued CME by `onset` (nearest within 30 minutes; add `position_angle_deg` to choose among CMEs CACTus lists at one onset), or one's own with `onset`, `speed_km_s` and `position_angle_deg`. |
+| `cmeTrack` | write | Tracks a CME as the palette's Track buttons do: jumps to its onset, switches to Helioradial and animates the radial scaling (`mode` `warp`, the Box-Cox lambda, or `crop`, the outer radius) so the front holds still on screen. `mode` `pin` moves the view with the front instead, at the zoom in use and with no warp: it keeps the frame, the projection and the place on screen when the front is in the field, on screen and the projection is linear, and otherwise jumps to the onset, switches to Orthographic and centres it. A catalogued CME by `onset` (nearest within 30 minutes; add `position_angle_deg` to choose among CMEs CACTus lists at one onset), or one's own with `onset`, `speed_km_s` and `position_angle_deg`. |
 | `cometList` | read | The catalogued comets (JPL) that cross the loaded field in the loaded range, as the Track Comet palette lists them. |
-| `cometTrack` | write | Tracks a comet by `designation` along its ephemeris, as the palette does. |
-| `trackStop` | write | Stops tracking; `restore` puts lambda and the crop back as they were, as the palette's Cancel does. |
+| `cometTrack` | write | Tracks a comet by `designation` along its ephemeris, as the palette does. `mode` as for `cmeTrack`. |
+| `trackStop` | write | Stops tracking; `restore` puts lambda, the crop and a pinned view back as they were, as the palette's Cancel does. |
 | `trackGet` | read | Whether something is tracked, the `mode`, and the front's `front_rsun` and `position_angle_deg`. |
 
 A layer's `layer_id` is a small integer given when a data command first sees the layer; it is not
@@ -124,7 +124,9 @@ what the dialog starts. This is each one's standing. A row moves when its twin l
 | `taskManager`, `activityWindow`, `timelineManager`, `toolbarManager`, `themeManager`, `keybindingsManager`, `datasetFolders`, `openExportsFolder` | not needed: managers and folders a person browses (`ActivityCommands` reads activity) |
 
 `cameraPan` moves the view by screen pixels; there is no command to centre it on a point. Tracking
-(`cmeTrack`, `cometTrack`) does the radial follow that a pan would otherwise stand in for.
+(`cmeTrack`, `cometTrack`) does the following that a pan would otherwise stand in for: `warp` and `crop`
+hold a target's radius, `pin` pans with it in radius and angle. A `cameraPan` while something is pinned
+moves the place it is held at.
 
 `GuiApiParityCheck` holds the GUI and this list together: every catalogued action, every canvas key
 and every listener on a control in `src/` must reach a command (a `// api: <command>.<argument>`

@@ -4,11 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleUnaryOperator;
 
+import org.helioviewer.jhv.astronomy.Position;
 import org.helioviewer.jhv.astronomy.Sun;
+import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.ImageLayers;
+import org.helioviewer.jhv.layers.Layers;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.thread.EDTTimer;
 import org.helioviewer.jhv.time.TimeListener;
+import org.helioviewer.jhv.view.View;
 
 // Pins a radially moving feature at a fixed fraction of the radial field of view by animating
 // the warp lambda with movie time: as the front travels outward the Box-Cox warp is
@@ -34,9 +38,11 @@ public final class CMETracker implements TimeListener.Change {
     // Which knob is animated to hold the front. WARP re-solves the Box-Cox lambda against a fixed
     // outer radius (the corona rubber-bands around a stationary front); CROP holds lambda and
     // re-solves the outer radius instead, so the field of view widens as the CME travels — the
-    // linear counterpart, closer to a zoom-out that follows the front.
+    // linear counterpart, closer to a zoom-out that follows the front. PIN animates neither: the
+    // view is translated with the target, in radius and in angle, at whatever zoom, warp and crop
+    // the user has (PinnedView).
     public enum Mode {
-        WARP("Warp (λ)"), CROP("Crop");
+        WARP("Warp (λ)"), CROP("Crop"), PIN("Pin");
 
         private final String label;
 
@@ -58,8 +64,10 @@ public final class CMETracker implements TimeListener.Change {
 
     public static void setMode(Mode _mode) {
         mode = _mode;
-        if (tracking)
+        if (tracking) {
+            PinnedView.begin();
             solveAndSet(animMilli); // re-pin with the other knob straight away
+        }
     }
 
     private static final CMETracker instance = new CMETracker();
@@ -94,8 +102,12 @@ public final class CMETracker implements TimeListener.Change {
 
     /** A CACTus front: constant speed out from ONSET_RSUN at the catalogued onset, on a fixed angle. */
     public static void track(double speedKmSec, long onsetMilli, double positionAngleDeg) {
-        track(milli -> ONSET_RSUN + speedKmSec * (milli - onsetMilli) / Sun.RadiusMeter, // km/s * milli == m
-                milli -> positionAngleDeg);
+        track(front(speedKmSec, onsetMilli), milli -> positionAngleDeg);
+    }
+
+    /** The radius of that front in solar radii, by movie time. */
+    public static DoubleUnaryOperator front(double speedKmSec, long onsetMilli) {
+        return milli -> ONSET_RSUN + speedKmSec * (milli - onsetMilli) / Sun.RadiusMeter; // km/s * milli == m
     }
 
     public static void track(DoubleUnaryOperator radius, DoubleUnaryOperator positionAngle) {
@@ -108,6 +120,7 @@ public final class CMETracker implements TimeListener.Change {
             before.lambda = Display.getWarpLambda();
         if (Display.getWarpOuterRadius() != left.outer)
             before.outer = Display.getWarpOuterRadius();
+        PinnedView.begin();
         tracking = true;
         targetMilli = animMilli = Player.getTime().milli; // snap on engage, no ease-in from a stale value
         Player.addTimeListener(instance); // no-op when already registered
@@ -115,6 +128,36 @@ public final class CMETracker implements TimeListener.Change {
         smoother.start();
         fireChanged();
         DisplayController.display();
+    }
+
+    /**
+     * The frame and the projection a track starts from, before track(): Warp and Crop jump to
+     * {@code start} and work in Helioradial, Pin keeps what the user framed when it can.
+     */
+    public static void enter(DoubleUnaryOperator radius, long start) {
+        if (mode == Mode.PIN) {
+            PinnedView.enter(radius, start);
+            return;
+        }
+        Player.setTime(new org.helioviewer.jhv.time.JHVTime(start));
+        org.helioviewer.jhv.app.state.ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
+    }
+
+    /**
+     * Pin: move this view, about to be drawn, with the target. The target is taken where the
+     * picture on screen shows it, at the time and from the observer of the active layer's frame,
+     * which may still be the frame before the one the clock is on.
+     */
+    public static void pin(MapView view) {
+        if (!tracking || mode != Mode.PIN)
+            return;
+        ImageLayer layer = Layers.getActiveImageLayer();
+        int idx = layer == null ? -1 : layer.isVisibleIdx();
+        View.ImageData shown = idx < 0 ? null : layer.getImageData();
+        Position observer = shown == null ? view.viewpoint() : shown.metaData().getViewpoint();
+        targetMilli = animMilli = observer.time.milli; // the marker goes with the picture too
+        PinnedView.hold(view, Display.getViewports()[Math.clamp(idx, 0, Display.getViewports().length - 1)], observer,
+                Math.max(solveRadius(animMilli), 0), angleOf.applyAsDouble(Math.min(animMilli, instance.holdMilli)));
     }
 
     public static void stop() {
@@ -143,8 +186,12 @@ public final class CMETracker implements TimeListener.Change {
         if (!tracking)
             return;
         stop();
-        Display.setWarpLambda(before.lambda);
-        Display.setWarpOuterRadius(before.outer);
+        // Pin drives neither knob, so it takes back only what an earlier Warp or Crop track left there.
+        if (mode != Mode.PIN || Display.getWarpLambda() == left.lambda)
+            Display.setWarpLambda(before.lambda);
+        if (mode != Mode.PIN || Display.getWarpOuterRadius() == left.outer)
+            Display.setWarpOuterRadius(before.outer);
+        PinnedView.restore();
         fireSolved(); // the sliders follow, as they do a solve
         left.lambda = left.outer = Double.NaN; // after: these are the user's values again, not tracking's
         DisplayController.display();
@@ -217,11 +264,19 @@ public final class CMETracker implements TimeListener.Change {
         // lands a GL frame later, so a Track that switches to Helioradial was let go by the very next
         // frame while the screen still showed Orthographic (2026-12-04).
         MapMode shown = org.helioviewer.jhv.app.state.ViewState.getProjection();
-        boolean effective = mode == Mode.CROP ? shown.usesWarpCrop() : shown.usesWarpLambda();
+        boolean effective = switch (mode) {
+            case WARP -> shown.usesWarpLambda();
+            case CROP -> shown.usesWarpCrop();
+            case PIN -> PinnedView.supports(shown);
+        };
         if (!effective) {
             tracking = false;
             smoother.stop();
             fireChanged();
+            return;
+        }
+        if (mode == Mode.PIN) { // nothing to ease: pin() moves the view as each frame is drawn
+            targetMilli = animMilli = milli;
             return;
         }
         // The ease exists to smooth forward frame-to-frame motion. A backward jump — the movie
@@ -267,6 +322,8 @@ public final class CMETracker implements TimeListener.Change {
     }
 
     private static void solveAndSet(double milli) {
+        if (mode == Mode.PIN) // pin() does it, as the frame is drawn
+            return;
         double rCme = solveRadius(milli);
         if (mode == Mode.CROP) {
             solveCrop(rCme);

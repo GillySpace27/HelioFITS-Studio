@@ -33,9 +33,10 @@ import static org.helioviewer.jhv.gui.registry.CommandSpec.Effect;
  */
 final class TrackCommands {
 
-    private static final String MODE = "\"mode\":{\"type\":\"string\",\"enum\":[\"warp\",\"crop\"],"
+    private static final String MODE = "\"mode\":{\"type\":\"string\",\"enum\":[\"warp\",\"crop\",\"pin\"],"
             + "\"description\":\"warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; "
-            + "crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front\"}";
+            + "crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front; "
+            + "pin: move the view with the target at the zoom you have, with no warp. The frame and view stay as they are when the target is in the field and the projection is linear (Orthographic, HPC, or Helioradial at lambda 1); otherwise it jumps to the start, switches to Orthographic, or both, and centres the target. Zooming then goes about the target, and cameraPan moves where it is held\"}";
     private static final int POLL_MS = 250;
     private static final int SETTLE_POLLS = 4; // downloads idle this many polls in a row before the list counts as final
     private static final long QUEUE_GRACE_MS = 3000; // idle before any download was seen counts only after this: the request may not be queued yet
@@ -88,7 +89,7 @@ final class TrackCommands {
                 out("{\"designation\":{\"type\":\"string\"},\"mode\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"}}"),
                 TrackCommands::cometTrack, () -> true));
         CommandRegistry.add(new CommandSpec("trackStop",
-                "Stop tracking a CME or comet; with restore, put the warp (lambda) and crop back as they were before it started, as the palette's Cancel does",
+                "Stop tracking a CME or comet; with restore, put the warp (lambda), the crop and a pinned view back as they were before it started, as the palette's Cancel does",
                 Effect.WRITE,
                 object("{\"restore\":{\"type\":\"boolean\",\"description\":\"Default false: leave the view as the last solve left it\"}}"),
                 out("{\"tracking\":{\"type\":\"boolean\"}}"), args -> {
@@ -241,7 +242,7 @@ final class TrackCommands {
     }
 
     private static CMETracker.Mode mode(String name) {
-        return name.equals("crop") ? CMETracker.Mode.CROP : CMETracker.Mode.WARP;
+        return CMETracker.Mode.valueOf(name.toUpperCase(Locale.ROOT)); // the schema's enum has refused anything else
     }
 
     private static String mode(CMETracker.Mode mode) {

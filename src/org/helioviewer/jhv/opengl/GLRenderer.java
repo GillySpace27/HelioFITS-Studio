@@ -189,6 +189,7 @@ public final class GLRenderer {
             ProjectionTransition.applyPendingSwitch(GLRenderer::captureTransitionSnapshot);
 
         screenView = createMapView(Display.getCamera(), viewpoint);
+        org.helioviewer.jhv.display.CMETracker.pin(screenView); // Track (Pin): the view follows the frame being drawn
         renderScene(screenView);
         if (screenView.rendersIn3D())
             RenderGuard.run("miniview", GLRenderer::renderMiniview);

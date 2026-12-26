@@ -168,3 +168,20 @@ First load the CACTus CME catalogue as an event layer, so there are events to ch
 front past the LASCO edge, by constant-speed extrapolation, out to the field of view you have loaded.
 {menuselection}`Layers --> Find Comets to Track...` does the same for comets. **Cancel**, beside each
 panel's status line, stops tracking and puts the warp and crop back as they were.
+
+The two panels offer three ways to follow a target:
+
+- **Track (Warp)** animates the warp and **Track (Crop)** animates the crop. Both hold the target at one
+  distance from the Sun on the screen, so it can still swing round in angle, and the scale changes as it goes.
+- **Track (Pin)** moves the view with the target instead, like a pan done for you on every frame, at a
+  fixed zoom and with no warp. The Sun drifts off the screen and the target stays put, so what you see
+  change is the target itself. Frame it first, by zooming and panning, and it stays where you put it. A
+  comet off the screen is brought to the centre.
+
+Pin keeps the frame you are on and the projection you are in if the target is in the field then and the
+projection has the same scale everywhere: Orthographic, HPC, or Helioradial with the warp off. Otherwise
+it jumps to where the target enters, or switches to Orthographic. While it is pinned, a zoom goes about
+the target and a pan moves where it is held. For a CME, the
+point held is the leading front on its central angle, as CACTus gives it, so the rest of the CME spreads
+around that point. The view follows the frames of the active layer (the one whose radio button is on), so
+make that the coronagraph showing the target.

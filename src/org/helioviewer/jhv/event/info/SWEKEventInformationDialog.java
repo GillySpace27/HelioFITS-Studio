@@ -92,19 +92,23 @@ public final class SWEKEventInformationDialog extends JDialog {
 
     // Hold this CME front at a fixed screen radius, by either of the two knobs: WARP animates the
     // Box-Cox lambda so the corona rubber-bands around a stationary front, CROP holds lambda and
-    // widens the outer crop instead (a zoom-out that follows the front). Transient, like camera
+    // widens the outer crop instead (a zoom-out that follows the front). Or PIN: move the view with
+    // the front and animate nothing. Transient, like camera
     // tracking: moving the driven slider or leaving the warp projections disengages.
     private static JPanel createTrackButtons(SolarEvent event) {
         JPanel panel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 4, 0));
         JButton warpButton = new JButton();
         JButton cropButton = new JButton();
+        JButton pinButton = new JButton();
         warpButton.setToolTipText("Animate the Box-Cox warp (λ) so this CME front stays at a fixed screen radius");
         cropButton.setToolTipText("Animate the outer radial crop instead, holding λ: the field of view widens to follow the front");
+        pinButton.setToolTipText("Move the view with the front instead, at a fixed zoom with no warp");
 
         // Both labels reflect the shared tracking state, so engaging one shows the other is off.
         Runnable refresh = () -> {
             warpButton.setText(trackingIn(CMETracker.Mode.WARP) ? "Stop Tracking" : "Track (Warp)");
             cropButton.setText(trackingIn(CMETracker.Mode.CROP) ? "Stop Tracking" : "Track (Crop)");
+            pinButton.setText(trackingIn(CMETracker.Mode.PIN) ? "Stop Tracking" : "Track (Pin)");
         };
         warpButton.addActionListener(e -> {
             toggleTracking(event, CMETracker.Mode.WARP);
@@ -114,10 +118,15 @@ public final class SWEKEventInformationDialog extends JDialog {
             toggleTracking(event, CMETracker.Mode.CROP);
             refresh.run();
         });
+        pinButton.addActionListener(e -> { // api: cmeTrack.mode, trackStop
+            toggleTracking(event, CMETracker.Mode.PIN);
+            refresh.run();
+        });
         refresh.run();
 
         panel.add(warpButton);
         panel.add(cropButton);
+        panel.add(pinButton);
         return panel;
     }
 
@@ -132,8 +141,11 @@ public final class SWEKEventInformationDialog extends JDialog {
         }
         CMETracker.stop(); // switching modes mid-track: disengage before re-engaging on the other knob
         CMETracker.setMode(mode);
-        ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
         SolarEvent.CMEParameters cme = event.getCMEParameters();
+        if (mode == CMETracker.Mode.PIN)
+            CMETracker.enter(CMETracker.front(cme.speedKmPerSecond(), event.start), event.start);
+        else
+            ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
         CMETracker.track(cme.speedKmPerSecond(), event.start, cme.principalAngleDegree());
     }
 
