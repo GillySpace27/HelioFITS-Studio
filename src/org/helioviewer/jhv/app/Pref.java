@@ -78,6 +78,7 @@ public enum Pref {
     DISPLAY_HDR_MODE("display.hdrMode", Type.CHOICE, Scope.SHARED),
     DISPLAY_HEADING_SCALE("display.headingScale", Type.DOUBLE, Scope.SHARED),
     DISPLAY_INTERACTION("display.interaction", Type.CHOICE, Scope.SHARED),
+    DISPLAY_JHV_SCALE("display.jhvScale", Type.BOOL, Scope.SHARED),
     DISPLAY_LASCO_BACKGROUND("display.lascoBackground", Type.BOOL, Scope.SHARED),
     DISPLAY_NORMALIZE_AIA("display.normalizeAIA", Type.BOOL, Scope.SHARED),
     DISPLAY_NORMALIZE_RADIUS("display.normalizeRadius", Type.BOOL, Scope.SHARED),

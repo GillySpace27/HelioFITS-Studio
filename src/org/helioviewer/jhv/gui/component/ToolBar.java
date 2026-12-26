@@ -1155,6 +1155,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         Palette.keepVisible();
         projectionControls.syncZoomSliderFromDisplay();
         projectionControls.syncWarpCropFromDisplay();
+        projectionControls.syncJhvScale();
     }
 
 

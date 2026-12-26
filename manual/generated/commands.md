@@ -557,7 +557,7 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `filter`, `chain`, `layer_id`, `params`
   - `filterSet`
 * - Set the view: projection, zoom, Box-Cox lambda, tracking, corona
-  - Arguments: `multiview`, `auto_refresh`, `show_corona`, `crop_rsun`, `zoom`, `differential_rotation`, `projection`, `warp_lambda`, `render_3d`, `tracking`
+  - Arguments: `multiview`, `auto_refresh`, `show_corona`, `crop_rsun`, `zoom`, `differential_rotation`, `projection`, `warp_lambda`, `render_3d`, `tracking`, `jhv_scale`
   - `viewSet`
 * - The current view
   - No arguments

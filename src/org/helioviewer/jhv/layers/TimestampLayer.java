@@ -341,7 +341,7 @@ public final class TimestampLayer extends AbstractLayer {
     private String projectionLine(MapMode mode) {
         double lambda = Display.getWarpLambda();
         double crop = Display.getWarpOuterRadius();
-        double disk = Display.getDiskScale();
+        double disk = Display.isJhvScale() ? 0 : Display.getDiskScale(); // 0, which the slider cannot reach, for JHelioviewer's scale
         if (projectionCache != null && mode == projectionMode && lambda == projectionLambda && crop == projectionCrop && disk == projectionDisk)
             return projectionCache;
 
@@ -354,7 +354,7 @@ public final class TimestampLayer extends AbstractLayer {
         if (mode.usesWarpCrop())
             sb.append(crop > 0 ? String.format(" | crop %.1fR☉", crop) : " | crop auto");
         if (mode.usesWarpLambda())
-            sb.append(String.format(" | disk %.2f", disk));
+            sb.append(disk == 0 ? " | JHelioviewer scale" : String.format(" | disk %.2f", disk));
 
         projectionMode = mode;
         projectionLambda = lambda;

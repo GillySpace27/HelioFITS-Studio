@@ -3011,7 +3011,11 @@
             "description": "The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial",
             "type": "boolean"
           },
-          "tracking": {"type": "boolean"}
+          "tracking": {"type": "boolean"},
+          "jhv_scale": {
+            "description": "The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer",
+            "type": "boolean"
+          }
         },
         "required": []
       },
@@ -3030,14 +3034,15 @@
           "multiview": {"type": "boolean"},
           "auto_refresh": {"type": "boolean"},
           "show_corona": {"type": "boolean"},
+          "zoom": {"type": "number"},
+          "tracking": {"type": "boolean"},
+          "jhv_scale": {"type": "boolean"},
           "crop_rsun": {"description": "The Crop's outer radius in solar radii, or auto"},
           "surface_model": {"type": "string"},
-          "zoom": {"type": "number"},
           "differential_rotation": {"type": "boolean"},
           "projection": {"type": "string"},
           "warp_lambda": {"type": "number"},
           "render_3d": {"type": "boolean"},
-          "tracking": {"type": "boolean"},
           "annotation_mode": {"type": "string"}
         }
       },
