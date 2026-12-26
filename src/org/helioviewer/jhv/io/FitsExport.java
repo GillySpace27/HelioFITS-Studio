@@ -20,6 +20,7 @@ import nom.tam.util.Cursor;
 import javax.annotation.Nullable;
 
 import org.helioviewer.jhv.app.Log;
+import org.helioviewer.jhv.metadata.FitsMetaData;
 import org.helioviewer.jhv.movie.ProcessingRecord;
 import org.helioviewer.jhv.movie.Provenance;
 import org.json.JSONArray;
@@ -67,7 +68,7 @@ public final class FitsExport {
         }
     }
 
-    /** Writes {@code <name>_phys.fits} per source and manifest.json into outDir; returns the manifest. {@code progress} hears 1..n as each file starts. No processing record. */
+    /** Writes {@code <name>_phys.fits} per source and manifest.json into outDir; returns the manifest, its files in time order. {@code progress} hears 1..n as each file starts. No processing record. */
     public static JSONObject export(java.util.List<File> sources, Path outDir, JSONObject session, java.util.function.IntConsumer progress) throws IOException, FitsException {
         return export(sources, outDir, session, progress, null, ProcessingRecord.identities());
     }
@@ -81,11 +82,11 @@ public final class FitsExport {
                                     @Nullable Layer layer, java.util.function.Function<java.net.URI, org.helioviewer.jhv.io.SourceIdentity.Entry> identify)
             throws IOException, FitsException {
         Files.createDirectories(outDir);
-        JSONArray files = new JSONArray();
+        java.util.List<JSONObject> files = new java.util.ArrayList<>();
         JSONArray warnings = new JSONArray();
         java.util.List<JSONObject> records = new java.util.ArrayList<>();
         for (File src : sources) {
-            progress.accept(files.length() + 1);
+            progress.accept(files.size() + 1);
             String name = outputName(src);
             JSONObject entry = new JSONObject().put("source", src.getName()).put("file", name);
             JSONArray steps = new JSONArray();
@@ -97,6 +98,11 @@ public final class FitsExport {
                 boolean integer = h.getIntValue("BITPIX", -64) > 0;
                 boolean hasBlank = h.containsKey("BLANK");
                 long blank = hasBlank ? h.getLongValue("BLANK") : 0;
+                String time = time(h);
+                if (time != null)
+                    entry.put("time", time);
+                if (h.getDoubleValue("EXPTIME", 0) > 0)
+                    entry.put("exptime", h.getDoubleValue("EXPTIME"));
                 Object raw = kernel(hdu);
                 Object phys = toDouble(raw, integer, bzero, bscale, hasBlank, blank);
                 ImageHDU w = (ImageHDU) Fits.makeHDU(phys);
@@ -180,13 +186,13 @@ public final class FitsExport {
                     }
                 }
             }
-            files.put(entry);
+            files.add(entry);
         }
         JSONObject manifest = new JSONObject()
                 .put("exported", Instant.now().toString())
                 .put("writer", session.optString("writer"))
                 .put("buildId", session.optString("buildId"))
-                .put("files", files)
+                .put("files", inTimeOrder(files))
                 .put("warnings", warnings)
                 .put("note", "Physical values only. Not the viewer's picture: no colour table, filter, clipping or RHEF. "
                         + "RHEF output is a visualization, not a calibrated radiance.");
@@ -260,15 +266,68 @@ public final class FitsExport {
         return out;
     }
 
-    /** A paste-ready snippet; the first file only, in sunpy. */
+    /**
+     * Paste-ready sunpy code that opens every exported frame, in the manifest's order (time order).
+     * One file is opened by name. Several are opened one at a time in a loop over manifest.json, so a
+     * long movie need not fit in memory. When the manifest names background files, the code also
+     * makes the values Studio draws, under another name: m stays what is in the file.
+     */
     public static String snippet(Path outDir, JSONObject manifest) {
         JSONArray files = manifest.getJSONArray("files");
-        String first = files.isEmpty() ? "FILE.fits" : files.getJSONObject(0).getString("file");
-        String record = manifest.has("hfrecord")
-                ? "# What was done to each file: its HISTORY cards that start \"" + ProcessingRecord.FITS_HISTORY_PREFIX.strip()
-                        + "\" (m.meta[\"history\"]); the full record: " + manifest.getString("hfrecord") + " in that folder.\n"
-                : "";
-        return "import sunpy.map\n" + record + "m = sunpy.map.Map(r\"" + outDir.resolve(first) + "\")\nprint(m)\n";
+        int n = files.length();
+        boolean loop = n > 1;
+        boolean backgrounds = PythonHandoff.backgrounds(manifest) > 0;
+        StringBuilder py = new StringBuilder();
+        if (loop)
+            py.append("import json\nfrom pathlib import Path\n\n");
+        if (backgrounds)
+            py.append("import astropy.io.fits\n");
+        py.append("import sunpy.map\n\n");
+        if (manifest.has("hfrecord"))
+            py.append("# What was done to each file: its HISTORY cards that start \"").append(ProcessingRecord.FITS_HISTORY_PREFIX.strip())
+                    .append("\" (m.meta[\"history\"]); the full record: ").append(manifest.getString("hfrecord")).append(" in that folder.\n");
+        if (manifest.has("shown_minus"))
+            py.append("# These values are not the picture: Studio shows this layer with a background taken off (")
+                    .append(manifest.getString("shown_minus")).append("), and the files still have it.\n");
+        String notThePicture = "# m is not the picture: Studio shows LASCO with its background removed, and m still has it (DN).\n";
+        if (loop) {
+            py.append("folder = Path(r\"").append(outDir).append("\")\n")
+                    .append("manifest = json.loads((folder / \"manifest.json\").read_text(encoding=\"utf-8\"))\n")
+                    .append("for frame in manifest[\"files\"]:  # all ").append(n).append(" frames, in time order, one in memory at a time\n")
+                    .append("    m = sunpy.map.Map(folder / frame[\"file\"])\n")
+                    .append("    print(frame.get(\"time\"), frame[\"file\"], m.data.shape)\n");
+            if (backgrounds)
+                py.append("    ").append(notThePicture)
+                        .append("    # shown is what Studio draws, before colour and contrast (DN/s).\n")
+                        .append("    if \"background\" in frame:\n")
+                        .append("        shown = m.data / frame[\"exptime\"] - astropy.io.fits.getdata(folder / frame[\"background\"])\n");
+        } else {
+            JSONObject only = n == 0 ? new JSONObject().put("file", "FILE.fits") : files.getJSONObject(0);
+            py.append("m = sunpy.map.Map(r\"").append(outDir.resolve(only.getString("file"))).append("\")\nprint(m)\n");
+            if (backgrounds)
+                py.append(notThePicture)
+                        .append("# shown is what Studio draws, before colour and contrast (DN/s).\n")
+                        .append("shown = m.data / ").append(only.getDouble("exptime")).append(" - astropy.io.fits.getdata(r\"")
+                        .append(outDir.resolve(only.getString("background"))).append("\")\n");
+        }
+        return py.toString();
+    }
+
+    /** The frame's time as Studio reads it (LASCO's is split over two cards), ISO 8601 UTC, or null when the header has none. */
+    @Nullable
+    private static String time(Header h) {
+        try {
+            return Instant.ofEpochMilli(FitsMetaData.observationTime(new FitsHeaderContainer(h)).milli).toString();
+        } catch (RuntimeException e) { // no date card, or one that is not a date
+            return null;
+        }
+    }
+
+    /** The manifest's entries in time order; those with no time go last, in the order they came. */
+    private static JSONArray inTimeOrder(java.util.List<JSONObject> entries) {
+        java.util.List<JSONObject> sorted = new java.util.ArrayList<>(entries);
+        sorted.sort(java.util.Comparator.comparing(e -> e.has("time") ? Instant.parse(e.getString("time")) : Instant.MAX));
+        return new JSONArray(sorted);
     }
 
     /**

@@ -53,9 +53,10 @@ daemon with Ctrl-C and restart it after restarting or reconnecting JHV.
 ## Receiving exported FITS (Send to Python)
 
 Layers > Send to Python (or the Python button on a layer) writes the layer's FITS files as
-double-precision science FITS under `~/HFStudio/Exports/python-<time>/` with a `manifest.json`, puts a
-sunpy snippet on the clipboard, and notifies every SAMP client with `image.load.fits` (params `url`,
-`name`; one notification per file). `receive_fits.py` is a minimal receiver:
+double-precision science FITS under `~/HFStudio/Exports/python-<time>/` with a `manifest.json`, puts
+sunpy code that opens every frame on the clipboard, and notifies every SAMP client with `image.load.fits` (params `url`,
+`name`; one notification per file). The manual's page
+[From Studio to Python](../../manual/from-studio-to-python.md) covers the export itself. `receive_fits.py` is a minimal receiver:
 
 ```sh
 python3 extra/samp/receive_fits.py --once

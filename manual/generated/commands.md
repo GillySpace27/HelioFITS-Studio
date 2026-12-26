@@ -293,7 +293,7 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
   -
   - `newAspiicsLayer`
 * - Layers > Send to Python
-  - Write the active layer's FITS files as double-precision science FITS plus a manifest and a sunpy snippet
+  - Write the active layer's FITS files as double-precision science FITS plus a manifest, and put code that opens every frame with sunpy on the clipboard
   - `sendToPython`
 * - Layers > Time-Height Map...
   - Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV

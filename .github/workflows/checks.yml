@@ -57,6 +57,19 @@ jobs:
           python3 -m pip install --quiet --user ruff -r manual/requirements.txt
           xvfb-run -a ant check-all
 
+      # The code Send to Python puts on the clipboard, run as pasted with the sunpy a person would install,
+      # on the exports PythonHandoffCheck wrote in the step above. A venv, so its numpy and astropy stay out of the gate's.
+      - name: Run the Send to Python code with sunpy
+        run: |
+          set -o pipefail
+          python3 -m venv "$RUNNER_TEMP/sunpy-venv"
+          "$RUNNER_TEMP/sunpy-venv/bin/pip" install --quiet --only-binary :all: "sunpy[map]"
+          "$RUNNER_TEMP/sunpy-venv/bin/python" extra/test/test_send_to_python.py | tee sunpy.log
+          if grep -q SKIP sunpy.log; then
+            echo "::error::sunpy did not import, so the generated code was not run"
+            exit 1
+          fi
+
       # Kept for one release beside the strict gate: OpenJpegDecodeCheck and JpipRebuildCheck exit 0
       # and print SKIPPED when OpenJPEG will not load, so name the shipped library outright here.
       - name: Prove the decoder actually ran
