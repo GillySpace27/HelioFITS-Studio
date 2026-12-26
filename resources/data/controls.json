@@ -189,6 +189,13 @@
       "reveal": "showPlayback"
     },
     {
+      "id": "imageLayersRange",
+      "title": "Time range",
+      "where": "Image Layers section",
+      "words": "start end date time span calendar Carrington sync",
+      "reveal": "showImageLayers"
+    },
+    {
       "id": "imageLayersNew",
       "title": "New Layer",
       "where": "Image Layers section",
@@ -215,6 +222,13 @@
       "where": "Image Layers section",
       "words": "colour color table levels brightness display intensity",
       "reveal": "showImageLayers"
+    },
+    {
+      "id": "trackCmePanel",
+      "title": "Track CME panel",
+      "where": "Right sidebar (Track CME on the toolbar shows it)",
+      "words": "CACTus list events onset speed width position angle warp crop cancel",
+      "reveal": "findCmes"
     },
     {
       "id": "projectionSurface",

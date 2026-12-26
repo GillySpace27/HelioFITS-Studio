@@ -34,6 +34,7 @@ public final class ImageLayersPane extends JPanel {
         JPanel timeRow = new JPanel(new BorderLayout());
         timeRow.add(timeRange, BorderLayout.CENTER);
         timeRow.add(syncButton, BorderLayout.LINE_END);
+        timeRow.setName("imageLayersRange"); // tour target
         add(timeRow);
         add(layers);
 

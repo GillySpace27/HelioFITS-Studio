@@ -1,0 +1,54 @@
+{
+  "title": "Make a movie of an event",
+  "steps": [
+    {
+      "target": "imageLayersRange",
+      "action": "showImageLayers",
+      "title": "Set the dates",
+      "body": "Start with when it happened. Type the start and end into these two fields, in UTC, or click a field's calendar. The span buttons on the left keep the start and move the end. Leave some quiet time before the event, so the change is plain when it comes."
+    },
+    {
+      "target": "imageLayersCadence",
+      "action": "showImageLayers",
+      "title": "Choose the time step",
+      "body": "Match the step to the event: short for a flare, longer for a CME that takes hours to cross the field. The line below shows the time span and how long the movie will run at the current play rate, before anything downloads."
+    },
+    {
+      "target": "imageLayersNew",
+      "action": "showImageLayers",
+      "title": "Add the images",
+      "body": "New Layer opens on these dates. On the HV (JPEG 2000) tab pick a dataset, for example SDO/AIA 171 for the disk or SOHO/LASCO C2 for the corona, and click Add. This needs a network connection. These images are fast but 8-bit; the VSO (FITS) and Direct (FITS) tabs have the full-depth files."
+    },
+    {
+      "target": "transport",
+      "title": "Let it arrive, then play",
+      "body": "The spinner at the bottom left turns into a check mark once everything has landed. Then press Play and look for the first and last frames worth keeping."
+    },
+    {
+      "target": "trimStart",
+      "title": "Cut to the event",
+      "body": "Step to the first frame you want and choose Movie > Trim Start Here (I). Step to the last one and choose Trim End Here (O). Playback and the recording then cover only that part. Movie > Reset Trim brings the rest back."
+    },
+    {
+      "target": "imageCanvas",
+      "title": "Frame it",
+      "body": "Scroll to zoom in on the event, and use Pan on the toolbar to centre it. For a region on the disk, turn on Track, also on the toolbar, so the region stays put as the Sun turns."
+    },
+    {
+      "target": "playbackOptions",
+      "action": "showPlayback",
+      "title": "Set the output",
+      "body": "Set Record to One loop and choose the aspect and the long side. Frame, beside the Record choices, outlines on the canvas what the file will hold. The Share anywhere preset plays in every player, browser and slide deck."
+    },
+    {
+      "target": "transportRecord",
+      "title": "Record it",
+      "body": "Click the red dot. It records the trimmed movie once through and stops by itself."
+    },
+    {
+      "target": "openExportsFolder",
+      "title": "Find the file",
+      "body": "File > Open Exports Folder shows the movie. File > Save Session keeps the scene, so you can change something and record it again."
+    }
+  ]
+}
