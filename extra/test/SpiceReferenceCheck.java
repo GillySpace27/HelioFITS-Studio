@@ -1,12 +1,15 @@
 package org.helioviewer.jhv.astronomy;
 
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
 
 import org.helioviewer.jhv.app.AppInit;
 import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.io.Directories;
 import org.helioviewer.jhv.time.JHVTime;
+
+import spice.basic.CSPICE;
 
 /**
  * SPICE gives the same positions and rotations on every platform.
@@ -55,6 +58,9 @@ public final class SpiceReferenceCheck {
         Directories.createPersistentDirs();
         Directories.createCacheDirs();
         AppInit.loadSpice();
+        // Not in every build, and it moves the Sun by about 115 km: it replaces the Sun of DE432 with DE440's
+        // and leaves the inner planets alone. Unloading a kernel that is not there does nothing.
+        CSPICE.unload(Path.of(Directories.dataCacheDir, "outer_planets_de440s.bsp").toString());
 
         boolean print = args.length > 0 && args[0].equals("print");
         for (int i = 0; i < STATES.length; i++) {
