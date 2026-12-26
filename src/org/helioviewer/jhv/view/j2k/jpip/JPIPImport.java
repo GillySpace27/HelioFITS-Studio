@@ -39,6 +39,7 @@ final class JPIPImport {
     private static final String OLD = "JPIPStream-7";
     private static final String CLEAN = ".clean"; // Ehcache's own mark: closed properly, and nobody has it open since
     private static final String DONE = "imported.properties";
+    private static final int DELETE_TRIES = 10;
     private static final long AGAIN_MS = 24 * 3600_000L; // a release in daily use changes its cache at every launch
 
     /** The old caches of this install, of the regular one and of the others on this computer. */
@@ -64,8 +65,8 @@ final class JPIPImport {
 
     /** @return how many frames were saved or already here */
     static int run(Set<Path> caches, long now) {
-        if (caches.isEmpty())
-            return 0;
+        if (caches.isEmpty() && !Files.isDirectory(JPIPStore.root()))
+            return 0; // nothing to bring in, and nothing an earlier import can have left
         int frames = 0;
         try {
             Path root = Files.createDirectories(JPIPStore.root());
@@ -132,11 +133,28 @@ final class JPIPImport {
         }
     }
 
+    /**
+     * Ehcache leaves its files mapped into memory when it closes, until the next garbage collection, and
+     * Windows does not delete a mapped file. The copy can be 8 GB, so it does not wait for the next launch.
+     */
     private static void deleteCopy(Path copy) {
-        try {
-            FileUtils.deleteDir(copy);
-        } catch (IOException e) { // Windows keeps a file a while after it was closed; the next import deletes the rest
-            Log.info("Not all of " + copy + " could be deleted yet");
+        for (int i = 0; ; i++) {
+            try {
+                FileUtils.deleteDir(copy);
+                return;
+            } catch (IOException e) {
+                if (i == DELETE_TRIES) {
+                    Log.warn("Not all of " + copy + " could be deleted; the next launch tries again", e);
+                    return;
+                }
+            }
+            System.gc();
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 

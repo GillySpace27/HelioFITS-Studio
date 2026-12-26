@@ -101,6 +101,10 @@ public final class JPIPImportCheck {
         expect("an interrupted import carries on at the next launch", JPIPImport.run(JPIPImport.oldCaches(), now) >= 52 && here("GSFC", 13, 5049, 2, 149)
                 && !Files.exists(JPIPStore.root().resolve("import-123")));
 
+        Files.createDirectories(JPIPStore.root().resolve("import-456/file"));
+        JPIPImport.run(Set.of(), now);
+        expect("what it left goes even when the old caches are gone", !Files.exists(JPIPStore.root().resolve("import-456")));
+
         System.out.println(failures == 0 ? "JPIPImportCheck: PASS" : "JPIPImportCheck: " + failures + " FAILURE(S)");
         System.exit(failures == 0 ? 0 : 1);
     }
