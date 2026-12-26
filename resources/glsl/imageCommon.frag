@@ -239,17 +239,31 @@ float dither(const vec2 coord) {
 // boundary_mode "ignore"). Values are the stored display fractions, so the average is taken after
 // the stretch: the block mean before it (plan D) has already done every whole factor of 2.
 //
-// Two departures from reproject, both where it would only blur: where the map magnifies (largest
-// singular value at most 1) the nearest texel is drawn, as before, and the footprint takes over
-// linearly as that value goes from 1 to FOOTPRINT_FULL, so an exact 1:1 export (the usual case
-// after Auto's block mean) is not smoothed by a Gaussian of 0.65 texels. A footprint wider than
-// FOOTPRINT_MAX_RADIUS texels (a seam, the limb, a singular map) also falls back to the nearest
-// texel, as reproject does past max_samples_width.
+// Where a view squeezes one direction much more than the other, as the outer field of Helioradial
+// does (6 to 10 texels per output pixel along the radius against 1 to 2 across it, at lambda 0),
+// almost all of that square carries no weight. So only the ellipse |J d| <= FOOTPRINT_CUT inside it
+// is visited: the texels left out weigh under 7e-4 of the centre's at the default width. The number
+// visited is then the ellipse's area, and past FOOTPRINT_MAX_SAMPLES of them only every n-th texel
+// along each axis is, the steps shared out so that both stay a small fraction of the kernel's width
+// that way. That bounds the cost at any squeeze.
+//
+// Departures from reproject: where the map magnifies (largest singular value at most 1) the nearest
+// texel is drawn, as before, and the footprint takes over linearly as that value goes from 1 to
+// FOOTPRINT_FULL, so an exact 1:1 export (the usual case after Auto's block mean) is not smoothed by
+// a Gaussian of 0.65 texels. And where the derivatives do not describe the map, the nearest texel is
+// drawn too, since averaging would mix unrelated parts of the image: a jump across a wrapped seam
+// (FOOTPRINT_SEAM of the image in one output pixel), a footprint wider than maxRadius texels, or a
+// singular map. maxRadius is FOOTPRINT_LIMB_RADIUS in a pixel quad that straddles the limb, where
+// the mapping changes formula, and FOOTPRINT_MAX_RADIUS everywhere else.
 const float FOOTPRINT_REGION = 4.; // reproject's sample_region_width, in output pixels
 const float FOOTPRINT_FULL = 1.25;
-const float FOOTPRINT_MAX_RADIUS = 8.;
+const float FOOTPRINT_CUT = 2.5; // output pixels
+const float FOOTPRINT_MAX_SAMPLES = 512.;
+const float FOOTPRINT_MAX_RADIUS = 512.;
+const float FOOTPRINT_LIMB_RADIUS = 8.;
+const float FOOTPRINT_SEAM = .25;
 
-float footprintSample(const sampler2D tex, const vec2 coord, const vec2 dx, const vec2 dy, const float width) {
+float footprintSample(const sampler2D tex, const vec2 coord, const vec2 dx, const vec2 dy, const float width, const float maxRadius) {
     float nearest = texture(tex, coord).r;
     if (width == 0.)
         return nearest;
@@ -263,23 +277,44 @@ float footprintSample(const sampler2D tex, const vec2 coord, const vec2 dx, cons
     float s1 = sqrt(l1);
     float onset = clamp((s1 - 1.) / (FOOTPRINT_FULL - 1.), 0., 1.);
     float radius = .5 * FOOTPRINT_REGION * max(s1, 1.);
-    if (!(onset > 0.) || !(radius <= FOOTPRINT_MAX_RADIUS)) // also catches a NaN or infinite Jacobian
+    vec2 jump = max(abs(dx), abs(dy));
+    if (!(onset > 0.) || !(radius <= maxRadius) || !(max(jump.x, jump.y) < FOOTPRINT_SEAM)) // also catches a NaN or infinite Jacobian
         return nearest;
     vec2 u1 = b != 0. ? normalize(vec2(b, l1 - a)) : (a >= c ? vec2(1., 0.) : vec2(0., 1.));
-    vec2 u2 = vec2(-u1.y, u1.x);
-    // |J d|^2 = d^T U diag(1 / max(l, 1)) U^T d, then scaled for the kernel: exp(-2 |J d|^2 / w^2)
-    float k = 2. / (width * width);
-    float p1 = k / max(l1, 1.), p2 = k / max(l2, 1.);
+    // The long axis runs mostly along x or mostly along y: call that image axis the outer one, so
+    // that the ellipse is crossed the short way. In (outer, inner) order from here on.
+    bool steep = abs(u1.y) > abs(u1.x);
+    if (steep)
+        u1 = u1.yx;
     vec2 centre = coord * size - .5; // in texel indices, centres on integers, as reproject counts pixels
-    ivec2 lo = ivec2(max(ceil(centre - radius), vec2(0.)));
-    ivec2 hi = ivec2(min(floor(centre + radius), size - 1.));
+    vec2 last = size - 1.;
+    if (steep) {
+        centre = centre.yx;
+        last = last.yx;
+    }
+    // |J d|^2 = q.x o^2 + 2 q.y o i + q.z i^2, that is d^T U diag(1 / max(l, 1)) U^T d with U's
+    // second column (-u1.y, u1.x); its determinant is the product of the two inverse eigenvalues
+    float e1 = 1. / max(l1, 1.), e2 = 1. / max(l2, 1.), det = e1 * e2;
+    vec3 q = vec3(e1 * u1.x * u1.x + e2 * u1.y * u1.y, (e1 - e2) * u1.x * u1.y, e1 * u1.y * u1.y + e2 * u1.x * u1.x);
+    float cut2 = FOOTPRINT_CUT * FOOTPRINT_CUT;
+    float thin = max(PI * cut2 / (sqrt(det) * FOOTPRINT_MAX_SAMPLES), 1.); // texels in the ellipse over the most to visit
+    float aspect = sqrt(e2 / e1); // the padded singular values' ratio, at least 1
+    float innerStep = max(floor(sqrt(thin / aspect)), 1.);
+    float outerStep = ceil(thin / innerStep);
+    float k = 2. / (width * width);
+
+    float reach = min(radius, sqrt(cut2 * q.z / det));
+    float oLo = ceil(max(centre.x - reach, 0.) / outerStep) * outerStep, oHi = min(centre.x + reach, last.x);
     float sum = 0., weights = 0.;
-    for (int y = lo.y; y <= hi.y; y++) {
-        for (int x = lo.x; x <= hi.x; x++) {
-            vec2 d = vec2(float(x), float(y)) - centre;
-            float t1 = dot(u1, d), t2 = dot(u2, d);
-            float w = exp(-(p1 * t1 * t1 + p2 * t2 * t2));
-            sum += w * texelFetch(tex, ivec2(x, y), 0).r;
+    for (float o = oLo; o <= oHi; o += outerStep) {
+        float dOut = o - centre.x;
+        float chord = sqrt(max(cut2 * q.z - det * dOut * dOut, 0.)) / q.z, mid = -q.y * dOut / q.z;
+        float iLo = ceil(max(centre.y + max(mid - chord, -radius), 0.) / innerStep) * innerStep;
+        float iHi = min(centre.y + min(mid + chord, radius), last.y);
+        for (float i = iLo; i <= iHi; i += innerStep) {
+            float dIn = i - centre.y;
+            float w = exp(-k * (q.x * dOut * dOut + 2. * q.y * dOut * dIn + q.z * dIn * dIn));
+            sum += w * texelFetch(tex, steep ? ivec2(i, o) : ivec2(o, i), 0).r;
             weights += w;
         }
     }
@@ -299,6 +334,7 @@ float linearize(const float f, const float p) {
 vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) {
     // The footprint's Jacobians, here before any discard so every pixel of the 2x2 quad computes them.
     vec2 tdx = dFdx(texcoord), tdy = dFdy(texcoord), ddx = dFdx(difftexcoord), ddy = dFdy(difftexcoord);
+    float maxRadius = fwidth(densityBranch) != 0. ? FOOTPRINT_LIMB_RADIUS : FOOTPRINT_MAX_RADIUS;
     bool densityRim = false;
     float density = display.pixelDensity != 0. ? densityLog2(texcoord, densityRim) : 0.;
     if (texture(mask, texcoord).r == 0.)
@@ -323,15 +359,15 @@ vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) 
     // off, the nearest texel; Sharpen's blur below stays on whole texels.
     float w0 = images[0].footprint, w1 = images[1].footprint;
     if (!diffMode) {
-        value = footprintSample(image, texcoord, tdx, tdy, w0) * brightness.y + brightness.x;
+        value = footprintSample(image, texcoord, tdx, tdy, w0, maxRadius) * brightness.y + brightness.x;
     } else if (display.isDiff == COMPAREDIFFERENCE) {
         if (texture(image, texcoord).r == 0. || texture(diffImage, difftexcoord).r == 0.)
             discard; // 0 is a missing pixel or one clipped at the display minimum (FITSData): neither has a true value to subtract
-        float a = footprintSample(image, texcoord, tdx, tdy, w0), b = footprintSample(diffImage, difftexcoord, ddx, ddy, w1);
+        float a = footprintSample(image, texcoord, tdx, tdy, w0, maxRadius), b = footprintSample(diffImage, difftexcoord, ddx, ddy, w1, maxRadius);
         value = linearize(a, display.compareExponent.x) * display.compareScale.x
               - linearize(b, display.compareExponent.y) * display.compareScale.y + display.compareScale.z;
     } else {
-        value = (footprintSample(image, texcoord, tdx, tdy, w0) - footprintSample(diffImage, difftexcoord, ddx, ddy, w1)) * brightness.y;
+        value = (footprintSample(image, texcoord, tdx, tdy, w0, maxRadius) - footprintSample(diffImage, difftexcoord, ddx, ddy, w1, maxRadius)) * brightness.y;
         value = value * BOOST + 0.5;
     }
 

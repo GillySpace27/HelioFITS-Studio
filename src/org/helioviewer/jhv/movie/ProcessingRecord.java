@@ -307,7 +307,8 @@ public final class ProcessingRecord {
             return false;
         return new JSONObject().put("method", "deforest_2004")
                 .put("kernel", "gaussian").put("kernel_width", Math.round(width * 1000) / 1000.)
-                .put("sample_region_width", 4).put("boundary", "ignore").put("full_from", 1.25).put("max_radius_texels", 8)
+                .put("sample_region_width", 4).put("boundary", "ignore").put("full_from", 1.25).put("max_radius_texels", 512)
+                .put("cut_output_pixels", 2.5).put("max_samples", 512)
                 .put("units", "display")
                 .put("reference", "DeForest 2004, Sol. Phys. 219, 3-23, doi:10.1023/B:SOLA.0000021743.24248.b0;"
                         + " kernel and region as reproject.adaptive (Gaussian)")
@@ -315,7 +316,9 @@ public final class ProcessingRecord {
                         + " map from output pixels to texels with its singular values padded to at least 1. Applied to the decoded,"
                         + " stretched texture (after any block mean), so averaged in display units. Where the map magnifies"
                         + " the nearest texel is drawn, and the footprint takes over linearly as its largest singular value goes"
-                        + " from 1 to full_from.");
+                        + " from 1 to full_from. Texels more than cut_output_pixels from the sample point, measured through that"
+                        + " map, are left out; where more than max_samples are left inside, evenly spaced ones are used. The"
+                        + " nearest texel is also drawn across a wrapped seam and past max_radius_texels.");
     }
 
     // ---- the record ------------------------------------------------------------------------------
