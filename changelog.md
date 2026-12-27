@@ -5,6 +5,9 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 
 ## HelioFITS Studio 0.9.5 (unreleased)
 
+### New
+- Help > Tours: five tours that walk through a whole job: make a movie of an event; the disk, corona and heliosphere in one picture; follow a CME and measure its speed; compare two wavelengths or instruments; make a figure for a paper. [docs: docs/tips-and-tooltips.md]
+
 ### Fixed
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer. [docs: none]
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror. [docs: none]

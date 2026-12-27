@@ -1,0 +1,55 @@
+{
+  "title": "Follow a CME and measure its speed",
+  "steps": [
+    {
+      "target": "imageLayersRange",
+      "action": "showImageLayers",
+      "title": "Start before the eruption",
+      "body": "Set the start an hour or so before the CME appears and the end after it has left the field. If you do not know when it was, set the whole day: the catalogue in a later step lists the times."
+    },
+    {
+      "target": "imageLayersNew",
+      "action": "showImageLayers",
+      "title": "Load a coronagraph as FITS",
+      "body": "In New Layer, open the Direct (FITS) tab and click LASCO C2 (NRL) or LASCO C3 (NRL). Take FITS rather than JPEG 2000, because the measurement reads the values in the files. The images and the CME catalogue both need a network connection."
+    },
+    {
+      "target": "trackCmePanel",
+      "action": "findCmes",
+      "title": "Find the CME",
+      "body": "Layers > Find CMEs to Track lists the CACTus events in the loaded movie: onset, speed, width and position angle (PA). Click a row to highlight that CME on the picture, and note its PA. The catalogue is made by software, so it can miss a CME or split one in two."
+    },
+    {
+      "target": "trackCmePanel",
+      "action": "findCmes",
+      "title": "Hold the front still",
+      "body": "With the CME selected, press Track (Warp) or Track (Crop). Both jump to its onset and switch to Helioradial. Warp changes the stretch so the front stays at one radius on the screen; Crop widens the field to follow it, like zooming out."
+    },
+    {
+      "target": "transport",
+      "title": "See if it stays put",
+      "body": "Press Play. Tracking moves at the catalogue's one constant speed, so a front that drifts off its place was moving differently: speeding up, slowing down, or at another speed. Cancel, in the Track CME panel, stops tracking and puts the view back."
+    },
+    {
+      "target": "imageLayersList",
+      "action": "showImageLayers",
+      "title": "Pick the layer to measure",
+      "body": "The next step measures the layer whose radio button is on. Turn it on for the coronagraph, and wait until all its frames have downloaded."
+    },
+    {
+      "target": "timeHeight",
+      "title": "Draw height against time",
+      "body": "Choose Layers > Time-Height Map. Enter a narrow range of position angle around the CME's PA, counted counter-clockwise from solar north, and the heights the coronagraph sees, then press Build. Set Grey to Each height / its median, and the CME shows as a slanted streak."
+    },
+    {
+      "target": "timeHeight",
+      "title": "Fit the speed",
+      "body": "Click along the front edge of the streak; a right-click takes back the last point. Fit line gives a speed, and Fit parabola gives a speed and an acceleration. Use more points than the fit needs, or there is no 1-sigma uncertainty."
+    },
+    {
+      "target": "timeHeight",
+      "title": "Know what the number means",
+      "body": "This is the speed in the plane of the sky. A CME aimed partly toward or away from you is usually faster than it looks. The 1-sigma covers the scatter of your clicks, not your choice of edge, so measure again with another wedge. PNG, FITS and CSV save the map."
+    }
+  ]
+}

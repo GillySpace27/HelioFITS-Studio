@@ -448,6 +448,21 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Help > Tours > Getting started
   - Guided tour: Getting started
   - `tourGettingStarted`
+* - Help > Tours > Make a movie of an event
+  - Guided tour: Make a movie of an event
+  - `tourEventMovie`
+* - Help > Tours > Disk, corona and heliosphere in one picture
+  - Guided tour: Disk, corona and heliosphere in one picture
+  - `tourDiskToHeliosphere`
+* - Help > Tours > Follow a CME and measure its speed
+  - Guided tour: Follow a CME and measure its speed
+  - `tourFollowACme`
+* - Help > Tours > Compare two wavelengths or instruments
+  - Guided tour: Compare two wavelengths or instruments
+  - `tourCompareTwoImages`
+* - Help > Tours > Make a figure for a paper
+  - Guided tour: Make a figure for a paper
+  - `tourPaperFigure`
 * - Help > Tours > Loading data
   - Guided tour: Loading data
   - `tourLoadingData`

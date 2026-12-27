@@ -91,6 +91,7 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
 
     private CactusTrackPanel() {
         super(new BorderLayout());
+        this.setName("trackCmePanel"); // tour target
 
         model = new DefaultTableModel(COLUMNS, 0) {
             @Override

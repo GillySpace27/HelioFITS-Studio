@@ -83,7 +83,8 @@ public final class CommandRegistry {
             "newPointCloudLayer", "openImageLayer", "openModel", "savePreferences", "loadPreferences", "findCmes", "findComets", "displaySettings", "present", "windowMinimize",
             "windowZoom", "newWindow", "openUserManual", "openChangeLog", "checkForUpdates", "reportBug", "sdoCutout", "takeTour", "welcome",
             "tipOfTheDay", "showImageLayers", "sendFeedback", "datasetFolders", "openExportsFolder", "openExportRecord", "searchControls", "keyboardShortcuts", "showProjection",
-            "showPlayback", "newFromTemplate", "saveAsTemplate", "templates", "tourGettingStarted", "tourLoadingData", "tourMakingAMovie",
+            "showPlayback", "newFromTemplate", "saveAsTemplate", "templates", "tourGettingStarted",
+            "tourEventMovie", "tourDiskToHeliosphere", "tourFollowACme", "tourCompareTwoImages", "tourPaperFigure", "tourLoadingData", "tourMakingAMovie",
             "tourViewsAndProjections", "tourRhefAndFilters", "tourSharingYourWork", "tourManagerWindows", "tourRearrangingTheInterface",
             "study", "taskManager", "activityWindow", "cacheManager", "timelineManager", "modelManager", "toolbarManager", "themeManager", "keybindingsManager", "studySaveView", "identifyFindBody", "timeHeight", "measureRegion",
             // Fold or show a sidebar section by its number (PanelKeys)

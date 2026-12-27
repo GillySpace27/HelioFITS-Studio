@@ -1,0 +1,54 @@
+{
+  "title": "Compare two wavelengths or instruments",
+  "sample": true,
+  "steps": [
+    {
+      "target": "imageLayersNew",
+      "action": "showImageLayers",
+      "title": "Get two layers",
+      "body": "New Layer adds them. On the HV (JPEG 2000) tab you can pick two at once, for example AIA 171 and AIA 193, by holding Cmd (Ctrl elsewhere). With no network, Help > Open Demo Scene starts a new session with both, and LASCO, ASPIICS and PUNCH too."
+    },
+    {
+      "target": "imageLayersList",
+      "action": "showImageLayers",
+      "title": "Check the times",
+      "body": "Two instruments rarely take a picture at the same moment. The radio button marks the layer that sets the clock, and the other shows its nearest frame. Compare the times in the list before you trust a difference."
+    },
+    {
+      "target": "compare",
+      "title": "Pick A and B",
+      "body": "Open Compare, on the toolbar or in its More menu, and choose the two layers as A and B. Neither layer is changed, and Off goes back to the ordinary view."
+    },
+    {
+      "target": "compare",
+      "title": "Blink to see what moved",
+      "body": "Blink shows A, then B, over and over, at the rate you set. It is the quickest way to spot small shifts, new loops or a layer that is not lined up."
+    },
+    {
+      "target": "compare",
+      "title": "Swipe to match features",
+      "body": "Swipe puts A on one side of a divider and B on the other. Move the divider across a loop or a streamer to see where it goes in the other image."
+    },
+    {
+      "target": "compare",
+      "title": "Subtract, when it is fair",
+      "body": "Difference shows A minus B in the files' own units. It needs two FITS layers from the same instrument, in the same unit, with no filter on. When it cannot be drawn, the palette says why."
+    },
+    {
+      "target": "multiview",
+      "title": "Or look side by side",
+      "body": "Multiview gives each shown layer a view of its own. Set Compare to Off first, and hide the layers you do not need with their checkboxes."
+    },
+    {
+      "target": "imageLayersOptions",
+      "action": "showImageLayers",
+      "title": "Set the brightness fairly",
+      "body": "Color and Levels belong to each layer. For the same channel at two times, use the same settings on both, or a change of setting looks like a change on the Sun. Two wavelengths respond to different temperatures, so brighter in one does not mean more plasma."
+    },
+    {
+      "target": "measureRegion",
+      "title": "Put a number on it",
+      "body": "Layers > Measure Region gives the mean, median and other statistics of one patch in every frame. It reads FITS files, for the layer whose radio button is on. It remembers the region, so you can measure the second layer over the same patch."
+    }
+  ]
+}

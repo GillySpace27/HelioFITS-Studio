@@ -71,8 +71,11 @@ TourCheck reads those from the source. To make a new control targetable, give it
 `setName` and list it in `resources/data/controls.json` (ControlSearchCheck requires both). A menu item
 is never on screen during a tour, so its card is centred with no cut-out.
 
-The tours: Getting started, Loading data, Making a movie, Views and projections, RHEF and
-filters, Sharing your work.
+The tours: Getting started; five that walk through a whole job (Make a movie of an event; Disk,
+corona and heliosphere in one picture; Follow a CME and measure its speed; Compare two wavelengths
+or instruments; Make a figure for a paper); and one per part of the program: Loading data, Making a
+movie, Views and projections, RHEF and filters, Sharing your work, The manager windows,
+Rearranging the interface.
 
 ## Tooltips
 
