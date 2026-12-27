@@ -1,5 +1,7 @@
 package org.helioviewer.jhv.io.api;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -9,6 +11,8 @@ import javax.annotation.Nullable;
 
 import org.helioviewer.jhv.app.Settings;
 import org.helioviewer.jhv.gui.registry.CommandSpec;
+import org.helioviewer.jhv.io.Directories;
+import org.json.JSONObject;
 
 /**
  * What a script or assistant may do without asking (setting "api.permission"): everything, anything
@@ -46,6 +50,8 @@ public final class ApiPermission {
 
     /** Commands that overwrite files: asked about at "removals" as well, since a script can replace your export. */
     static final Set<String> FILE_WRITES = Set.of("exportStill", "exportMovie", "saveSession", "saveSessionAs", "exportSessionWithData");
+    /** Commands that write a file where the caller's "path" says: outside the Exports folder they are asked at every level. */
+    static final Set<String> PATH_WRITES = Set.of("exportStill", "exportMovie", "timeHeightMap", "regionStats");
     /** Commands that throw away the whole scene or the program: asked every time, whatever was approved. */
     static final Set<String> WHOLE_SCENE = Set.of("quit", "closeWindow", "newSession", "openSession", "sessionLoad", "revertToSaved", "openDemo");
 
@@ -94,6 +100,40 @@ public final class ApiPermission {
             case REMOVALS -> e == CommandSpec.Effect.DESTRUCTIVE || FILE_WRITES.contains(spec.id());
             case EVERYTHING -> e == CommandSpec.Effect.DESTRUCTIVE || e == CommandSpec.Effect.WRITE;
         };
+    }
+
+    /**
+     * Whether this command would write outside the Exports folder. Asked whatever the level, and a timed
+     * approval does not cover it: an assistant at "Allow everything" still cannot write over a file elsewhere
+     * without the person seeing where. Symlinks and ".." are resolved, so neither leads out unasked.
+     */
+    static boolean writesOutsideExports(CommandSpec spec, JSONObject args) {
+        if (!PATH_WRITES.contains(spec.id()) || !args.has("path"))
+            return false;
+        try {
+            return !real(Path.of(args.getString("path"))).startsWith(real(Path.of(Directories.EXPORTS.getPath())));
+        } catch (java.io.IOException | java.nio.file.InvalidPathException | org.json.JSONException e) { // a path that will not resolve is asked about, not trusted
+            return true;
+        }
+    }
+
+    /**
+     * The path with every existing part resolved; a ".." in the part not yet made counts as outside, and so
+     * does a dangling link (toRealPath throws). ponytail: checked once before the command runs, so a link
+     * swapped in between check and write is not caught; the caller could write the file directly anyway.
+     */
+    private static Path real(Path p) throws java.io.IOException {
+        Path abs = p.toAbsolutePath();
+        Path have = abs;
+        while (have != null && !Files.exists(have, java.nio.file.LinkOption.NOFOLLOW_LINKS)) // a dangling link counts as there, and toRealPath then fails on it
+            have = have.getParent();
+        if (have == null)
+            return abs.normalize();
+        Path rest = have.relativize(abs);
+        for (Path part : rest)
+            if (part.toString().equals(".."))
+                throw new java.io.IOException("'..' below a folder that does not exist yet");
+        return have.toRealPath().resolve(rest).normalize();
     }
 
     static boolean timedCanCover(CommandSpec spec) {
