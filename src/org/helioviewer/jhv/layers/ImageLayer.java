@@ -40,6 +40,7 @@ import org.helioviewer.jhv.view.BaseView;
 import org.helioviewer.jhv.view.ComputedView;
 import org.helioviewer.jhv.view.ManyView;
 import org.helioviewer.jhv.time.JHVTime;
+import org.helioviewer.jhv.time.TimeUtils;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.wcs.WcsHeader;
 
@@ -554,8 +555,9 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
                 // An empty answer used to leave a "Loading..." layer forever, with nothing in
                 // the log; the archive genuinely holding no files for a range is a normal
                 // outcome (the VSO's LASCO catalog stops in 2025) and must say so.
-                org.helioviewer.jhv.app.Log.warn("No " + request.archive() + " files in range for " + request.product());
-                org.helioviewer.jhv.app.Message.warn("No data in range", emptyAnswerText(request.archive(), request.product()));
+                String text = emptyAnswerText(request);
+                org.helioviewer.jhv.app.Log.warn(text);
+                org.helioviewer.jhv.app.Message.warn("No data in range", text);
                 Layers.remove(this);
                 return;
             }
@@ -575,9 +577,14 @@ public class ImageLayer extends AbstractLayer implements View.DataHandler {
         Layers.fireLayerUpdated(this);
     }
 
-    /** The "No data in range" text; a LASCO answer from the VSO also names the route that may have newer data. */
-    static String emptyAnswerText(FitsRequest.Archive archive, String product) {
-        String text = archive + " answered with no files for " + product + " in the selected time range.";
+    /** The "No data in range" text: what was asked for and when, so that a report of it can be followed up; a LASCO answer from the VSO also names the route that may have newer data. */
+    static String emptyAnswerText(FitsRequest request) {
+        FitsRequest.Archive archive = request.archive();
+        String product = request.product();
+        String text = archive + " answered with no files for " + product;
+        if (archive == FitsRequest.Archive.VSO) // the detector and the channel, e.g. "secchi COR2", "aia 171"
+            text += (request.level().isBlank() ? "" : " " + request.level()) + (request.version().isBlank() ? "" : " " + request.version());
+        text += " in the selected time range, " + TimeUtils.formatShort(request.startTime()) + " to " + TimeUtils.formatShort(request.endTime()) + " UTC.";
         if (archive == FitsRequest.Archive.VSO && product.toUpperCase(java.util.Locale.ROOT).contains("LASCO"))
             text += " The LASCO source (NRL) in the Image dialog may have newer data.";
         return text;
