@@ -589,6 +589,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Track a CME: jump to its onset, switch to Helioradial and animate the radial scaling so its front holds still on screen. Name a catalogued CME by its onset (cmeList), or give onset, speed_km_s and position_angle_deg for one the catalog missed
   - Arguments: `mode`, `speed_km_s`, `position_angle_deg`, `onset`, `hold_after`
   - `cmeTrack`
+* - Draw the tracking circle, with a name beside it, on any number of CMEs in the Helioradial views; the view goes on following only the one cmeTrack follows
+  - Arguments: `fronts`
+  - `cmeFronts`
 * - The catalogued comets that cross the loaded field during the loaded movie's time range (JPL), as the Track Comet palette lists them
   - No arguments
   - `cometList`
