@@ -27,6 +27,13 @@ tracked today; never commit a change to it.
 Kakadu is gone (ece2db710, 2026-09-16) and must not return: JPEG 2000 is decoded by OpenJPEG
 (`openjp2` inside `jhv/jhv-natives-*.jar`, notice `resources/licenses/OpenJPEG.txt`).
 
+## ARM64 Linux
+
+Nothing for ARM64 Linux is in git or in the inventory below. `ant natives`, on such a machine,
+puts `jhv/jhv-natives-linux-arm64.jar` together from pinned downloads: `extra/linux-arm64/README.md`.
+A new LWJGL, SQLite, FlatLaf or JNISpice jar here needs its row in `extra/linux-arm64/natives.json`
+changed in the same commit; the tests in that folder fail until it is.
+
 ## Flagged rows
 
 - `annotations-3.0.1.jar` (FindBugs annotations, with JSR-305 and JCIP annotations): LGPL.

@@ -16,6 +16,9 @@ resources/kernels/outer_planets_de440s.bsp
 # Fetched by `ant natives` from a release, pinned by SHA-256 in build.xml; not in git (size).
 lib/jhv/jhv-natives-windows.jar
 lib/jhv/jhv-natives-linux.jar
+# Put together on ARM64 Linux by extra/linux-arm64/build_natives.py.
+lib/jhv/jhv-natives-linux-arm64.jar
+lib/jhv/jhv-natives-linux-arm64.jar.part
 
 # Python bytecode and the metadata validator's compiled helper
 __pycache__/
@@ -33,6 +36,7 @@ PUNCHStudio-*-windows.zip
 PUNCHStudio-*-linux.tar.gz
 HFStudio-*-windows.zip
 HFStudio-*-linux.tar.gz
+HFStudio-*-linux-arm64.tar.gz
 
 # The user manual's build output (DOCS-2)
 manual/_build/

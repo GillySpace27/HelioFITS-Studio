@@ -79,7 +79,7 @@ they package whatever jar is on disk and upload whatever dmg already exists. So:
    one was built); `ship.sh gate` runs `release/smoke_dmg.sh` on each
 6. **gate**, then `publish`
 7. wait for CI's `package` run on the tag, which attaches the Windows and
-   Linux packages, then confirm asset dates changed (eight assets, seven without an Intel dmg)
+   Linux packages, then confirm asset dates changed (nine assets, eight without an Intel dmg)
 
 Skipping step 4 before step 6 is how a month-old dmg got shipped on 2026-07-14
 with nothing failing and nothing warning.
@@ -167,7 +167,7 @@ looked at something.
 `release/ship.sh confirm` waits for CI's packages and grades every asset. Two
 rows need a hand after it:
 
-- **`assets_all`:** eight assets with an Intel dmg. Compare each sha256 GitHub
+- **`assets_all`:** nine assets with an Intel dmg. Compare each sha256 GitHub
   lists with the one in the gate text.
 - **`page_fallback`:** the gilly.space download page finds the newest release by
   itself, but its fixed fallback links (used when GitHub cannot be reached) name
