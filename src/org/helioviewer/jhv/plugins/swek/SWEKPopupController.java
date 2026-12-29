@@ -9,6 +9,7 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 import org.helioviewer.jhv.astronomy.Position;
+import org.helioviewer.jhv.display.CmeFronts;
 import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.display.MapScale;
 import org.helioviewer.jhv.display.MapView;
@@ -190,6 +191,13 @@ class SWEKPopupController implements InputMouseListener {
 
     @Override
     public void mouseClicked(PointerEvent e) {
+        // A click inside a named front's circle also selects or deselects it, for its height curve.
+        // Everything the click did before still happens below.
+        String front = e.clickCount() > 1 ? null : SWEKLayer.frontAt(GLRenderer.getMapView(), Display.getActiveViewport(),
+                e.x(), e.y(), GLRenderer.getDisplayedViewpoint().time.milli);
+        if (front != null)
+            CmeFronts.toggleSelected(front);
+
         // Single click selects the wedge under the cursor: the selection IS the global highlight, so
         // it stays bold on the canvas and stays linked to the Track-CME row and the timeline bar
         // (all keyed off isHighlighted). Clicking empty space clears the selection. Hover no longer

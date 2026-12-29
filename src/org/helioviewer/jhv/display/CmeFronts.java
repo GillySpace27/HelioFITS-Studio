@@ -1,0 +1,150 @@
+package org.helioviewer.jhv.display;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.helioviewer.jhv.astronomy.Sun;
+import org.helioviewer.jhv.time.JHVTime;
+import org.helioviewer.jhv.time.TimeUtils;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Named CME fronts to mark in the picture beside the one CMETracker follows. Each has a fixed
+ * position angle and a plane-of-sky height for any time: either straight out at one speed from an
+ * onset, as the catalogues give it, or through measured heights, straight between them and on at
+ * the outermost pair's speed past the last. They never drive the view; only the tracked front does.
+ * A selected front also has its height plotted in the timeline panel (CmeHeightTimelineLayer).
+ */
+public final class CmeFronts {
+
+    public record Height(long milli, double rsun) {}
+
+    /** @param heights measured, in time order; a front given by onset and speed holds only its onset
+     *  @param speedKmSec NaN for a front given by measured heights
+     *  @param lineWidth its circle's line width, as a multiple of the normal one */
+    public record Front(String name, double angleDeg, List<Height> heights, double speedKmSec, double lineWidth) {
+
+        /** Plane-of-sky height in solar radii; below 1 before the front leaves the limb. */
+        public double height(long milli) {
+            Height a = heights.getFirst();
+            if (heights.size() == 1)
+                return a.rsun + speedKmSec * (milli - a.milli) / Sun.RadiusMeter; // km/s * milli == m
+            int i = 1;
+            while (i < heights.size() - 1 && milli > heights.get(i).milli)
+                i++;
+            a = heights.get(i - 1);
+            Height b = heights.get(i);
+            return a.rsun + (b.rsun - a.rsun) * (milli - a.milli) / (b.milli - a.milli);
+        }
+
+        JSONObject toJson() {
+            JSONObject jo = new JSONObject().put("name", name).put("position_angle_deg", angleDeg).put("line_width", lineWidth).put("selected", isSelected(name));
+            if (heights.size() == 1)
+                return jo.put("onset", TimeUtils.format(heights.getFirst().milli)).put("speed_km_s", speedKmSec);
+            JSONArray ja = new JSONArray();
+            for (Height h : heights)
+                ja.put(new JSONObject().put("time", TimeUtils.format(h.milli)).put("rsun", h.rsun));
+            return jo.put("heights", ja);
+        }
+    }
+
+    private static final double MAX_LINE_WIDTH = 20; // past this the ring reads as a blob: the line is most of its radius
+
+    private static final List<Front> fronts = new ArrayList<>();
+    private static final Set<String> selected = new HashSet<>();
+    private static final List<Runnable> listeners = new ArrayList<>();
+
+    private CmeFronts() {}
+
+    public static List<Front> get() {
+        return List.copyOf(fronts);
+    }
+
+    public static boolean isSelected(String name) {
+        return selected.contains(name);
+    }
+
+    public static void toggleSelected(String name) {
+        if (!selected.remove(name))
+            selected.add(name);
+        changed();
+    }
+
+    /** Told on the EDT when the list or the selection changes. */
+    public static void onChange(Runnable r) {
+        listeners.add(r);
+    }
+
+    private static void changed() {
+        listeners.forEach(Runnable::run);
+        DisplayController.display();
+    }
+
+    /** Replaces the whole list, or throws IllegalArgumentException saying what is wrong and changes nothing. */
+    public static void set(JSONArray ja) {
+        List<Front> parsed = new ArrayList<>();
+        Set<String> names = new HashSet<>(), picked = new HashSet<>();
+        for (int i = 0; i < ja.length(); i++) {
+            Front f;
+            try {
+                f = parse(ja.getJSONObject(i));
+            } catch (JSONException | java.time.DateTimeException e) {
+                throw new IllegalArgumentException("front " + (i + 1) + ": " + e.getMessage(), e);
+            }
+            if (!names.add(f.name))
+                throw new IllegalArgumentException("two fronts are named '" + f.name + "'");
+            parsed.add(f);
+            if (ja.getJSONObject(i).optBoolean("selected"))
+                picked.add(f.name);
+        }
+        fronts.clear();
+        fronts.addAll(parsed);
+        selected.clear();
+        selected.addAll(picked);
+        changed();
+    }
+
+    public static JSONArray toJson() {
+        JSONArray ja = new JSONArray();
+        for (Front f : fronts)
+            ja.put(f.toJson());
+        return ja;
+    }
+
+    private static Front parse(JSONObject jo) {
+        String name = jo.getString("name").strip();
+        double angle = jo.getDouble("position_angle_deg");
+        if (name.isEmpty() || !(angle >= 0 && angle <= 360))
+            throw new IllegalArgumentException("a front needs a name and a position_angle_deg from 0 to 360, got '" + name + "' at " + angle);
+        double width = jo.has("line_width") ? jo.getDouble("line_width") : 1;
+        if (!(width > 0 && width <= MAX_LINE_WIDTH))
+            throw new IllegalArgumentException(name + ": line_width must be above 0 and at most " + MAX_LINE_WIDTH);
+        boolean measured = jo.has("heights");
+        if (measured == (jo.has("onset") || jo.has("speed_km_s")))
+            throw new IllegalArgumentException(name + ": give either onset and speed_km_s, or heights");
+        if (!measured) {
+            double speed = jo.getDouble("speed_km_s");
+            if (!(speed > 0))
+                throw new IllegalArgumentException(name + ": speed_km_s must be above 0");
+            return new Front(name, angle, List.of(new Height(new JHVTime(jo.getString("onset")).milli, CMETracker.ONSET_RSUN)), speed, width);
+        }
+        List<Height> heights = new ArrayList<>();
+        JSONArray ja = jo.getJSONArray("heights");
+        for (int i = 0; i < ja.length(); i++) {
+            JSONObject h = ja.getJSONObject(i);
+            Height next = new Height(new JHVTime(h.getString("time")).milli, h.getDouble("rsun"));
+            if (!(next.rsun >= 1) || (i > 0 && next.milli <= heights.getLast().milli))
+                throw new IllegalArgumentException(name + ": heights must be in time order and at least 1 solar radius");
+            heights.add(next);
+        }
+        if (heights.size() < 2)
+            throw new IllegalArgumentException(name + ": give at least two heights");
+        return new Front(name, angle, List.copyOf(heights), Double.NaN, width);
+    }
+
+}
