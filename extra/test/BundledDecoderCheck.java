@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -40,7 +41,11 @@ public final class BundledDecoderCheck {
     }
 
     public static void main(String[] args) throws IOException {
-        for (Bundle bundle : BUNDLES) {
+        // Not in every checkout: ARM64 Linux puts its jar together on the spot (extra/linux-arm64).
+        Bundle arm = new Bundle("lib/jhv/jhv-natives-linux-arm64.jar", "jhv/linux-arm64/libopenjp2.so", "7f454c46", "an ELF shared object");
+        boolean onArmLinux = "Linux".equals(System.getProperty("os.name")) && "aarch64".equals(System.getProperty("os.arch"));
+        Bundle[] bundles = onArmLinux ? Stream.concat(Stream.of(BUNDLES), Stream.of(arm)).toArray(Bundle[]::new) : BUNDLES;
+        for (Bundle bundle : bundles) {
             Path jar = Path.of(bundle.jar());
             if (!Files.isReadable(jar)) {
                 expect(bundle.jar() + " is where it should be", false);

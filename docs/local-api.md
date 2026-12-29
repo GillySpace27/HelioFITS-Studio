@@ -1,6 +1,6 @@
 # The local API
 
-How a script, the `heliofits` Python package or the `heliofits-mcp` server reaches a running
+How a script, the `pyheliofits` Python package or the `heliofits-mcp` server reaches a running
 HelioFITS Studio. The verbs are the command registry's (`docs/commands.md`, `docs/commands.json`);
 this page is the transport. Code: `io/api/LocalApi.java`; check: `LocalApiCheck`.
 

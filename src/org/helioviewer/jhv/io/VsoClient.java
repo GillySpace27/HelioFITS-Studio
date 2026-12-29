@@ -1,6 +1,7 @@
 package org.helioviewer.jhv.io;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -217,13 +218,23 @@ public final class VsoClient {
      * Thinning per day cost a third of the frames before cadence was ever applied.
      *
      * <p>A day that fails is a gap rather than a failed load: the rest of the range is still worth
-     * showing, and the log says which day was lost.
+     * showing, and the log says which day was lost. When nothing was found and a day failed, the
+     * failure is the answer: "no files" would be a claim the archive never made.
      */
     private static List<Record> queryChunked(FitsRequest request) throws Exception {
+        return queryChunked(request, VsoClient::query);
+    }
+
+    /** One day's question to the archive; the seam a check answers through. */
+    interface DayQuery {
+        List<Record> ask(FitsRequest day) throws Exception;
+    }
+
+    static List<Record> queryChunked(FitsRequest request, DayQuery archive) throws Exception {
         long start = request.startTime();
         long end = request.endTime();
         if (end - start <= TimeUtils.DAY_IN_MILLIS)
-            return query(request);
+            return archive.ask(request);
 
         List<FitsRequest> days = new ArrayList<>();
         for (long day = start; day < end; day += TimeUtils.DAY_IN_MILLIS)
@@ -233,15 +244,19 @@ public final class VsoClient {
         try {
             List<Future<List<Record>>> futures = new ArrayList<>(days.size());
             for (FitsRequest day : days)
-                futures.add(pool.submit(() -> query(day)));
+                futures.add(pool.submit(() -> archive.ask(day)));
             List<Record> all = new ArrayList<>();
+            ExecutionException failure = null;
             for (int i = 0; i < futures.size(); i++) {
                 try {
                     all.addAll(futures.get(i).get());
                 } catch (ExecutionException e) {
+                    failure = e;
                     Log.warn("VSO query failed for " + TimeUtils.format(days.get(i).startTime()), e.getCause());
                 }
             }
+            if (all.isEmpty() && failure != null)
+                throw failure.getCause() instanceof Exception cause ? cause : failure;
             all.sort(java.util.Comparator.comparingLong(Record::milli));
             return all;
         } finally {
@@ -460,8 +475,17 @@ public final class VsoClient {
     }
 
     private static String post(String body) throws Exception {
+        return post(ENDPOINT, body);
+    }
+
+    /**
+     * The archive's answer, or an exception when it gave none. An error page carries no records, so
+     * read as an answer it said "no files in the selected time range" about files that may be there.
+     * Error statuses are let through to here because a SOAP fault arrives under one, with the reason in it.
+     */
+    static String post(URI endpoint, String body) throws Exception {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        try (NetClient nc = NetClient.post(ENDPOINT, CONTENT_TYPE, bytes, true, NetClient.NetCache.NETWORK);
+        try (NetClient nc = NetClient.post(endpoint, CONTENT_TYPE, bytes, true, NetClient.NetCache.NETWORK);
              BufferedReader reader = new BufferedReader(nc.getReader())) {
             StringBuilder sb = new StringBuilder(1 << 14);
             char[] buf = new char[1 << 13];
@@ -472,6 +496,8 @@ public final class VsoClient {
             Matcher fault = FAULT.matcher(response);
             if (fault.find())
                 throw new Exception("VSO refused the request: " + unxml(fault.group(1)));
+            if (!nc.isSuccessful() || !response.contains("Envelope")) // every SOAP answer has one, an empty one too
+                throw new IOException("The VSO answered with an error, not a list of files, so there may be files in this range. Try again in a few minutes.");
             return response;
         }
     }

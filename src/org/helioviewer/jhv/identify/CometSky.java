@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.annotation.Nullable;
+
 import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.astronomy.Comets;
 import org.helioviewer.jhv.display.DisplayController;
@@ -30,11 +32,12 @@ public final class CometSky implements Drawn.Source {
 
     private static final CometSky SOURCE = new CometSky();
     private static final long RETRY_MS = 5 * 60_000L;
+    private static final long RETRY_OTHER_RANGE_MS = 30_000L; // after a failure, before another range is asked about
 
     record Tracked(Comets.Comet comet, Comets.Track track) {}
 
     /** The answer for one movie range; {@code at} is when it was asked, so a failure can be retried later. */
-    private record State(String key, List<Tracked> comets, long at, boolean failed) {}
+    record State(String key, List<Tracked> comets, long at, boolean failed) {}
 
     private static final AtomicReference<State> state = new AtomicReference<>();
     private static final AtomicBoolean running = new AtomicBoolean();
@@ -94,11 +97,9 @@ public final class CometSky implements Drawn.Source {
         if (!IdentifySettings.dataComets() || !Player.isAvailable())
             return List.of();
         long start = Player.getStartTime(), end = Player.getEndTime();
-        String key = start + "-" + end;
+        String key = key(start, end);
         State s = state.get();
-        if (s != null && s.key().equals(key) && (!s.failed() || System.currentTimeMillis() - s.at() < RETRY_MS))
-            return s.comets();
-        if (running.compareAndSet(false, true)) {
+        if (due(s, start, end, System.currentTimeMillis()) && running.compareAndSet(false, true)) {
             double fov = ImageLayers.getLargestRadialSize();
             org.helioviewer.jhv.thread.Task.submitBackground("identify-comets", () -> {
                 List<Tracked> found = new ArrayList<>();
@@ -116,6 +117,24 @@ public final class CometSky implements Drawn.Source {
             });
         }
         return s != null && s.key().equals(key) ? s.comets() : List.of();
+    }
+
+    static String key(long start, long end) {
+        return start + "-" + end;
+    }
+
+    /**
+     * Whether to ask JPL now. Not about an empty range: while a layer loads the movie starts and ends
+     * at the current time (Player.getMovieStart), JPL has no ephemeris for that, and each step of the
+     * clock made a new range, so a loading movie asked again as fast as the last answer came back.
+     */
+    static boolean due(@Nullable State s, long start, long end, long now) {
+        if (start >= end)
+            return false;
+        if (s == null)
+            return true;
+        boolean same = s.key().equals(key(start, end));
+        return s.failed() ? now - s.at() >= (same ? RETRY_MS : RETRY_OTHER_RANGE_MS) : !same;
     }
 
     private static void done() {

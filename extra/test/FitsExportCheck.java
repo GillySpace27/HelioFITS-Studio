@@ -106,7 +106,7 @@ public final class FitsExportCheck {
                         && manifest.getJSONArray("warnings").getString(1).contains("lasco_phys.fits")
                         && manifest.getJSONArray("warnings").getString(1).contains("EXPTIME"));
         expect("the source is byte for byte unchanged", java.util.Arrays.equals(before, Files.readAllBytes(ints.toPath())));
-        expect("the snippet names the first file", FitsExport.snippet(out, manifest).contains("ints_phys.fits"));
+        expect("the snippet opens every file the manifest lists, not the first alone", FitsExport.snippet(out, manifest).contains("for frame in manifest[\"files\"]:  # all 4 frames"));
 
         File jp2 = new File(ints.getParentFile(), "x.jp2");
         Files.writeString(jp2.toPath(), "x");
