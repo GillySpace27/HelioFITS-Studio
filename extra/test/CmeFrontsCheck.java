@@ -66,6 +66,13 @@ public final class CmeFrontsCheck {
             String saved = CmeFronts.toJson().toString();
             CmeFronts.set(new JSONArray(saved));
             expect("the list reads back as it was set", saved.equals(CmeFronts.toJson().toString()));
+            near("line width: 1 unless given", speed.lineWidth(), 1);
+            CmeFronts.set(new JSONArray("[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2025-09-21T20:00\",\"speed_km_s\":5,\"line_width\":2.5}]"));
+            near("line width: a fraction is kept", CmeFronts.get().getFirst().lineWidth(), 2.5);
+            near("line width: reads back", CmeFronts.toJson().getJSONObject(0).getDouble("line_width"), 2.5);
+            CmeFronts.set(new JSONArray(saved));
+            for (String bad : new String[]{"0", "-1", "21", "\"thick\""})
+                refused("a line width of " + bad, "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2025-09-21T20:00\",\"speed_km_s\":5,\"line_width\":" + bad + "}]");
 
             refused("no way to know the height", "[{\"name\":\"a\",\"position_angle_deg\":1}]");
             refused("both ways at once", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"heights\":[]}]");

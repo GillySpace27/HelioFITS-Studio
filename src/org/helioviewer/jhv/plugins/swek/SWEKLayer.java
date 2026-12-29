@@ -86,6 +86,8 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     private final BufVertex bufEvent = new BufVertex();
     private final GLSLLine lineThick = new GLSLLine(true);
     private final BufVertex bufThick = new BufVertex();
+    private final GLSLLine lineRing = new GLSLLine(true); // one front's circle at a time, each at its own width
+    private final BufVertex bufRing = new BufVertex();
 
     private final GLSLTexture glslTexture = new GLSLTexture();
     private final BufCoord texBuf = new BufCoord(4 * 8);
@@ -399,6 +401,14 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
 
     // The named fronts: the tracked one's ring without its inner dot, heavier when selected, and the name beside it.
     private void drawFronts(MapView mv, Viewport vp, MapScale scale, long time) {
+        for (CmeFronts.Front f : CmeFronts.get()) {
+            Vec3 p = frontPoint(mv, vp, scale, f, time);
+            if (p == null)
+                continue;
+            ringInto(bufRing, p, FRONT_RING, TRACK_RETICLE);
+            lineRing.uploadAndClear(bufRing);
+            lineRing.renderLine(vp, f.lineWidth() * (CmeFronts.isSelected(f.name()) ? LINEWIDTH_HIGHLIGHT : LINEWIDTH));
+        }
         SdfTextRenderer text = GLText.renderer();
         double height = FRONT_TEXT * Display.pixelScale[1] * Display.captureScale * Math.min(mv.cameraWidth(vp), 1) / vp.height;
         text.setColor(FRONT_LABEL);
@@ -407,7 +417,6 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
             Vec3 p = frontPoint(mv, vp, scale, f, time);
             if (p == null)
                 continue;
-            ringInto(CmeFronts.isSelected(f.name()) ? bufThick : bufEvent, p, FRONT_RING, TRACK_RETICLE);
             text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING), (float) (p.y - height / 3), 0, (float) (height / text.getFontSize()));
         }
         text.end3DRendering();
@@ -675,6 +684,7 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     public void init() {
         lineEvent.init();
         lineThick.init();
+        lineRing.init();
         glslTexture.init();
     }
 
@@ -682,6 +692,7 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     public void dispose() {
         lineEvent.dispose();
         lineThick.dispose();
+        lineRing.dispose();
         glslTexture.dispose();
         iconCacheId.values().forEach(GLTexture::delete);
         iconCacheId.clear();
