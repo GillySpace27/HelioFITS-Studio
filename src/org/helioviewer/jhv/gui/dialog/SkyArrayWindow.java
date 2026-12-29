@@ -118,7 +118,7 @@ public final class SkyArrayWindow {
             SkyArray.Request r = SkyArrayExport.request(options());
             SkyArray.Grid g = r.grid();
             int n = r.layers().size(), t = r.times().size();
-            double mb = (r.flat() ? 1.5 : n) * 4. * g.width() * g.height() * t / 1e6; // the flat array's LAYER map is 2 bytes a pixel
+            double mb = (r.flat() ? 1.5 : n) * 4. * g.width() * g.height() * t / 1e6; // the flat array's layer map is 2 bytes a pixel
             status.setText(String.format(Locale.ROOT, "%s%d x %d, %d frame%s, about %s MB%s", r.flat() ? "" : n + " x ", g.height(), g.width(), t, t == 1 ? "" : "s",
                     mb < 10 ? String.format(Locale.ROOT, "%.1f", mb) : String.valueOf(Math.round(mb)), r.originals() ? " plus the originals" : ""));
             status.setToolTipText(r.leftOut().isEmpty() ? null : "<html>" + String.join("<br>", r.leftOut()) + "</html>");

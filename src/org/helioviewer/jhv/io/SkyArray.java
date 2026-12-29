@@ -277,10 +277,13 @@ public final class SkyArray {
             }
             String name = String.format(Locale.ROOT, "frame-%04d.fits", f + 1);
             writeFrame(outDir.resolve(name), r, placed, milli, session);
-            frames.put(new JSONObject().put("file", name).put("time", Instant.ofEpochMilli(milli).toString()).put("layers", entries));
+            JSONObject entry = new JSONObject().put("file", name).put("time", Instant.ofEpochMilli(milli).toString()).put("layers", entries);
+            if (r.flat)
+                entry.put("layer_map", layerMap(name));
+            frames.put(entry);
         }
         if (r.flat && units.size() > 1)
-            warnings.put("the flat array mixes layers in different units (" + String.join(", ", units) + "); the LAYER extension says which layer each pixel is from");
+            warnings.put("the flat array mixes layers in different units (" + String.join(", ", units) + "); the -layer file beside each array says which layer each pixel is from");
 
         JSONArray names = new JSONArray();
         r.layers.forEach(l -> names.put(l.id.name()));
@@ -361,39 +364,61 @@ public final class SkyArray {
             }
             header(hdu.getHeader(), r, placed, milli, session);
             fits.addHDU(hdu);
-            if (which != null) {
-                ImageHDU map = (ImageHDU) Fits.makeHDU(which);
-                map.getHeader().addValue("EXTNAME", "LAYER", "the layer each pixel is from: n of LAYERn, 0 for none");
-                fits.addHDU(map);
-            }
             fits.write(out.toFile());
+            if (which == null)
+                return;
+            // A file of its own: as a second image in this one, sunpy.map.Map would try to make a map of it too.
+            try (Fits beside = new Fits()) {
+                ImageHDU map = (ImageHDU) Fits.makeHDU(which);
+                Header h2 = map.getHeader();
+                sky(h2, grid, observer(r, placed));
+                for (int k = 0; k < n; k++)
+                    h2.addValue("LAYER" + (k + 1), ascii(placed[k].entry.getString("layer")), null);
+                history(h2, "The layer each pixel of " + out.getFileName() + " is from: n of LAYERn, 0 for none.");
+                beside.addHDU(map);
+                beside.write(out.resolveSibling(layerMap(out.getFileName().toString())).toFile());
+            }
         }
+    }
+
+    private static String layerMap(String frame) {
+        return frame.replace(".fits", "-layer.fits");
+    }
+
+    @Nullable
+    private static Position observer(Request r, Placed[] placed) {
+        Position observer = placed[r.reference].observer;
+        for (int k = 0; observer == null && k < placed.length; k++)
+            observer = placed[k].observer;
+        return observer;
+    }
+
+    /** The grid as a helioprojective tangent-plane image from this observer. */
+    private static void sky(Header h, Grid grid, @Nullable Position observer) {
+        if (observer == null) // no layer could be read, so there is nobody to see it from
+            return;
+        // On a tangent plane x = tan(angle), and a plane-of-sky point X solar radii out is at tan(angle) = X / D.
+        double arcsec = Math.toDegrees(grid.pixel / observer.distance) * 3600;
+        h.addValue("CTYPE1", "HPLN-TAN", "helioprojective longitude, west to the right");
+        h.addValue("CTYPE2", "HPLT-TAN", "helioprojective latitude, solar north up");
+        h.addValue("CUNIT1", "arcsec", null);
+        h.addValue("CUNIT2", "arcsec", null);
+        h.addValue("CDELT1", arcsec, null);
+        h.addValue("CDELT2", arcsec, null);
+        h.addValue("CRPIX1", 0.5 - grid.xMin / grid.pixel, "Sun centre");
+        h.addValue("CRPIX2", 0.5 - grid.yMin / grid.pixel, "Sun centre");
+        h.addValue("CRVAL1", 0., null);
+        h.addValue("CRVAL2", 0., null);
+        h.addValue("DSUN_OBS", observer.distance * Sun.RadiusMeter, "[m] observer to Sun centre");
+        h.addValue("CRLN_OBS", ((-Math.toDegrees(observer.lon)) % 360 + 360) % 360, "[deg] observer's Carrington longitude");
+        h.addValue("CRLT_OBS", Math.toDegrees(observer.lat), "[deg] observer's heliographic latitude");
+        h.addValue("RSUN_REF", Sun.RadiusMeter, "[m] the solar radius of the grid");
+        h.addValue("RSUN_OBS", Math.toDegrees(Math.asin(1 / observer.distance)) * 3600, "[arcsec] the same, as seen");
     }
 
     private static void header(Header h, Request r, Placed[] placed, long milli, JSONObject session) {
         Grid grid = r.grid;
-        Position observer = placed[r.reference].observer;
-        for (int k = 0; observer == null && k < placed.length; k++)
-            observer = placed[k].observer;
-        if (observer != null) {
-            // On a tangent plane x = tan(angle), and a plane-of-sky point X solar radii out is at tan(angle) = X / D.
-            double arcsec = Math.toDegrees(grid.pixel / observer.distance) * 3600;
-            h.addValue("CTYPE1", "HPLN-TAN", "helioprojective longitude, west to the right");
-            h.addValue("CTYPE2", "HPLT-TAN", "helioprojective latitude, solar north up");
-            h.addValue("CUNIT1", "arcsec", null);
-            h.addValue("CUNIT2", "arcsec", null);
-            h.addValue("CDELT1", arcsec, null);
-            h.addValue("CDELT2", arcsec, null);
-            h.addValue("CRPIX1", 0.5 - grid.xMin / grid.pixel, "Sun centre");
-            h.addValue("CRPIX2", 0.5 - grid.yMin / grid.pixel, "Sun centre");
-            h.addValue("CRVAL1", 0., null);
-            h.addValue("CRVAL2", 0., null);
-            h.addValue("DSUN_OBS", observer.distance * Sun.RadiusMeter, "[m] observer to Sun centre");
-            h.addValue("CRLN_OBS", ((-Math.toDegrees(observer.lon)) % 360 + 360) % 360, "[deg] observer's Carrington longitude");
-            h.addValue("CRLT_OBS", Math.toDegrees(observer.lat), "[deg] observer's heliographic latitude");
-            h.addValue("RSUN_REF", Sun.RadiusMeter, "[m] the solar radius of the grid");
-            h.addValue("RSUN_OBS", Math.toDegrees(Math.asin(1 / observer.distance)) * 3600, "[arcsec] the same, as seen");
-        }
+        sky(h, grid, observer(r, placed));
         if (!r.flat) {
             h.addValue("CTYPE3", "LAYER", "n of the LAYERn cards");
             h.addValue("CRPIX3", 1., null);

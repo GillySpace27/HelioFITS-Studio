@@ -322,10 +322,11 @@ public final class SkyArrayCheck {
 
         m = export("flat", new SkyArray.Request(grid, List.of(under, over), 1, times.subList(0, 1), true, true, false, List.of()),
                 new JSONObject().put("axes", 2));
-        try (Fits in = new Fits(OUT.resolve("flat/frame-0001.fits").toFile())) {
+        String map = m.getJSONArray("frames").getJSONObject(0).getString("layer_map");
+        try (Fits in = new Fits(OUT.resolve("flat/frame-0001.fits").toFile()); Fits beside = new Fits(OUT.resolve("flat").resolve(map).toFile())) {
             float[][] v = (float[][]) in.getHDU(0).getKernel();
-            short[][] which = (short[][]) in.getHDU(1).getKernel();
-            expect("flat: the top layer where it has data, the one below elsewhere, and LAYER says which", v[30][40] == 300 && which[30][40] == 2 && v[30][79] == 4e-9f && which[30][79] == 1);
+            short[][] which = (short[][]) beside.getHDU(0).getKernel();
+            expect("flat: the top layer where it has data, the one below elsewhere, and the -layer file says which", v[30][40] == 300 && which[30][40] == 2 && v[30][79] == 4e-9f && which[30][79] == 1);
         }
         expect("flat: mixed units are warned about", m.getJSONArray("warnings").toString().contains("different units"));
 

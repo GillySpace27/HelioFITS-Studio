@@ -38,9 +38,9 @@ for ax, image, layer in zip(axes[0], stack, frame["layers"]):
 You choose:
 
 - **Layers**: separate, as layers × rows × columns, or flat, as rows × columns. Flat takes the topmost
-  layer that has data at each pixel, and a second array in the file, `LAYER`, says which one that was.
-  Layers can be in different units, so separate is the default. You can flatten later in Python; you
-  cannot undo it.
+  layer that has data at each pixel, and a second file beside it, `frame-0001-layer.fits`, says which one
+  that was. Layers can be in different units, so separate is the default. You can flatten later in Python;
+  you cannot undo it.
 - **Frames**: the frame on screen or the whole movie. The selected layer sets the times, and every other
   layer gives its nearest frame. The manifest has each one's own time and how far off it is.
 - **Field**: what the view shows, the widest layer, or a square about the Sun. In Helioradial, what the view
