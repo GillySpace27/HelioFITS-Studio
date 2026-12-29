@@ -31,8 +31,8 @@ import org.json.JSONObject;
 
 /**
  * Plane-of-sky height against time for each selected CME front (CmeFronts), all on one axis in solar
- * radii: a dot at each given time, solid between measured heights, dashed where the height is
- * only carried on at a constant speed. The row is there while there are fronts, and a session keeps
+ * radii: a dot at each given time, or at each frame's own measurement for a front FrontMeasure found,
+ * solid between them, dashed where the height is only carried on at a constant speed. The row is there while there are fronts, and a session keeps
  * the fronts in it.
  */
 // has to be public for state restore
@@ -48,7 +48,7 @@ public final class CmeHeightTimelineLayer extends TimelineLayer {
     private final JPanel options = new JPanel(new FlowLayout(FlowLayout.LEADING));
 
     public CmeHeightTimelineLayer() {
-        options.add(new JLabel("Dots are the given times. Dashed is constant speed, not measured."));
+        options.add(new JLabel("Dots are the given or measured heights (projected, plane of sky). Dashed is constant speed, not measured."));
         fit();
     }
 
@@ -128,8 +128,10 @@ public final class CmeHeightTimelineLayer extends TimelineLayer {
         for (int px = area.x; px <= area.x + area.width; px++) {
             long t = x.toValue(px);
             double r = f.height(t);
-            if (r < 1) // still inside the Sun: no front yet
+            if (r < 1 || !f.shownAt(t)) { // still inside the Sun: no front yet
+                path = null;
                 continue;
+            }
             int py = y.dataToPixel(r);
             Path2D want = t >= first && t <= last ? given : carriedOn;
             if (path != null)
@@ -142,14 +144,16 @@ public final class CmeHeightTimelineLayer extends TimelineLayer {
         g.draw(given);
         g.setStroke(CARRIED_ON);
         g.draw(carriedOn);
-        for (CmeFronts.Height h : f.heights())
-            g.fillOval(x.toPixel(h.milli()) - 4, y.dataToPixel(h.rsun()) - 4, 9, 9);
+        boolean measured = !f.points().isEmpty(); // one to a frame: smaller, or they hide the line
+        int radius = measured ? 2 : 4;
+        for (CmeFronts.Height h : measured ? f.points() : f.heights())
+            g.fillOval(x.toPixel(h.milli()) - radius, y.dataToPixel(h.rsun()) - radius, 2 * radius + 1, 2 * radius + 1);
     }
 
     @Nullable
     @Override
     public String getStringValue(long ts) {
-        String s = selected().stream().filter(f -> f.height(ts) >= 1)
+        String s = selected().stream().filter(f -> f.height(ts) >= 1 && f.shownAt(ts))
                 .map(f -> String.format(Locale.ROOT, "%s %.1f", f.name(), f.height(ts))).collect(Collectors.joining(", "));
         return s.isEmpty() ? null : s + " R☉";
     }

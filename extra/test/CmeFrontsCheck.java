@@ -96,6 +96,20 @@ public final class CmeFrontsCheck {
             expect("selecting one leaves the other alone", !CmeFronts.isSelected("a") && CmeFronts.isSelected("b"));
             expect("the selection reads back", CmeFronts.toJson().getJSONObject(1).getBoolean("selected"));
 
+            CmeFronts.set(new JSONArray("[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"label\":false,\"from\":\"2024-01-10T21:00\",\"until\":\"2024-01-10T22:00\"}]"));
+            CmeFronts.Front timed = CmeFronts.get().getFirst();
+            expect("from and until limit when it is shown", !timed.shownAt(t("2024-01-10T20:59")) && timed.shownAt(t("2024-01-10T21:30")) && !timed.shownAt(t("2024-01-10T22:01")));
+            expect("a front without them is always shown, with its name", speed.shownAt(0) && speed.label());
+            java.util.List<CmeFronts.Height> path = java.util.List.of(new CmeFronts.Height(t("2024-01-10T20:00"), 2), new CmeFronts.Height(t("2024-01-10T21:00"), 4));
+            CmeFronts.put(new CmeFronts.Front("a", 9, path, path));
+            CmeFronts.Front swapped = CmeFronts.get().getFirst();
+            expect("measuring a front replaces its path and keeps how it is drawn", CmeFronts.get().size() == 1 && swapped.angleDeg() == 9 && !swapped.label()
+                    && swapped.until() == timed.until() && CmeFronts.isSelected("a"));
+            saved = CmeFronts.toJson().toString();
+            CmeFronts.set(new JSONArray(saved));
+            expect("all of it reads back, the measured points too", saved.equals(CmeFronts.toJson().toString()) && CmeFronts.get().getFirst().points().size() == 2);
+            refused("from after until", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"from\":\"2024-01-10T22:00\",\"until\":\"2024-01-10T21:00\"}]");
+
             CmeFronts.set(new JSONArray());
             expect("an empty list clears them", CmeFronts.get().isEmpty());
         });

@@ -628,6 +628,20 @@ public final class AutomationTimelineLayer extends TimelineLayer {
             DrawController.drawRequest(); // the plot is a cached image; a new key dirties nothing on its own
     }
 
+    /** Replaces every track and its lane, as the animate command does. */
+    public static void replaceAll(List<Track> tracks) {
+        for (AutomationTimelineLayer lane : lanes())
+            Timelines.getLayers().remove(lane);
+        Automation.clear();
+        for (Track track : tracks) {
+            Automation.put(track);
+            if (PluginManager.isActive(EVEPlugin.class))
+                Timelines.getLayers().add(new AutomationTimelineLayer(track));
+        }
+        DrawController.drawRequest();
+        DisplayController.display();
+    }
+
     /** Stops animating it: the track and its lane both go, and the parameter stays where it is. */
     public static void disarm(String paramKey) {
         Automation.remove(paramKey);

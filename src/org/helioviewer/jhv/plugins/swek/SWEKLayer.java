@@ -375,6 +375,8 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     /** Where a named front's circle is, waiting on the limb before it rises as the tracked one does; null past the field's edge. */
     @Nullable
     static Vec3 frontPoint(MapView mv, Viewport vp, MapScale scale, CmeFronts.Front front, long time) {
+        if (!front.shownAt(time))
+            return null;
         double r = Math.max(front.height(CMETracker.markerTime(time)), 1);
         return scale.toUnitY(r) > 1 ? null : markerPoint(mv, vp, scale, r, front.angleDeg());
     }
@@ -411,15 +413,22 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
         }
         SdfTextRenderer text = GLText.renderer();
         double height = FRONT_TEXT * Display.pixelScale[1] * Display.captureScale * Math.min(mv.cameraWidth(vp), 1) / vp.height;
-        text.setColor(FRONT_LABEL);
+        double edge = height / FRONT_TEXT; // a dark outline, so a name reads on a bright corona too
         text.begin3DRendering();
-        for (CmeFronts.Front f : CmeFronts.get()) {
-            Vec3 p = frontPoint(mv, vp, scale, f, time);
-            if (p == null)
-                continue;
-            text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING), (float) (p.y - height / 3), 0, (float) (height / text.getFontSize()));
-        }
+        text.setColor(GLText.SHADOW_COLOR);
+        for (int i = 0; i < 4; i++)
+            drawNames(text, mv, vp, scale, time, height, i < 2 ? edge : -edge, i % 2 == 0 ? edge : -edge);
+        text.setColor(FRONT_LABEL);
+        drawNames(text, mv, vp, scale, time, height, 0, 0);
         text.end3DRendering();
+    }
+
+    private void drawNames(SdfTextRenderer text, MapView mv, Viewport vp, MapScale scale, long time, double height, double dx, double dy) {
+        for (CmeFronts.Front f : CmeFronts.get()) {
+            Vec3 p = f.label() ? frontPoint(mv, vp, scale, f, time) : null;
+            if (p != null)
+                text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING + dx), (float) (p.y - height / 3 + dy), 0, (float) (height / text.getFontSize()));
+        }
     }
 
     private static void ringInto(BufVertex vexBuf, Vec3 center, double radius, byte[] color) {

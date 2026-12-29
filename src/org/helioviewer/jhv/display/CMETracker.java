@@ -94,8 +94,12 @@ public final class CMETracker implements TimeListener.Change {
 
     /** A CACTus front: constant speed out from ONSET_RSUN at the catalogued onset, on a fixed angle. */
     public static void track(double speedKmSec, long onsetMilli, double positionAngleDeg) {
-        track(milli -> ONSET_RSUN + speedKmSec * (milli - onsetMilli) / Sun.RadiusMeter, // km/s * milli == m
-                milli -> positionAngleDeg);
+        track(constantSpeed(speedKmSec, onsetMilli), milli -> positionAngleDeg);
+    }
+
+    /** The height such a front has: solar radii for a time in milliseconds. */
+    public static DoubleUnaryOperator constantSpeed(double speedKmSec, long onsetMilli) {
+        return milli -> ONSET_RSUN + speedKmSec * (milli - onsetMilli) / Sun.RadiusMeter; // km/s * milli == m
     }
 
     public static void track(DoubleUnaryOperator radius, DoubleUnaryOperator positionAngle) {
