@@ -40,6 +40,10 @@ The full record, including the JHelioviewer changes merged here, is in [changelo
 
 Every archive, catalog and file format the application can load is listed in [docs/data-sources.md](docs/data-sources.md), so you can check that your data is covered before installing.
 
+## Continuing in Python
+
+Layers > Send to Python writes a FITS layer's frames as science FITS and puts code on the clipboard that opens them all with [sunpy](https://sunpy.org). To drive Studio itself from a script or notebook, install our Python package, [`pyheliofits`](https://pypi.org/project/pyheliofits/) (`python3 -m pip install pyheliofits`), and turn on Settings > General > Local API. The manual's page [From Studio to Python](manual/from-studio-to-python.md) covers both, and says how the exported files differ from the picture on screen.
+
 ## Installing
 
 Every package on the [Releases page](https://github.com/GillySpace27/HelioFITS-Studio/releases) carries its own Java runtime, so there is nothing else to install. The downloads are named HFStudio, the application's short technical name.

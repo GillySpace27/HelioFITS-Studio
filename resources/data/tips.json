@@ -201,7 +201,7 @@
     {
       "id": "send-to-python",
       "title": "On to Python",
-      "text": "Layers > Send to Python writes the active layer's FITS files as double-precision science FITS, plus a manifest and a sunpy snippet.",
+      "text": "Layers > Send to Python writes the active layer's FITS files as double-precision science FITS and puts code on the clipboard that opens every frame with sunpy. The pyheliofits package drives Studio from a script. Both are in the user manual, under From Studio to Python.",
       "action": "sendToPython"
     },
     {

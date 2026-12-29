@@ -169,7 +169,7 @@ final class ImageLayerManagePanel extends JPanel {
         JButton python = new JButton(org.helioviewer.jhv.gui.ActionCatalog.get("sendToPython").action());
         python.setHideActionText(true);
         python.setText("Python");
-        python.setToolTipText("Send to Python: this layer's FITS files as science FITS (physical values, no display steps) with a manifest");
+        python.setToolTipText("Send to Python: this layer's FITS files as science FITS (physical values, no display steps), and code that opens them on the clipboard");
         icons.add(python);
         fitsButton.setToolTipText(FITS_TIP);
         fitsButton.addActionListener(e -> org.helioviewer.jhv.gui.dialog.UseFitsDialog.start(layer, this, this::fitsStatus));
