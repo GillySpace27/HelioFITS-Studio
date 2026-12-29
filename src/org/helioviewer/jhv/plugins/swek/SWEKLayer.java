@@ -375,6 +375,8 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     /** Where a named front's circle is, waiting on the limb before it rises as the tracked one does; null past the field's edge. */
     @Nullable
     static Vec3 frontPoint(MapView mv, Viewport vp, MapScale scale, CmeFronts.Front front, long time) {
+        if (!front.shownAt(time))
+            return null;
         double r = Math.max(front.height(CMETracker.markerTime(time)), 1);
         return scale.toUnitY(r) > 1 ? null : markerPoint(mv, vp, scale, r, front.angleDeg());
     }
@@ -405,21 +407,36 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
             Vec3 p = frontPoint(mv, vp, scale, f, time);
             if (p == null)
                 continue;
-            ringInto(bufRing, p, FRONT_RING, TRACK_RETICLE);
+            double width = f.lineWidth() * (CmeFronts.isSelected(f.name()) ? LINEWIDTH_HIGHLIGHT : LINEWIDTH);
+            if (f.color() != null) { // a dark edge: a chosen colour can be close to a layer's own
+                ringInto(bufRing, p, FRONT_RING, Colors.bytes(0, 0, 0));
+                lineRing.uploadAndClear(bufRing);
+                lineRing.renderLine(vp, 2 * width);
+            }
+            ringInto(bufRing, p, FRONT_RING, f.color() == null ? TRACK_RETICLE : Colors.bytes(f.color()));
             lineRing.uploadAndClear(bufRing);
-            lineRing.renderLine(vp, f.lineWidth() * (CmeFronts.isSelected(f.name()) ? LINEWIDTH_HIGHLIGHT : LINEWIDTH));
+            lineRing.renderLine(vp, width);
         }
         SdfTextRenderer text = GLText.renderer();
         double height = FRONT_TEXT * Display.pixelScale[1] * Display.captureScale * Math.min(mv.cameraWidth(vp), 1) / vp.height;
-        text.setColor(FRONT_LABEL);
+        double edge = height / FRONT_TEXT; // a dark outline, so a name reads on a bright corona too
         text.begin3DRendering();
+        text.setColor(GLText.SHADOW_COLOR);
+        for (int i = 0; i < 4; i++)
+            drawNames(text, mv, vp, scale, time, height, i < 2 ? edge : -edge, i % 2 == 0 ? edge : -edge, false);
+        drawNames(text, mv, vp, scale, time, height, 0, 0, true);
+        text.end3DRendering();
+    }
+
+    private void drawNames(SdfTextRenderer text, MapView mv, Viewport vp, MapScale scale, long time, double height, double dx, double dy, boolean colored) {
         for (CmeFronts.Front f : CmeFronts.get()) {
-            Vec3 p = frontPoint(mv, vp, scale, f, time);
+            Vec3 p = f.label() ? frontPoint(mv, vp, scale, f, time) : null;
             if (p == null)
                 continue;
-            text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING), (float) (p.y - height / 3), 0, (float) (height / text.getFontSize()));
+            if (colored)
+                text.setColor(f.color() == null ? FRONT_LABEL : Colors.floats(f.color(), 1));
+            text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING + dx), (float) (p.y - height / 3 + dy), 0, (float) (height / text.getFontSize()));
         }
-        text.end3DRendering();
     }
 
     private static void ringInto(BufVertex vexBuf, Vec3 center, double radius, byte[] color) {
