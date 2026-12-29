@@ -193,6 +193,40 @@ public final class LocalApiCheck {
         post(ep.port(), "127.0.0.1", bearer, rpc("commands.invoke", new JSONObject().put("id", "listCommands")));
         expect("everything level: a read is not", n[0] == 2);
 
+        // A file written outside the Exports folder is asked about at every level, a timed approval included
+        org.helioviewer.jhv.gui.registry.CommandSpec still = org.helioviewer.jhv.gui.registry.CommandRegistry.get("exportStill");
+        Path exportsDir = Path.of(org.helioviewer.jhv.io.Directories.EXPORTS.getPath());
+        Files.createDirectories(exportsDir);
+        Path elsewhere = Files.createDirectories(home.resolve("elsewhere"));
+        Path link = exportsDir.resolve("out-link");
+        Files.deleteIfExists(link);
+        boolean links = true;
+        try {
+            Files.createSymbolicLink(link, elsewhere);
+        } catch (UnsupportedOperationException | IOException e) { // Windows without the privilege
+            links = false;
+        }
+        expect("a path inside Exports is not an outside write",
+                !ApiPermission.writesOutsideExports(still, new JSONObject().put("path", exportsDir.resolve("sub/new/frame.png").toString())));
+        expect("a path elsewhere is", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", elsewhere.resolve("frame.png").toString())));
+        expect("so is Exports/../frame.png", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", exportsDir.resolve("../frame.png").toString())));
+        if (links) {
+            expect("so is a symlink in Exports that points out", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", link.resolve("frame.png").toString())));
+            Path dangling = exportsDir.resolve("dangling.png");
+            Files.deleteIfExists(dangling);
+            Files.createSymbolicLink(dangling, elsewhere.resolve("not-yet.png"));
+            expect("so is a dangling link in Exports", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", dangling.toString())));
+        } else
+            System.out.println("  SKIP symlink checks: this system will not make one");
+        expect("so is '..' under a folder not made yet", ApiPermission.writesOutsideExports(still, new JSONObject().put("path", exportsDir.resolve("new/../../frame.png").toString())));
+        expect("a command that writes no file is never one",
+                !ApiPermission.writesOutsideExports(org.helioviewer.jhv.gui.registry.CommandRegistry.get("zoomIn"), new JSONObject().put("path", "/tmp/x")));
+        JSONObject outside = new JSONObject().put("id", "exportStill").put("args", new JSONObject().put("path", elsewhere.resolve("frame.png").toString()));
+        n[0] = 0;
+        ApiPermission.setLevel(ApiPermission.Level.ALL);
+        Reply outAll = post(ep.port(), "127.0.0.1", bearer, rpc("commands.invoke", outside));
+        expect("Allow everything still asks before writing outside Exports, and the refusal stops it", kind(outAll).equals("declined") && n[0] == 1);
+
         // Timed approval: offered at the third question in two minutes, covers removals but not a whole scene
         ApiPermission.setLevel(ApiPermission.Level.REMOVALS);
         n[0] = 0;
@@ -223,6 +257,8 @@ public final class LocalApiCheck {
         });
         Reply scene = post(ep.port(), "127.0.0.1", bearer, rpc("commands.invoke", quit));
         expect("a command that discards the whole scene is still asked, and declined here", kind(scene).equals("declined") && n[0] == 4);
+        Reply outTimed = post(ep.port(), "127.0.0.1", bearer, rpc("commands.invoke", outside));
+        expect("a timed approval does not cover a write outside Exports", ApiPermission.timedApprovalActive() && kind(outTimed).equals("declined") && n[0] == 5);
         ApiPermission.setLevel(ApiPermission.Level.REMOVALS);
         expect("changing the level ends the approval", !ApiPermission.timedApprovalActive());
         LocalApi.setConfirmer(dialog);

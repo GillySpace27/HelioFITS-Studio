@@ -276,7 +276,7 @@ public final class Actions {
             }
             List<File> sources = org.helioviewer.jhv.io.FitsExport.fitsFiles(layer.getSourceUris(), org.helioviewer.jhv.io.NetFileCache::cachedFile);
             if (sources.isEmpty()) {
-                org.helioviewer.jhv.app.Message.warn("Send to Python", "This layer has no FITS source files on disk (a JPEG 2000 layer has none; a remote one must be downloaded first).");
+                org.helioviewer.jhv.app.Message.warn("Send to Python", org.helioviewer.jhv.io.PythonHandoff.refusal(org.helioviewer.jhv.io.UseFits.applies(layer.getView()), layer.getSourceUris()));
                 return;
             }
             if (!running.compareAndSet(false, true))
@@ -303,29 +303,31 @@ public final class Actions {
                     button.setText(label);
             };
             String creditKey = org.helioviewer.jhv.movie.InstrumentCredit.key(layer); // on the event thread, before the work leaves it
+            org.helioviewer.jhv.io.PythonHandoff.Shown shown = org.helioviewer.jhv.io.PythonHandoff.Shown.of(layer); // the same
             Task.submitBackground("send-to-python", () -> {
                 try {
                     org.json.JSONObject session = org.helioviewer.jhv.movie.Provenance.session();
                     // Each file carries its processing record (HISTORY block, HFRECORD extension, sidecar); hfrecord.json covers the export.
                     org.json.JSONObject manifest = org.helioviewer.jhv.io.FitsExport.export(sources, out, session, step,
                             new org.helioviewer.jhv.io.FitsExport.Layer(layer.getId(), layer.getName(), creditKey), org.helioviewer.jhv.movie.ProcessingRecord.identities());
+                    // What the picture has taken off and the files do not: said in the manifest, and LASCO backgrounds written beside them.
+                    org.helioviewer.jhv.io.PythonHandoff.describe(out, manifest, sources, shown);
                     List<File> written = new ArrayList<>();
                     for (File source : sources)
                         written.add(out.resolve(org.helioviewer.jhv.io.FitsExport.outputName(source)).toFile());
                     // Off the event thread: connecting to a hub can wait on the network. No hub sends nothing and fails nothing.
                     int reached = org.helioviewer.jhv.io.samp.SampClient.sendFitsFiles(written);
-                    return new String[]{org.helioviewer.jhv.io.FitsExport.snippet(out, manifest), reached > 0
+                    String samp = reached > 0
                             ? "Sent over SAMP (image.load.fits) to " + reached + " client(s)."
-                            : "No SAMP client was listening, so nothing was sent over SAMP (extra/samp/receive_fits.py is one)."};
+                            : "No SAMP client was listening, so nothing was sent over SAMP (extra/samp/receive_fits.py is one).";
+                    return new String[]{org.helioviewer.jhv.io.FitsExport.snippet(out, manifest), org.helioviewer.jhv.io.PythonHandoff.done(out, manifest, samp)};
                 } finally { // queued ahead of the success or failure report, so the button is back before its dialog
                     running.set(false);
                     java.awt.EventQueue.invokeLater(idle);
                 }
             }, r -> {
                 TransferAccess.writeClipboard(r[0]);
-                org.helioviewer.jhv.app.Message.info("Send to Python", sources.size() + " file(s) written to " + out
-                        + "\nA sunpy snippet is on the clipboard. See manifest.json there for exactly what was and was not applied,"
-                        + " and hfrecord.json for the processing record (each file's HISTORY cards carry its steps).\n" + r[1]);
+                org.helioviewer.jhv.app.Message.info("Send to Python", r[1]);
             }, "Error exporting FITS for Python");
         }
     }

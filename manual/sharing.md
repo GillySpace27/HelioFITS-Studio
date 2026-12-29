@@ -45,7 +45,10 @@ The file format and where templates are kept are in {doc}`reference/templates`.
 
 {menuselection}`Layers --> Send to Python` (also the Python button on the layer panel) writes the
 active layer's FITS files to `Exports/python-<time>` as double-precision science FITS, plus a manifest
-and a sunpy snippet. With a SAMP hub running, each file is also sent as `image.load.fits`.
+and code that opens every frame with sunpy. With a SAMP hub running, each file is also sent as
+`image.load.fits`. {doc}`from-studio-to-python` covers it from start to finish: which layers can be
+sent, how the files differ from the picture (LASCO above all), and `pyheliofits`, the package that
+drives Studio from a script.
 
 **SAMP**, on the toolbar, sends messages to other astronomy tools that speak SAMP, the Virtual
 Observatory's messaging protocol. The messages Studio accepts are in {doc}`reference/samp`, and the
