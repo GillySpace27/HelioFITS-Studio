@@ -347,14 +347,15 @@ public final class LocalApi {
         CommandSpec spec = CommandRegistry.get(command);
         if (spec == null)
             return error(id, -32601, "no command '" + command + "'", "unknown-command");
-        if (ApiPermission.asks(spec, ApiPermission.level())) {
+        boolean outside = ApiPermission.writesOutsideExports(spec, args);
+        if (outside || ApiPermission.asks(spec, ApiPermission.level())) {
             long now = System.nanoTime();
-            int left = ApiPermission.approvedMinutesLeft(spec, who, now);
+            int left = outside ? 0 : ApiPermission.approvedMinutesLeft(spec, who, now);
             if (left > 0) {
                 Activity.event(Activity.Kind.CMD, who, "auto-approved (timed, " + left + " min left): " + command);
                 Log.info("Local API: " + who + " " + command + " auto-approved by the timed approval, " + left + " min left");
             } else {
-                offerTimed.set(ApiPermission.notePrompt(spec, now));
+                offerTimed.set(!outside && ApiPermission.notePrompt(spec, now));
                 if (!confirm(spec, args))
                     return error(id, -32002, "'" + command + "' was declined", "declined");
                 int minutes = grantMinutes.getAndSet(0);
@@ -403,7 +404,9 @@ public final class LocalApi {
         boolean offer = offerTimed.getAndSet(false);
         String text = "A script or assistant asks Studio to run \"" + spec.id() + "\": " + spec.description() + "."
                 + (args.isEmpty() ? "" : "\nArguments: " + args)
-                + "\n\nIt changes or discards work. Allow it?"
+                + (ApiPermission.writesOutsideExports(spec, args)
+                        ? "\n\nIt writes outside your Exports folder (" + Directories.EXPORTS.getPath() + "), where it could replace a file. Allow it?"
+                        : "\n\nIt changes or discards work. Allow it?")
                 + "\n(Settings > General sets what is asked.)";
         javax.swing.JCheckBox timed = null;
         javax.swing.JSpinner minutes = null;
