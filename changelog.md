@@ -17,6 +17,8 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 ### Fixed
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer. [docs: none]
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror. [docs: none]
+- VSO layers: when the archive answers with an error, Studio says so instead of "No data in range". When there really are no files, the message names the camera, the channel and the dates it asked for. [docs: none]
+- Identify, comets in the movie's field: JPL is no longer asked over and over while a movie loads. The search waits until the movie has a time range, and after a failure it waits before asking about another one. [docs: none]
 
 ## HelioFITS Studio 0.9.4 (pre-release, 2026-11-26)
 
