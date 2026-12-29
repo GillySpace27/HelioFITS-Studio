@@ -92,6 +92,7 @@ final class TrackCommands {
                         + "line_width (default 1) is the circle's line width as a multiple of the normal one, e.g. 2 or 1.5; selected draws it 4 times heavier still. "
                         + "color (#rrggbb, default purple) colours its circle, name and timeline curve. "
                         + "from and until (UTC) limit when it is shown, and label false leaves its name off the picture. "
+                        + "first_guess {onset, speed_km_s}, which measuring a tracked CME sets, is plotted dotted, with the measured points alone beside it. "
                         + "selected (default false) plots its height against time in the timeline panel\"}}"),
                 out("{\"fronts\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
                 args -> {
@@ -206,11 +207,8 @@ final class TrackCommands {
         if (!args.optBoolean("measure"))
             return out;
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
-        CactusTrackPanel.measureAndFollow(out.getDouble("speed_km_s"), time(out.getString("onset")), out.getDouble("position_angle_deg"), halfWidth(args), sigma(args), r -> {
-            if (hold != null)
-                CMETracker.setHold(hold); // following the measured path started a new track
-            done.complete(out.put("measurement", r.toJson()));
-        }, done::completeExceptionally);
+        CactusTrackPanel.measureAndFollow(out.getDouble("speed_km_s"), time(out.getString("onset")), out.getDouble("position_angle_deg"), halfWidth(args), sigma(args),
+                r -> done.complete(out.put("measurement", r.toJson())), done::completeExceptionally);
         return new Dispatch.Deferred(done);
     }
 

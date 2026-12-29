@@ -27,6 +27,13 @@ public final class CmeFronts {
 
     public record Height(long milli, double rsun) {}
 
+    /** A first guess at a front: straight out from ONSET_RSUN at one speed, as the catalogues give it. */
+    public record Guess(long onsetMilli, double speedKmSec) {
+        public double height(long milli) {
+            return CMETracker.constantSpeed(speedKmSec, onsetMilli).applyAsDouble(milli);
+        }
+    }
+
     private static final long MAX_GAP = 3_600_000; // ms: several frames, at the 8 to 12 minutes of the PUNCH and LASCO files this was made with
 
     /** @param heights measured, in time order; a front given by onset and speed holds only its onset
@@ -35,12 +42,18 @@ public final class CmeFronts {
      *  @param color its circle, name and timeline curve, or null for the usual ones: purple, and the timeline's own colours
      *  @param label whether its name is written beside its circle
      *  @param from the first time it is shown at, and until the last
-     *  @param points the per-frame measurements the heights were smoothed from (FrontMeasure), empty when there are none */
+     *  @param points the per-frame measurements the heights were smoothed from (FrontMeasure), empty when there are none
+     *  @param guess what the measuring started from, plotted dotted beside the points, or null */
     public record Front(String name, double angleDeg, List<Height> heights, double speedKmSec, double lineWidth,
-                        @Nullable Color color, boolean label, long from, long until, List<Height> points) {
+                        @Nullable Color color, boolean label, long from, long until, List<Height> points, @Nullable Guess guess) {
 
         public Front(String name, double angleDeg, List<Height> heights, List<Height> points) {
-            this(name, angleDeg, List.copyOf(heights), Double.NaN, 1, null, true, Long.MIN_VALUE, Long.MAX_VALUE, List.copyOf(points));
+            this(name, angleDeg, List.copyOf(heights), Double.NaN, 1, null, true, Long.MIN_VALUE, Long.MAX_VALUE, List.copyOf(points), null);
+        }
+
+        /** A front that is still only its guess. */
+        public Front(String name, double angleDeg, Guess guess) {
+            this(name, angleDeg, List.of(new Height(guess.onsetMilli, CMETracker.ONSET_RSUN)), guess.speedKmSec, 1, null, true, Long.MIN_VALUE, Long.MAX_VALUE, List.of(), guess);
         }
 
         public boolean shownAt(long milli) {
@@ -83,6 +96,8 @@ public final class CmeFronts {
                 jo.put("from", TimeUtils.format(from));
             if (until != Long.MAX_VALUE)
                 jo.put("until", TimeUtils.format(until));
+            if (guess != null)
+                jo.put("first_guess", new JSONObject().put("onset", TimeUtils.format(guess.onsetMilli)).put("speed_km_s", guess.speedKmSec));
             if (heights.size() == 1)
                 return jo.put("onset", TimeUtils.format(heights.getFirst().milli)).put("speed_km_s", speedKmSec);
             if (!points.isEmpty())
@@ -140,10 +155,18 @@ public final class CmeFronts {
             fronts.add(f);
         else {
             Front old = fronts.get(at);
-            fronts.set(at, new Front(f.name, f.angleDeg, f.heights, f.speedKmSec, old.lineWidth, old.color, old.label, old.from, old.until, f.points));
+            fronts.set(at, new Front(f.name, f.angleDeg, f.heights, f.speedKmSec, old.lineWidth, old.color, old.label, old.from, old.until, f.points,
+                    f.guess != null ? f.guess : old.guess));
         }
         selected.add(f.name);
         changed();
+    }
+
+    public static void remove(String name) {
+        if (fronts.removeIf(f -> f.name.equals(name))) {
+            selected.remove(name);
+            changed();
+        }
     }
 
     /** Replaces the whole list, or throws IllegalArgumentException saying what is wrong and changes nothing. */
@@ -196,19 +219,29 @@ public final class CmeFronts {
         long until = jo.has("until") ? new JHVTime(jo.getString("until")).milli : Long.MAX_VALUE;
         if (from > until)
             throw new IllegalArgumentException(name + ": from must not be after until");
+        Guess guess = null;
+        if (jo.has("first_guess")) {
+            JSONObject g = jo.getJSONObject("first_guess");
+            guess = new Guess(new JHVTime(g.getString("onset")).milli, speed(name, g));
+        }
         boolean measured = jo.has("heights");
         if (measured == (jo.has("onset") || jo.has("speed_km_s")))
             throw new IllegalArgumentException(name + ": give either onset and speed_km_s, or heights");
         if (!measured) {
-            double speed = jo.getDouble("speed_km_s");
-            if (!(speed > 0))
-                throw new IllegalArgumentException(name + ": speed_km_s must be above 0");
-            return new Front(name, angle, List.of(new Height(new JHVTime(jo.getString("onset")).milli, CMETracker.ONSET_RSUN)), speed, width, color, label, from, until, List.of());
+            double speed = speed(name, jo);
+            return new Front(name, angle, List.of(new Height(new JHVTime(jo.getString("onset")).milli, CMETracker.ONSET_RSUN)), speed, width, color, label, from, until, List.of(), guess);
         }
         List<Height> heights = heights(name, jo.getJSONArray("heights"));
         if (heights.size() < 2)
             throw new IllegalArgumentException(name + ": give at least two heights");
-        return new Front(name, angle, heights, Double.NaN, width, color, label, from, until, heights(name, jo.optJSONArray("points", new JSONArray())));
+        return new Front(name, angle, heights, Double.NaN, width, color, label, from, until, heights(name, jo.optJSONArray("points", new JSONArray())), guess);
+    }
+
+    private static double speed(String name, JSONObject jo) {
+        double speed = jo.getDouble("speed_km_s");
+        if (!(speed > 0))
+            throw new IllegalArgumentException(name + ": speed_km_s must be above 0");
+        return speed;
     }
 
     private static List<Height> heights(String name, JSONArray ja) {

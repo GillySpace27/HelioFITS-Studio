@@ -135,6 +135,7 @@ public final class SWEKEventInformationDialog extends JDialog {
         ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
         SolarEvent.CMEParameters cme = event.getCMEParameters();
         CMETracker.track(cme.speedKmPerSecond(), event.start, cme.principalAngleDegree());
+        CactusTrackPanel.measureIfAsked();
     }
 
     private record DatabaseCallable(SolarEvent event) implements Callable<EventDatabase.EventDetails> {
