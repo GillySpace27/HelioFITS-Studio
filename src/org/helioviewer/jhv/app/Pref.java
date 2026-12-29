@@ -54,6 +54,7 @@ public enum Pref {
     CANVAS_KEYS_PAN_RAMP_SECONDS("canvasKeys.panRampSeconds", Type.DOUBLE, Scope.SHARED),
     CANVAS_KEYS_TOOL_MOMENTARY("canvasKeys.toolMomentary", Type.BOOL, Scope.SHARED),
     CANVAS_KEYS_ZOOM_ON_FV("canvasKeys.zoomOnFV", Type.STRING, Scope.SHARED),
+    CME_MEASURE_FRONT("cme.measureFront", Type.BOOL, Scope.SHARED),
     CONTACTSHEET_BACKGROUND("contactsheet.background", Type.STRING, Scope.MACHINE),
     CONTACTSHEET_GUTTER("contactsheet.gutter", Type.INT, Scope.MACHINE),
     CONTACTSHEET_LABELS("contactsheet.labels", Type.BOOL, Scope.MACHINE),

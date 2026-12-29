@@ -7,8 +7,12 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -16,8 +20,10 @@ import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
+import org.helioviewer.jhv.app.Settings;
 import org.helioviewer.jhv.app.state.ViewState;
 import org.helioviewer.jhv.display.CMETracker;
+import org.helioviewer.jhv.display.CmeFronts;
 import org.helioviewer.jhv.display.MapMode;
 import org.helioviewer.jhv.event.EventCache;
 import org.helioviewer.jhv.event.EventListener;
@@ -30,6 +36,7 @@ import org.helioviewer.jhv.gui.component.Buttons;
 import org.helioviewer.jhv.gui.component.RightSidebar;
 import org.helioviewer.jhv.gui.component.PassWheelScrollPane;
 import org.helioviewer.jhv.gui.component.Palette;
+import org.helioviewer.jhv.movie.FrontMeasure;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeUtils;
@@ -86,6 +93,9 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
     private final DefaultTableModel model;
     private final JTable table;
     private final JLabel status;
+    private final JCheckBox measure;
+    private static final String MEASURE_KEY = "cme.measureFront";
+    private static final AtomicInteger RUN = new AtomicInteger(); // the newest tracking measurement; an older one gives up
     private final List<RelatedEvents> rows = new ArrayList<>(); // aligned with model rows
     private boolean syncingSelection; // guard against the table<->canvas highlight feedback loop
 
@@ -139,6 +149,14 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
         cancelButton.addActionListener(e -> CMETracker.cancel());
         cancelButton.setEnabled(CMETracker.isTracking());
         CMETracker.addChangeListener(() -> cancelButton.setEnabled(CMETracker.isTracking())); // the panel lives for the app
+        measure = new JCheckBox("Measure the front", Boolean.parseBoolean(Settings.getProperty(MEASURE_KEY)));
+        measure.setToolTipText("<html>Take the catalogue's onset, speed and angle as a first guess only: find the front in each coronagraph frame's FITS values<br>"
+                + "and follow that instead, with its height plotted in the timelines. Off: carry the catalogue's speed on from its onset</html>");
+        measure.addActionListener(e -> { // api: cmeTrack.measure
+            Settings.setProperty(MEASURE_KEY, Boolean.toString(measure.isSelected()));
+            if (!measure.isSelected())
+                dropMeasurement();
+        });
         // No Close button: the palette's own header closes it, and in a sidebar there is nothing
         // to close. A dialog needed one; a panel that lives somewhere does not.
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING));
@@ -153,7 +171,10 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
 
         add(top, BorderLayout.PAGE_START);
         add(new PassWheelScrollPane(table, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED), BorderLayout.CENTER);
-        add(buttons, BorderLayout.PAGE_END);
+        JPanel bottom = new JPanel(new BorderLayout());
+        bottom.add(measure, BorderLayout.PAGE_START);
+        bottom.add(buttons, BorderLayout.CENTER);
+        add(bottom, BorderLayout.PAGE_END);
         // No fixed size: that was the dialog's, 540 x 360, and in a sidebar it hid every row past the
         // fourteenth behind a scrollbar. The height is the rows'; see fitRows.
         fitRows();
@@ -296,6 +317,41 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
             return;
         }
         engage(re, mode);
+        if (measure.isSelected()) {
+            SolarEvent evt = representative(re);
+            SolarEvent.CMEParameters cme = evt.getCMEParameters();
+            int run = RUN.get();
+            status.setText("Measuring the front (minutes the first time, for a long movie). Following the catalogue until then.");
+            measureAndFollow(cme.speedKmPerSecond(), evt.start, cme.principalAngleDegree(), FrontMeasure.HALF_WIDTH, FrontMeasure.SIGMA,
+                    r -> status.setText(r.summary()),
+                    t -> {
+                        if (run + 1 == RUN.get()) // else a newer one, or none, has the status line
+                            status.setText("Not measured, following the catalogue: " + t.getMessage());
+                    });
+        }
+    }
+
+    /** Another tracking starts: a measurement under way for the last one gives up. */
+    public static void dropMeasurement() {
+        RUN.incrementAndGet();
+    }
+
+    /**
+     * Measures the front from this first guess and, if it is found and that CME is still the one
+     * tracked, follows the measured path instead of the guess. Starting another gives this one up.
+     */
+    public static void measureAndFollow(double speedKmSec, long onsetMilli, double positionAngleDeg, double halfWidthDeg, double sigma,
+                                        Consumer<FrontMeasure.Result> done, Consumer<Throwable> failed) {
+        int run = RUN.incrementAndGet();
+        BooleanSupplier superseded = () -> run != RUN.get() || !CMETracker.isTracking();
+        FrontMeasure.start(FrontMeasure.name(onsetMilli, positionAngleDeg), CMETracker.constantSpeed(speedKmSec, onsetMilli), positionAngleDeg, halfWidthDeg, sigma,
+                superseded, r -> {
+                    if (!r.path().isEmpty() && !superseded.getAsBoolean()) {
+                        CmeFronts.Front f = r.front("", positionAngleDeg);
+                        CMETracker.track(t -> f.height((long) t), t -> positionAngleDeg);
+                    }
+                    done.accept(r);
+                }, failed);
     }
 
     /** Track a catalogued CME, as its Track button does. The caller checks Player.isAvailable(). */
@@ -311,6 +367,7 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
      * parameters, or one's own for a CME the catalog missed. The caller checks Player.isAvailable().
      */
     public static void engage(double speedKmSec, long onsetMilli, double positionAngleDeg, CMETracker.Mode mode) {
+        dropMeasurement();                            // it must not take this one's view
         CMETracker.stop();                            // disengage first: setTime fires listeners synchronously,
         CMETracker.setMode(mode);                     // ...and pick the knob before engaging
         Player.setTime(new JHVTime(onsetMilli));      // so a still-registered tracker must not solve with stale params
