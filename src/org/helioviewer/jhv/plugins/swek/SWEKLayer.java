@@ -407,9 +407,15 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
             Vec3 p = frontPoint(mv, vp, scale, f, time);
             if (p == null)
                 continue;
-            ringInto(bufRing, p, FRONT_RING, TRACK_RETICLE);
+            double width = f.lineWidth() * (CmeFronts.isSelected(f.name()) ? LINEWIDTH_HIGHLIGHT : LINEWIDTH);
+            if (f.color() != null) { // a dark edge: a chosen colour can be close to a layer's own
+                ringInto(bufRing, p, FRONT_RING, Colors.bytes(0, 0, 0));
+                lineRing.uploadAndClear(bufRing);
+                lineRing.renderLine(vp, 2 * width);
+            }
+            ringInto(bufRing, p, FRONT_RING, f.color() == null ? TRACK_RETICLE : Colors.bytes(f.color()));
             lineRing.uploadAndClear(bufRing);
-            lineRing.renderLine(vp, f.lineWidth() * (CmeFronts.isSelected(f.name()) ? LINEWIDTH_HIGHLIGHT : LINEWIDTH));
+            lineRing.renderLine(vp, width);
         }
         SdfTextRenderer text = GLText.renderer();
         double height = FRONT_TEXT * Display.pixelScale[1] * Display.captureScale * Math.min(mv.cameraWidth(vp), 1) / vp.height;
@@ -417,17 +423,19 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
         text.begin3DRendering();
         text.setColor(GLText.SHADOW_COLOR);
         for (int i = 0; i < 4; i++)
-            drawNames(text, mv, vp, scale, time, height, i < 2 ? edge : -edge, i % 2 == 0 ? edge : -edge);
-        text.setColor(FRONT_LABEL);
-        drawNames(text, mv, vp, scale, time, height, 0, 0);
+            drawNames(text, mv, vp, scale, time, height, i < 2 ? edge : -edge, i % 2 == 0 ? edge : -edge, false);
+        drawNames(text, mv, vp, scale, time, height, 0, 0, true);
         text.end3DRendering();
     }
 
-    private void drawNames(SdfTextRenderer text, MapView mv, Viewport vp, MapScale scale, long time, double height, double dx, double dy) {
+    private void drawNames(SdfTextRenderer text, MapView mv, Viewport vp, MapScale scale, long time, double height, double dx, double dy, boolean colored) {
         for (CmeFronts.Front f : CmeFronts.get()) {
             Vec3 p = f.label() ? frontPoint(mv, vp, scale, f, time) : null;
-            if (p != null)
-                text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING + dx), (float) (p.y - height / 3 + dy), 0, (float) (height / text.getFontSize()));
+            if (p == null)
+                continue;
+            if (colored)
+                text.setColor(f.color() == null ? FRONT_LABEL : Colors.floats(f.color(), 1));
+            text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING + dx), (float) (p.y - height / 3 + dy), 0, (float) (height / text.getFontSize()));
         }
     }
 

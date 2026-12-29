@@ -107,6 +107,17 @@ public final class CmeFrontsCheck {
                     && swapped.until() == timed.until() && CmeFronts.isSelected("a"));
             saved = CmeFronts.toJson().toString();
             CmeFronts.set(new JSONArray(saved));
+            CmeFronts.Height a = new CmeFronts.Height(0, 2), b = new CmeFronts.Height(600_000, 3), c = new CmeFronts.Height(9_000_000, 9);
+            CmeFronts.Front gappy = new CmeFronts.Front("gap", 0, java.util.List.of(a, b, c), java.util.List.of(a, b, c));
+            expect("measured at and between near points, not across a long gap or past the ends", gappy.measuredAt(0) && gappy.measuredAt(300_000)
+                    && gappy.measuredAt(9_000_000) && !gappy.measuredAt(3_000_000) && !gappy.measuredAt(-1) && !gappy.measuredAt(9_000_001));
+            expect("heights given by hand hold between them", new CmeFronts.Front("hand", 0, java.util.List.of(a, c), java.util.List.of()).measuredAt(3_000_000));
+            CmeFronts.set(new JSONArray("[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"color\":\"#ff5ae0\"}]"));
+            expect("a colour reads back", "#ff5ae0".equals(CmeFronts.toJson().getJSONObject(0).getString("color")));
+            CmeFronts.put(new CmeFronts.Front("a", 9, path, path));
+            expect("measuring a front keeps its colour", new java.awt.Color(0xff5ae0).equals(CmeFronts.get().getFirst().color()));
+            refused("a colour that is not one", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"color\":\"mauve\"}]");
+            CmeFronts.set(new JSONArray(saved));
             expect("all of it reads back, the measured points too", saved.equals(CmeFronts.toJson().toString()) && CmeFronts.get().getFirst().points().size() == 2);
             refused("from after until", "[{\"name\":\"a\",\"position_angle_deg\":1,\"onset\":\"2024-01-10T20:00\",\"speed_km_s\":5,\"from\":\"2024-01-10T22:00\",\"until\":\"2024-01-10T21:00\"}]");
 

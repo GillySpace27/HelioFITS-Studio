@@ -1,9 +1,12 @@
 package org.helioviewer.jhv.display;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+
+import javax.annotation.Nullable;
 
 import org.helioviewer.jhv.astronomy.Sun;
 import org.helioviewer.jhv.time.JHVTime;
@@ -24,21 +27,37 @@ public final class CmeFronts {
 
     public record Height(long milli, double rsun) {}
 
+    private static final long MAX_GAP = 3_600_000; // ms: several frames, at the 8 to 12 minutes of the PUNCH and LASCO files this was made with
+
     /** @param heights measured, in time order; a front given by onset and speed holds only its onset
      *  @param speedKmSec NaN for a front given by measured heights
      *  @param lineWidth its circle's line width, as a multiple of the normal one
+     *  @param color its circle, name and timeline curve, or null for the usual ones: purple, and the timeline's own colours
      *  @param label whether its name is written beside its circle
      *  @param from the first time it is shown at, and until the last
      *  @param points the per-frame measurements the heights were smoothed from (FrontMeasure), empty when there are none */
     public record Front(String name, double angleDeg, List<Height> heights, double speedKmSec, double lineWidth,
-                        boolean label, long from, long until, List<Height> points) {
+                        @Nullable Color color, boolean label, long from, long until, List<Height> points) {
 
         public Front(String name, double angleDeg, List<Height> heights, List<Height> points) {
-            this(name, angleDeg, List.copyOf(heights), Double.NaN, 1, true, Long.MIN_VALUE, Long.MAX_VALUE, List.copyOf(points));
+            this(name, angleDeg, List.copyOf(heights), Double.NaN, 1, null, true, Long.MIN_VALUE, Long.MAX_VALUE, List.copyOf(points));
         }
 
         public boolean shownAt(long milli) {
             return milli >= from && milli <= until;
+        }
+
+        /** Whether the height at this time rests on the data: between the given heights, and not in a gap of over an hour between measurements. */
+        public boolean measuredAt(long milli) {
+            if (milli < heights.getFirst().milli || milli > heights.getLast().milli)
+                return false;
+            long before = Long.MIN_VALUE;
+            for (Height p : points) {
+                if (p.milli >= milli)
+                    return p.milli == milli || before != Long.MIN_VALUE && p.milli - before <= MAX_GAP;
+                before = p.milli;
+            }
+            return points.isEmpty();
         }
 
         /** Plane-of-sky height in solar radii; below 1 before the front leaves the limb. */
@@ -56,6 +75,8 @@ public final class CmeFronts {
 
         JSONObject toJson() {
             JSONObject jo = new JSONObject().put("name", name).put("position_angle_deg", angleDeg).put("line_width", lineWidth).put("selected", isSelected(name));
+            if (color != null)
+                jo.put("color", String.format("#%06x", color.getRGB() & 0xFFFFFF));
             if (!label)
                 jo.put("label", false);
             if (from != Long.MIN_VALUE)
@@ -119,7 +140,7 @@ public final class CmeFronts {
             fronts.add(f);
         else {
             Front old = fronts.get(at);
-            fronts.set(at, new Front(f.name, f.angleDeg, f.heights, f.speedKmSec, old.lineWidth, old.label, old.from, old.until, f.points));
+            fronts.set(at, new Front(f.name, f.angleDeg, f.heights, f.speedKmSec, old.lineWidth, old.color, old.label, old.from, old.until, f.points));
         }
         selected.add(f.name);
         changed();
@@ -164,6 +185,12 @@ public final class CmeFronts {
         double width = jo.has("line_width") ? jo.getDouble("line_width") : 1;
         if (!(width > 0 && width <= MAX_LINE_WIDTH))
             throw new IllegalArgumentException(name + ": line_width must be above 0 and at most " + MAX_LINE_WIDTH);
+        Color color;
+        try {
+            color = jo.has("color") ? Color.decode(jo.getString("color")) : null;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(name + ": color must look like #ff5ae0, got " + jo.getString("color"), e);
+        }
         boolean label = !jo.has("label") || jo.getBoolean("label");
         long from = jo.has("from") ? new JHVTime(jo.getString("from")).milli : Long.MIN_VALUE;
         long until = jo.has("until") ? new JHVTime(jo.getString("until")).milli : Long.MAX_VALUE;
@@ -176,12 +203,12 @@ public final class CmeFronts {
             double speed = jo.getDouble("speed_km_s");
             if (!(speed > 0))
                 throw new IllegalArgumentException(name + ": speed_km_s must be above 0");
-            return new Front(name, angle, List.of(new Height(new JHVTime(jo.getString("onset")).milli, CMETracker.ONSET_RSUN)), speed, width, label, from, until, List.of());
+            return new Front(name, angle, List.of(new Height(new JHVTime(jo.getString("onset")).milli, CMETracker.ONSET_RSUN)), speed, width, color, label, from, until, List.of());
         }
         List<Height> heights = heights(name, jo.getJSONArray("heights"));
         if (heights.size() < 2)
             throw new IllegalArgumentException(name + ": give at least two heights");
-        return new Front(name, angle, heights, Double.NaN, width, label, from, until, heights(name, jo.optJSONArray("points", new JSONArray())));
+        return new Front(name, angle, heights, Double.NaN, width, color, label, from, until, heights(name, jo.optJSONArray("points", new JSONArray())));
     }
 
     private static List<Height> heights(String name, JSONArray ja) {

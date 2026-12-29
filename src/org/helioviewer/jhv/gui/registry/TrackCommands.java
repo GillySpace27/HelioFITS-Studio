@@ -90,6 +90,7 @@ final class TrackCommands {
                         + "Each: name, position_angle_deg (counterclockwise from solar north), and either onset (UTC) with speed_km_s, "
                         + "or heights, two or more of {time, rsun} in time order, straight between them and on at the last pair's speed. "
                         + "line_width (default 1) is the circle's line width as a multiple of the normal one, e.g. 2 or 1.5; selected draws it 4 times heavier still. "
+                        + "color (#rrggbb, default purple) colours its circle, name and timeline curve. "
                         + "from and until (UTC) limit when it is shown, and label false leaves its name off the picture. "
                         + "selected (default false) plots its height against time in the timeline panel\"}}"),
                 out("{\"fronts\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
