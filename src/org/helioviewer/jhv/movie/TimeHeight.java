@@ -345,7 +345,8 @@ public final class TimeHeight {
             return out;
         }
 
-        static boolean rawCounts(String unit) {
+        /** Whether a BUNIT is counts that are not per second. */
+        public static boolean rawCounts(String unit) {
             String u = unit.toLowerCase(java.util.Locale.ROOT).replace(" ", "");
             boolean perSecond = u.contains("/s") || u.contains("s-1") || u.contains("s^-1") || u.contains("s**-1");
             return !perSecond && u.matches(".*\\b(dn|counts?|ct)\\b.*");

@@ -42,7 +42,7 @@ Every archive, catalog and file format the application can load is listed in [do
 
 ## Continuing in Python
 
-Layers > Send to Python writes a FITS layer's frames as science FITS and puts code on the clipboard that opens them all with [sunpy](https://sunpy.org). To drive Studio itself from a script or notebook, install our Python package, [`pyheliofits`](https://pypi.org/project/pyheliofits/) (`python3 -m pip install pyheliofits`), and turn on Settings > General > Local API. The manual's page [From Studio to Python](manual/from-studio-to-python.md) covers both, and says how the exported files differ from the picture on screen.
+Layers > Send to Python writes a FITS layer's frames as science FITS and puts code on the clipboard that opens them all with [sunpy](https://sunpy.org). Layers > Array for Python puts every layer on one sky grid as a single array for matplotlib. To drive Studio itself from a script or notebook, install our Python package, [`pyheliofits`](https://pypi.org/project/pyheliofits/) (`python3 -m pip install pyheliofits`), and turn on Settings > General > Local API. The manual's page [From Studio to Python](manual/from-studio-to-python.md) covers both, and says how the exported files differ from the picture on screen.
 
 ## Installing
 

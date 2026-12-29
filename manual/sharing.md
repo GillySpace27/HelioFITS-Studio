@@ -43,6 +43,9 @@ The file format and where templates are kept are in {doc}`reference/templates`.
 
 ## To Python and other tools
 
+{menuselection}`Layers --> Array for Python...` writes every layer that is on as one array on one sky grid,
+ready for matplotlib ({ref}`array-for-python`).
+
 {menuselection}`Layers --> Send to Python` (also the Python button on the layer panel) writes the
 active layer's FITS files to `Exports/python-<time>` as double-precision science FITS, plus a manifest
 and code that opens every frame with sunpy. With a SAMP hub running, each file is also sent as

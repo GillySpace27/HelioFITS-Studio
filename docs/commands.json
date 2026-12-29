@@ -821,6 +821,24 @@
         "type": "object",
         "properties": {}
       },
+      "name": "pythonArray",
+      "description": "Every layer that is on, resampled to one sky grid as one array per frame (layers x rows x columns, or flat), as a count rate where the files hold raw counts, with matplotlib code on the clipboard",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "timeHeight",
       "description": "Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV",
       "annotations": {
@@ -3088,6 +3106,101 @@
         "readOnlyHint": true
       },
       "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "The folder",
+            "type": "string"
+          },
+          "shape": {
+            "type": "array",
+            "items": {"type": "integer"}
+          },
+          "warnings": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "layers": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "files": {
+            "description": "One FITS array per frame, in time order",
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "units": {
+            "description": "Each layer's, in the first frame",
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "extent_rsun": {
+            "description": "imshow's extent",
+            "type": "array",
+            "items": {"type": "number"}
+          }
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "frames": {
+            "description": "The frame on screen (default) or every frame of the selected layer",
+            "type": "string",
+            "enum": [
+              "current",
+              "movie"
+            ]
+          },
+          "field": {
+            "description": "What the view shows (default), the widest layer, or a square of radius_rsun about the Sun",
+            "type": "string",
+            "enum": [
+              "view",
+              "all",
+              "radius"
+            ]
+          },
+          "layers": {
+            "description": "separate (default): layers x rows x columns; flat: rows x columns, the topmost layer with data in each pixel",
+            "type": "string",
+            "enum": [
+              "separate",
+              "flat"
+            ]
+          },
+          "long_side": {
+            "maximum": 8192,
+            "description": "Pixels along the longer side; default 2048",
+            "type": "integer",
+            "minimum": 16
+          },
+          "count_rate": {
+            "description": "Divide raw counts by the exposure time (default true); other units are left as they are",
+            "type": "boolean"
+          },
+          "originals": {
+            "description": "Also write the original frames, not resampled (default true)",
+            "type": "boolean"
+          },
+          "radius_rsun": {
+            "description": "Half the side of the field, solar radii; giving it means field radius",
+            "type": "number"
+          }
+        },
+        "required": []
+      },
+      "name": "skyArray",
+      "description": "Resample every image layer that is on to one plane-of-sky grid (solar radii, north up) and write a FITS array per frame for NumPy and matplotlib, in physical values, in a new folder under Exports; the selected layer gives the times",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
     },
     {
       "outputSchema": {

@@ -5,6 +5,7 @@
 ## HelioFITS Studio 0.9.5 (unreleased)
 
 ### New
+- Layers > Array for Python writes every image layer that is on as one array on one sky grid, a FITS file per frame, with matplotlib code on the clipboard: layers x rows x columns, or one flat array. The grid is the plane of the sky in solar radii, so images from Earth and from L1 line up. Raw counts are divided by the exposure time (this can be turned off); other units stay as they are. The original frames are written beside it. Scripts have it as `skyArray`.
 - The user manual has a page for going on in Python, From Studio to Python: which layers can be sent, what is in the files, how they differ from the picture, and `pyheliofits`, the package on PyPI that drives Studio from a script. The README and the Send to Python help point to it.
 - Send to Python on a LASCO layer shown without its background also writes the background taken off each frame, in DN per second, to a `backgrounds` folder. The exported frames are unchanged and still have it; the code on the clipboard makes both, under two names, and the message says the files will not look like the picture.
 

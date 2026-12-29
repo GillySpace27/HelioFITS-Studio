@@ -237,6 +237,22 @@ final class DataCommands {
                         + "\"frame\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Frame number, 0 is the first; default the frame on screen\"}}", "layer_id"),
                 out("{\"path\":{\"type\":\"string\"},\"format\":{\"type\":\"string\"},\"frame\":{\"type\":\"integer\"},\"time\":{\"type\":\"string\"}}"),
                 DataCommands::frameGet, () -> true));
+        CommandRegistry.add(new CommandSpec("skyArray",
+                "Resample every image layer that is on to one plane-of-sky grid (solar radii, north up) and write a FITS array per frame for NumPy and matplotlib,"
+                        + " in physical values, in a new folder under Exports; the selected layer gives the times",
+                Effect.WRITE,
+                object("{\"layers\":{\"type\":\"string\",\"enum\":[\"separate\",\"flat\"],\"description\":\"separate (default): layers x rows x columns; flat: rows x columns, the topmost layer with data in each pixel\"},"
+                        + "\"frames\":{\"type\":\"string\",\"enum\":[\"current\",\"movie\"],\"description\":\"The frame on screen (default) or every frame of the selected layer\"},"
+                        + "\"field\":{\"type\":\"string\",\"enum\":[\"view\",\"all\",\"radius\"],\"description\":\"What the view shows (default), the widest layer, or a square of radius_rsun about the Sun\"},"
+                        + "\"radius_rsun\":{\"type\":\"number\",\"description\":\"Half the side of the field, solar radii; giving it means field radius\"},"
+                        + "\"long_side\":{\"type\":\"integer\",\"minimum\":16,\"maximum\":8192,\"description\":\"Pixels along the longer side; default 2048\"},"
+                        + "\"count_rate\":{\"type\":\"boolean\",\"description\":\"Divide raw counts by the exposure time (default true); other units are left as they are\"},"
+                        + "\"originals\":{\"type\":\"boolean\",\"description\":\"Also write the original frames, not resampled (default true)\"}}"),
+                out("{\"path\":{\"type\":\"string\",\"description\":\"The folder\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"One FITS array per frame, in time order\"},"
+                        + "\"shape\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"extent_rsun\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"imshow's extent\"},"
+                        + "\"layers\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"units\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Each layer's, in the first frame\"},"
+                        + "\"warnings\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}"),
+                DataCommands::skyArray, () -> true));
         CommandRegistry.add(new CommandSpec("timeHeightMap",
                 "Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by "
                         + "plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)",
@@ -515,6 +531,34 @@ final class DataCommands {
     }
 
     // frames --------------------------------------------------------------------------------------
+
+    private static JSONObject skyArray(JSONObject args) {
+        org.helioviewer.jhv.gui.SkyArrayExport.Field field = switch (args.optString("field", args.has("radius_rsun") ? "radius" : "view")) {
+            case "all" -> org.helioviewer.jhv.gui.SkyArrayExport.Field.ALL;
+            case "radius" -> org.helioviewer.jhv.gui.SkyArrayExport.Field.RADIUS;
+            default -> org.helioviewer.jhv.gui.SkyArrayExport.Field.VIEW;
+        };
+        org.helioviewer.jhv.io.SkyArray.Request request = org.helioviewer.jhv.gui.SkyArrayExport.request(new org.helioviewer.jhv.gui.SkyArrayExport.Options(
+                args.optString("layers", "separate").equals("flat"), args.optInt("long_side", org.helioviewer.jhv.gui.SkyArrayExport.DEFAULT_SIDE), field,
+                args.optDouble("radius_rsun", 0), args.optString("frames", "current").equals("movie"), args.optBoolean("count_rate", true), args.optBoolean("originals", true)));
+        Path folder;
+        try {
+            folder = org.helioviewer.jhv.gui.SkyArrayExport.folder();
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot make a folder in Exports: " + e.getMessage());
+        }
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        Task.submitBackground(() -> org.helioviewer.jhv.io.SkyArray.write(request, folder, org.helioviewer.jhv.movie.Provenance.session(), n -> {}, () -> false), m -> {
+            JSONArray files = new JSONArray(), units = new JSONArray(), frames = m.getJSONArray("frames");
+            for (int i = 0; i < frames.length(); i++)
+                files.put(folder.resolve(frames.getJSONObject(i).getString("file")).toString());
+            for (Object l : frames.getJSONObject(0).getJSONArray("layers"))
+                units.put(((JSONObject) l).getString("unit"));
+            done.complete(new JSONObject().put("path", folder.toString()).put("files", files).put("shape", m.getJSONArray("shape"))
+                    .put("extent_rsun", m.getJSONArray("extent_rsun")).put("layers", m.getJSONArray("layers")).put("units", units).put("warnings", m.getJSONArray("warnings")));
+        }, done::completeExceptionally);
+        return new Dispatch.Deferred(done);
+    }
 
     private static JSONObject timeHeightMap(JSONObject args) {
         ImageLayer layer = layer(args);
