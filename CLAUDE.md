@@ -343,6 +343,7 @@ build is always the combined state of everything merged for testing; a pull requ
 |---|---|---|
 | `checks.yml` | push to master or dev, pull requests, dispatch | `ant test` on Linux (xvfb), Windows, macOS arm64 and Intel, plus `OpenJpegDecodeCheck` against the shipped library |
 | `launch.yml` | push to master or dev, pull requests, dispatch | the zip launchers start, open a synthetic AIA FITS and draw it |
+| `linux-arm64.yml` | pull requests that touch what it needs, dispatch, called by `package.yml` | the checks pass and the package starts and draws on ARM64 Linux |
 | `package.yml` | push to master, `release: published`, dispatch | Windows and Linux packages start and draw; on a release the attach job adds them |
 
 Read results with `gh run list --repo GillySpace27/HelioFITS-Studio --branch <branch> --limit 5` and
