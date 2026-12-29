@@ -3013,7 +3013,7 @@
           },
           "tracking": {"type": "boolean"},
           "jhv_scale": {
-            "description": "The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer",
+            "description": "The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small",
             "type": "boolean"
           }
         },

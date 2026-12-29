@@ -683,6 +683,14 @@ public final class Display {
         DisplayController.display();
     }
 
+    /**
+     * Whether JHelioviewer's scale leaves the disk under a tenth of the radius now drawn, so that the
+     * palette can say why it all but vanished: 1/468 of it for a PUNCH mosaic, 1/36 for CCOR-2.
+     */
+    public static boolean isJhvDiskTiny() {
+        return isJhvScale() && warpScale().warpLimb() < .1;
+    }
+
     /** The state change on its own, for the headless checks, as {@link #applyDiskScale}. */
     static void applyJhvScale(boolean value) {
         jhvScale.set(value);

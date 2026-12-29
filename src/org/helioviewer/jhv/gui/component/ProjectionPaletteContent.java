@@ -350,7 +350,7 @@ final class ProjectionPaletteContent {
         jhvScaleBox = new javax.swing.JCheckBox("JHelioviewer scale", Display.isJhvScale());
         jhvScaleBox.setName("projectionJhvScale");
         jhvScaleBox.setToolTipText("Place every radius where JHelioviewer's warp projections do: the disk at its true size, 1 over the field radius, "
-                + "and the field out to the corner of the widest layer. The Disk slider has nothing to act on while this is on. Leave Crop on auto to compare. (available in Helioradial projections)");
+                + "and the field out to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small. The Disk slider has nothing to act on while this is on. Leave Crop on auto to compare. (available in Helioradial projections)");
         jhvScaleBox.addItemListener(e -> { // api: viewSet.jhv_scale
             if (jhvScaleBox.isSelected() != Display.isJhvScale())
                 Display.setJhvScale(jhvScaleBox.isSelected());
@@ -378,16 +378,27 @@ final class ProjectionPaletteContent {
         boxes.add(jhvScaleBox);
         panel.add(boxes, BorderLayout.LINE_START);
         panel.add(resetView, BorderLayout.LINE_END);
+        jhvScaleNote.setVisible(false); // syncJhvScale shows it
+        panel.add(jhvScaleNote, BorderLayout.PAGE_END);
         return panel;
     }
 
     private javax.swing.JCheckBox perObserverBox;
     private javax.swing.JCheckBox jhvScaleBox;
+    private final JLabel jhvScaleNote = new JLabel("<html><body style='width:200px'>With a wide field such as PUNCH, the solar disk "
+            + "becomes very small on this scale, as it does in JHelioviewer.");
 
     /** The setting can change from a script (viewSet.jhv_scale); the box follows it (ToolBar.paletteTick). */
     void syncJhvScale() {
-        if (jhvScaleBox != null)
-            jhvScaleBox.setSelected(Display.isJhvScale());
+        if (jhvScaleBox == null)
+            return;
+        jhvScaleBox.setSelected(Display.isJhvScale());
+        // The disk's share follows the layers, the field and the crop, none of which this palette hears about.
+        boolean tiny = ToolBar.projectionPaletteOpen() && ViewState.getProjection().usesWarpLambda() && Display.isJhvDiskTiny();
+        if (tiny != jhvScaleNote.isVisible()) {
+            jhvScaleNote.setVisible(tiny);
+            Palette.repackAll();
+        }
     }
 
     private void refreshPerObserverBox() {

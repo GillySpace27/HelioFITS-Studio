@@ -67,8 +67,16 @@ public final class JhvScaleCheck {
         Display.fieldRadius = () -> .5; // as with nothing loaded: JHelioviewer stops at the limb, not at 1.1
         expect(Display.fullWarpFieldRadius() == 1, "on: the field never falls below the limb");
 
+        Display.fieldRadius = () -> 468; // PUNCH: 0.2% of the radius
+        boolean wide = Display.isJhvDiskTiny();
+        Display.fieldRadius = () -> 1.83; // AIA: more than half
+        expect(wide && !Display.isJhvDiskTiny(), "on: the palette warns of a tiny disk for PUNCH and not for AIA");
+        Display.fieldRadius = () -> 468;
+
         Display.applyJhvScale(false);
         Display.applyDiskScale(Display.DEFAULT_DISK_SCALE);
+        expect(!Display.isJhvDiskTiny(), "off: no warning, whatever the field");
+        Display.fieldRadius = () -> .5;
         expect(java.util.Arrays.equals(shipped, limbs(fields)) && java.util.Arrays.equals(shippedShader, shaderLimbs(fields)),
                 "off: the shipped limb is back to the last bit");
         expect(shipped[8 * 17 + 8] != 1 / 227., "off: the shipped limb is not already the true one (else this proves nothing)");

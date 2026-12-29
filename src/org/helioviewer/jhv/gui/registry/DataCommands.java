@@ -173,7 +173,7 @@ final class DataCommands {
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
                         + "\"multiview\":{\"type\":\"boolean\"},"
                         + "\"render_3d\":{\"type\":\"boolean\",\"description\":\"The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial\"},"
-                        + "\"jhv_scale\":{\"type\":\"boolean\",\"description\":\"The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer\"},"
+                        + "\"jhv_scale\":{\"type\":\"boolean\",\"description\":\"The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small\"},"
                         + "\"auto_refresh\":{\"type\":\"boolean\",\"description\":\"The toolbar's Refresh: keep the layers' newest data coming in\"},"
                         + "\"crop_rsun\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":1},{\"type\":\"string\",\"enum\":[\"auto\"]}],"
                         + "\"description\":\"The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field\"}}"),
