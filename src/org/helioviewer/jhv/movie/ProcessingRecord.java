@@ -320,7 +320,8 @@ public final class ProcessingRecord {
                         + " the nearest texel is drawn, and the footprint takes over linearly as its largest singular value goes"
                         + " from 1 to full_from. Texels more than cut_output_pixels from the sample point, measured through that"
                         + " map, are left out; where more than max_samples are left inside, evenly spaced ones are used. The"
-                        + " nearest texel is also drawn across a wrapped seam and past max_radius_texels.");
+                        + " nearest texel is also drawn across a wrapped seam, past max_radius_texels, and past 8 texels in the"
+                        + " pixels that straddle the solar limb.");
     }
 
     // ---- the record ------------------------------------------------------------------------------

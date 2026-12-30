@@ -71,6 +71,7 @@ void main(void) {
         enhancementFactor = 1.;
         gl_FragDepth = getDepth(hitPoint.z);
         densityBranch = 1.;
+        limbSides = 1.;
     } else {
         enhancementFactor = sqrt(radius2);
         gl_FragDepth = 1.;
@@ -80,6 +81,7 @@ void main(void) {
     if (!surfaceMapMode && rotatedHitPoint.z <= 0.) { // off-limb or back
         rotatedHitPoint = intersectImagePlane(images[0].cameraDiff, viewPosition, onDisk, hitPoint);
         densityBranch = 0.;
+        limbSides = 0.;
         if (display.calculateDepth != 0.) // intersecting Euhforia planes
             gl_FragDepth = getDepth(hitPoint.z);
     }
@@ -103,7 +105,8 @@ void main(void) {
 
         if (!diffSurfaceMapMode && diffRotatedHitPoint.z <= 0.) {
             diffRotatedHitPoint = intersectImagePlane(images[1].cameraDiff, viewPosition, onDisk, diffHitPoint);
-        }
+        } else
+            limbSides += 2.;
 
         clipPlanarMasks(diffRotatedHitPoint.xy);
         diffTexCoord = sampleOrthoTexcoord(diffRotatedHitPoint, images[1], pv1);

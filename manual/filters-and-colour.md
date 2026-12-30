@@ -123,8 +123,9 @@ see the blocks' leftovers sampled by nearest pixel.
 The footprint also covers views that squeeze one direction hard, such as the outer field of
 Helioradial, where a screen pixel can span many layer pixels along the radius and only one or two
 across it. Up to 512 layer pixels go into each screen pixel; where the footprint holds more, evenly
-spaced ones are used. At the seam of a wrapped map, and where the footprint would reach more than 512
-layer pixels from its centre, the nearest pixel is drawn.
+spaced ones are used. The nearest pixel is drawn at the seam of a wrapped map, where the footprint
+would reach more than 512 layer pixels from its centre, and, in the screen pixels that straddle the
+solar limb, where it would reach more than 8.
 
 A per-frame filter such as MGN or RHEF runs on the full grid first, and its output is averaged; there
 a missing pixel counts as 0, the value the filter's output gives it, rather than being left out.

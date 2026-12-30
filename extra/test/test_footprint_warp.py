@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The footprint filter in the warped views, through the shader itself, against the filter written out in numpy.
 
-    xvfb-run -a python3 extra/test/footprint_warp_test.py [--compare OLD_imageCommon.frag] [--picture OUT.png]
+    xvfb-run -a python3 extra/test/test_footprint_warp.py [--compare OLD_imageCommon.frag] [--picture OUT.png]
 
 footprint_e2e.py holds the filter to the reproject package through a whole export, on affine maps up
 to 2.7 texels per output pixel. This covers what it does not: Helioradial's outer field, where the
@@ -15,8 +15,9 @@ Linux only; Mesa's software renderer is enough), and compares random output pixe
 
 Where the shader visits every texel of the ellipse the two agree to rounding (EXACT_TOL). Where it
 steps, it is an estimate of that sum: its RMS difference on white noise, the worst case, must be under
-STEP_TOL of the noise's own RMS (the nearest texel's is about 1). The nearest texel, taken over the
-same pixels, must miss by at least 5 times the tolerance, so a filter that never ran fails.
+STEP_TOL of the noise's own RMS (the nearest texel's, which this prints, is about 1). The nearest
+texel, taken over the same pixels, must miss by at least 5 times the tolerance, so a filter that
+never ran fails.
 
 --compare draws the same views with another imageCommon.frag and reports how it does, with the time
 each takes; --picture writes the two, side by side. Exit 0 on pass, 1 on a failure, and prints SKIP
@@ -34,7 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GLSL = ROOT / "resources" / "glsl"
-FIELD = 223.0  # solar radii from the Sun to the image's edge, about a PUNCH mosaic's
+FIELD = 223.0  # solar radii from the Sun to the image's edge: an assumed wide field, not an instrument's
 OBSERVER = 215.0  # solar radii
 MARGIN = 1.1  # MapMode.HELIORADIAL_MARGIN
 DISK_SCALE = 0.5  # Display.DEFAULT_DISK_SCALE
@@ -42,7 +43,7 @@ WIDTH, REGION, FULL = 1.3, 4.0, 1.25  # ImageProcessingSettings.FOOTPRINT_WIDTH,
 CUT, MAX_SAMPLES = 2.5, 512.0
 EXACT_TOL = 2e-3  # of the noise's RMS
 STEP_TOL = 0.12
-# lambda, texels across the drawn image, output height. 2048 is a 4096 mosaic after Auto's 2 x 2 blocks,
+# lambda, texels across the drawn image, output height. 2048 is a 4096 pixel image after Auto's 2 x 2 blocks,
 # what Auto picks for it at 1200 pixels (BlockMean.autoFactor of 4096 / 1200 * 1.1).
 VIEWS = ((0.0, 2048, 1200), (0.5, 2048, 1200), (-0.5, 2048, 1200), (-1.0, 2048, 1200), (0.0, 4096, 600))
 
@@ -261,7 +262,7 @@ def main(argv: list[str]) -> int:
         import numpy as np
         gl = GL()
     except (ImportError, OSError, AttributeError) as e:
-        print(f"SKIP: footprint_warp_test needs numpy and GLX ({e})")
+        print(f"SKIP: test_footprint_warp needs numpy and GLX ({e})")
         return 0
     print(f"  {gl.gl.glGetString(0x1F01).decode()}")
     prog = program(gl, GLSL / "imageCommon.frag")

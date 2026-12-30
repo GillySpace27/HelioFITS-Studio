@@ -170,6 +170,10 @@ bool densityPlaneSet = false;
 // 1 on the solar disk and 0 off it, for modes whose mapping changes formula at the limb: where a
 // 2x2 pixel quad straddles the two, its derivative mixes them, so that rim is marked unreliable.
 float densityBranch = 0.;
+// Which images this pixel's sight line meets on the solar surface: 1 for image 0 plus 2 for image 1.
+// A 2x2 quad where it changes straddles one image's limb, or the edge of its visible side, where its
+// mapping may jump: the footprint stays small there (getColor).
+float limbSides = 0.;
 
 // The overlay's colour ramp: log2 texels per output pixel at DENSITY_STOPS, sRGB, linear between
 // and flat past the ends. ColorBrewer RdBu: blue where texels repeat, white at one texel per
@@ -240,9 +244,11 @@ float dither(const vec2 coord) {
 // the stretch: the block mean before it (plan D) has already done every whole factor of 2.
 //
 // Where a view squeezes one direction much more than the other, as the outer field of Helioradial
-// does (6 to 10 texels per output pixel along the radius against 1 to 2 across it, at lambda 0),
+// does (worked out for a 4096 pixel image assumed to reach 223 solar radii, drawn 1200 pixels high at
+// lambda 0 after 2 x 2 blocks: over the outer fifth of the disk's radius, 3.4 to 9.8 texels per output
+// pixel along the radius against 0.7 to 1.7 across it),
 // almost all of that square carries no weight. So only the ellipse |J d| <= FOOTPRINT_CUT inside it
-// is visited: the texels left out weigh under 7e-4 of the centre's at the default width. The number
+// is visited: the texels left out weigh under exp(-2 2.5^2 / 1.3^2) = 6.1e-4 of the centre's. The number
 // visited is then the ellipse's area, and past FOOTPRINT_MAX_SAMPLES of them only every n-th texel
 // along each axis is, the steps shared out so that both stay a small fraction of the kernel's width
 // that way. That bounds the cost at any squeeze.
@@ -253,8 +259,8 @@ float dither(const vec2 coord) {
 // a Gaussian of 0.65 texels. And where the derivatives do not describe the map, the nearest texel is
 // drawn too, since averaging would mix unrelated parts of the image: a jump across a wrapped seam
 // (FOOTPRINT_SEAM of the image in one output pixel), a footprint wider than maxRadius texels, or a
-// singular map. maxRadius is FOOTPRINT_LIMB_RADIUS in a pixel quad that straddles the limb, where
-// the mapping changes formula, and FOOTPRINT_MAX_RADIUS everywhere else.
+// singular map. maxRadius is FOOTPRINT_LIMB_RADIUS in a pixel quad that straddles the limb of either
+// image, where the mapping changes formula, and FOOTPRINT_MAX_RADIUS everywhere else.
 const float FOOTPRINT_REGION = 4.; // reproject's sample_region_width, in output pixels
 const float FOOTPRINT_FULL = 1.25;
 const float FOOTPRINT_CUT = 2.5; // output pixels
@@ -334,7 +340,7 @@ float linearize(const float f, const float p) {
 vec4 getColor(const vec2 texcoord, const vec2 difftexcoord, const float factor) {
     // The footprint's Jacobians, here before any discard so every pixel of the 2x2 quad computes them.
     vec2 tdx = dFdx(texcoord), tdy = dFdy(texcoord), ddx = dFdx(difftexcoord), ddy = dFdy(difftexcoord);
-    float maxRadius = fwidth(densityBranch) != 0. ? FOOTPRINT_LIMB_RADIUS : FOOTPRINT_MAX_RADIUS;
+    float maxRadius = fwidth(limbSides) != 0. ? FOOTPRINT_LIMB_RADIUS : FOOTPRINT_MAX_RADIUS;
     bool densityRim = false;
     float density = display.pixelDensity != 0. ? densityLog2(texcoord, densityRim) : 0.;
     if (texture(mask, texcoord).r == 0.)
@@ -880,6 +886,7 @@ vec2 sampleSightLineSurfaceMapTexcoord(const vec2 helioprojective, const Image i
     vec3 world;
     if (!helioprojectiveToWorld(helioprojective, img.observerDistance, world))
         discard;
+    limbSides += densityPlaneSet ? 2. : 1.; // image 0 is sampled first, and sets its plane coordinate
     return sampleSurfaceMapTexcoord(rotate_vector_inverse(img.sourceViewQuat, world), img, PV);
 }
 
@@ -1001,6 +1008,7 @@ vec2 sampleHpcTexcoord(const Image img, vec2 helioprojective, const vec2 hpcXY, 
     vec3 world;
     if (helioprojectiveToWorld(helioprojective, observerDistance, world)) {
         densityBranch = 1.;
+        limbSides += densityPlaneSet ? 2. : 1.; // image 0 is sampled first, and sets its plane coordinate
         if (img.deltaT != 0.) {
             vec3 rotatedWorld = differential(img.deltaT, world);
             helioprojective = worldToHelioprojective(rotatedWorld, observerDistance);
