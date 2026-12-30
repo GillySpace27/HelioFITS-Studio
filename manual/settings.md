@@ -1,5 +1,26 @@
 # Settings and keybindings
 
+## How much of the interface shows
+
+The footer says which interface you have: **Simplified**, or **Advanced** with every control on screen. Click it
+to change, or use {menuselection}`View --> Simplified Interface`. A new installation starts Simplified; one that
+was there before this switch stays Advanced.
+
+Simplified tucks the least-used controls away and removes none. Look one step further along the same path:
+
+- a menu item: in **Advanced**, at the foot of the same menu;
+- a toolbar button: in **More**;
+- a panel: in the **+ more panels** row at the foot of its sidebar (tick one to keep it there);
+- a setting in a panel: behind its **+ more settings** row.
+
+Where this manual names a menu item or a panel that you do not see, it is in one of those places.
+{menuselection}`Help --> Search Controls...` finds every control in either interface and brings it out. A control
+that is not at its usual setting stays on screen, whether you, a session or a script changed it, so nothing hidden
+is changing your picture. Sessions, exports and scripts work the same in both.
+
+{menuselection}`Help --> Show Beta Features` shows features that are not finished yet. Each is marked **(beta)**
+where it stands, and a **Beta** menu before Help lists them and takes you there.
+
 ## Memory and speed
 
 Under **Settings > Network**:

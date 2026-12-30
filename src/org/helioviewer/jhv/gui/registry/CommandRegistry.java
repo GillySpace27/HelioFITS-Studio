@@ -91,7 +91,9 @@ public final class CommandRegistry {
             "foldRightPanel1", "foldRightPanel2", "foldRightPanel3", "foldRightPanel4", "foldRightPanel5", "foldRightPanel6", "foldRightPanel7", "foldRightPanel8",
             "foldLeftPanel9", "foldRightPanel9", "foldLeftPanelAll", "foldRightPanelAll",
             // The window's layout and interface scale (LayoutKeys)
-            "toggleLeftSidebar", "toggleRightSidebar", "toggleTimeline", "interfaceScaleUp", "interfaceScaleDown", "interfaceScaleReset");
+            "toggleLeftSidebar", "toggleRightSidebar", "toggleTimeline", "interfaceScaleUp", "interfaceScaleDown", "interfaceScaleReset",
+            // What the interface shows, never what it does (InterfaceMode)
+            "simplifiedInterface", "betaFeatures", "showTrackCme");
 
     private static final Map<String, CommandSpec> specs = new LinkedHashMap<>(); // the map is the only state (guards.py ratchet)
 

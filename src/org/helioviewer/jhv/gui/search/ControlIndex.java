@@ -13,6 +13,7 @@ import javax.swing.AbstractButton;
 import javax.swing.JLabel;
 
 import org.helioviewer.jhv.gui.ActionCatalog;
+import org.helioviewer.jhv.gui.InterfaceMode;
 import org.helioviewer.jhv.gui.registry.ControlRegistry;
 
 /**
@@ -62,7 +63,7 @@ public final class ControlIndex {
             }
         }
         for (ControlRegistry.Entry e : ControlRegistry.all())
-            if (e.kind() == ControlRegistry.Kind.CONTROL)
+            if (e.kind() == ControlRegistry.Kind.CONTROL && !InterfaceMode.hiddenBeta(e.id()))
                 items.add(new Item(false, e.id(), e.title(), e.where(), e.words(), e.reveal(), ""));
         return items;
     }

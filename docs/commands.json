@@ -2423,6 +2423,60 @@
         "type": "object",
         "properties": {}
       },
+      "name": "showTrackCme",
+      "description": "Open the Track CME section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "simplifiedInterface",
+      "description": "Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "betaFeatures",
+      "description": "Show unfinished features, marked (beta), and a Beta menu before Help that lists them",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "toggleLeftSidebar",
       "description": "Fold the left sidebar to its rail, or open it",
       "annotations": {

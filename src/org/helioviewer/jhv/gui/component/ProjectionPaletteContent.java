@@ -76,14 +76,19 @@ final class ProjectionPaletteContent {
             projectionItems.put(el, item);
         }
         content.add(new javax.swing.JSeparator());
-        content.add(createSurfaceModelPanel());
-        content.add(createSurfaceFromPanel());
+        // The settings the Simplified interface folds into the "more settings" row at the foot
+        MoreSettings more = new MoreSettings("projection");
+        content.add(advanced(more, () -> Display.getSurfaceModel() != SurfaceModel.PlaneOfSky, createSurfaceModelPanel()));
+        content.add(advanced(more, Display::isSurfaceFromImage, createSurfaceFromPanel()));
         content.add(createWarpLambdaPanel());
         content.add(createWarpCropPanel());
         content.add(createZoomPanel());
-        content.add(createDiskPanel());
+        content.add(advanced(more, () -> Display.getDiskScale() != Display.DEFAULT_DISK_SCALE, createDiskPanel()));
         content.add(createHelioradial3DPanel());
-        content.add(createSkyPanel()); // last, because it is applied last
+        more.add(() -> !Display.isHelioradialPerObserver() && perObserverBox.isEnabled(), perObserverBox); // greyed, it acts on nothing
+        MoreSettings.beta(Display::isJhvScale, jhvScaleBox);
+        content.add(advanced(more, () -> ViewState.getProjection() == MapMode.ObserverSky, createSkyPanel())); // last, because it is applied last
+        content.add(MoreSettings.wrap(more.row()));
         setSkyPanelEnabled(ViewState.getProjection() == MapMode.ObserverSky);
         surfaceModelToggle.setEnabled(ViewState.getProjection().usesSurfaceModel());
         showSliderRows();
@@ -91,6 +96,13 @@ final class ProjectionPaletteContent {
         CMETracker.addSolveListener(this::syncWarpSlidersFromTracker); // follow the tracked knob
 
         return content;
+    }
+
+    /** The row, wrapped: showSliderRows shows and hides some of them by projection, which is a separate question. */
+    private static JPanel advanced(MoreSettings more, java.util.function.BooleanSupplier inUse, JPanel row) {
+        JPanel wrapper = MoreSettings.wrap(row);
+        more.add(inUse, wrapper);
+        return wrapper;
     }
 
     /** The projection the radio buttons show: while the sky is on, the one under it. */
@@ -371,7 +383,8 @@ final class ProjectionPaletteContent {
 
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-        JPanel boxes = new JPanel(new java.awt.GridLayout(3, 1));
+        JPanel boxes = new JPanel();
+        boxes.setLayout(new javax.swing.BoxLayout(boxes, javax.swing.BoxLayout.PAGE_AXIS)); // a hidden box leaves no gap
         boxes.setOpaque(false);
         boxes.add(helioradial3DBox);
         boxes.add(perObserverBox);

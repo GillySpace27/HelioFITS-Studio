@@ -1,5 +1,6 @@
 package org.helioviewer.jhv.layers.selector;
 
+import java.awt.BorderLayout;
 import java.util.StringJoiner;
 
 import javax.swing.BorderFactory;
@@ -8,6 +9,7 @@ import javax.swing.JPanel;
 
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.gui.component.CollapsiblePane;
+import org.helioviewer.jhv.gui.component.MoreSettings;
 import org.helioviewer.jhv.image.ImageDisplaySettings;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
@@ -59,6 +61,18 @@ final class ImageLayerGeometryPanel extends JPanel {
         setLayout(new BoxLayout(this, BoxLayout.PAGE_AXIS));
         setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
         add(section);
+    }
+
+    /**
+     * The row that brings back what the Simplified interface tucks away in the panels above this one, the last of
+     * the three. Geometry itself stays: folded it is one line, and behind the row Alignment's sliders would be four
+     * clicks away.
+     */
+    void addMoreRow(MoreSettings more) {
+        JPanel foot = new JPanel(new BorderLayout()); // so the row takes the width the section above it does
+        foot.setOpaque(false);
+        foot.add(more.row(), BorderLayout.CENTER);
+        add(foot);
     }
 
     /** The header, re-read from the layer. Polled while this panel is the one on screen. */

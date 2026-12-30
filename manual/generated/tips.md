@@ -78,3 +78,5 @@ The Tip of the Day collection (Help > Tip of the Day...), all on one page.
 
 **The shortcuts list.** Help > Keyboard Shortcuts... lists every shortcut in force, with a search box: Cmd-/ on a Mac, Ctrl-/ elsewhere. To run a command by name instead, use Search Controls (Cmd-K or Ctrl-K). Both keys can be changed in Settings > Keybindings.
 
+**Simplified or Advanced.** The footer says which interface you have. Simplified tucks the least-used controls away, at most three clicks off: in Advanced at the foot of each menu, in the toolbar's More, and behind the + rows of the sidebars. Click the word in the footer to change.
+

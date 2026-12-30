@@ -771,7 +771,7 @@ public final class CanvasKeys {
 
     // ---- the reading, in the screen pass ----
 
-    private static void toast(String text) {
+    public static void toast(String text) {
         STATE.toast = text;
         STATE.toastUntil = System.currentTimeMillis() + TOAST_MS;
         DisplayController.display();

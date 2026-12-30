@@ -199,6 +199,27 @@ final class ToolbarOrder {
         return out;
     }
 
+    /**
+     * The order Simplified lays out: the tools in {@code away} leave the bar for the top of More.
+     *
+     * <p>Only what is drawn. The stored order is the person's and is not written, so Advanced has the
+     * bar back as it was; and a tool they left off the bar altogether stays off, in the Tools menu.
+     */
+    static java.util.List<String> simplified(java.util.List<String> order, java.util.Set<String> away) {
+        java.util.List<String> bar = new java.util.ArrayList<>();
+        java.util.List<String> moved = new java.util.ArrayList<>();
+        for (String id : barIds(order)) {
+            if (away.contains(id))
+                moved.add(id);
+            else if (!SEPARATOR.equals(id) || (!bar.isEmpty() && !SEPARATOR.equals(bar.getLast()))) // no gap where a whole group left
+                bar.add(id);
+        }
+        bar.add(MORE_DIVIDER);
+        bar.addAll(moved);
+        bar.addAll(moreIds(order));
+        return bar;
+    }
+
     static void setOrder(java.util.List<String> ids) {
         Settings.setProperty(ORDER_KEY, String.join("|", ids));
         ToolBar.recreateCurrent();

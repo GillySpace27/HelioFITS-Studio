@@ -87,6 +87,7 @@ public final class ControlSearchCheck {
 
         // The real index. From here the catalog is built (a display is needed).
         org.helioviewer.jhv.app.Platform.init();
+        org.helioviewer.jhv.gui.InterfaceMode.setBeta(true); // the whole list: with beta off the search leaves beta controls out (InterfaceModeCheck)
         List<ControlIndex.Item> base = ControlIndex.base();
         Set<String> names = TourCheck.assignedNames();
         Set<String> catalog = new LinkedHashSet<>();

@@ -14,6 +14,7 @@ import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.gui.ComponentUtils;
 import org.helioviewer.jhv.gui.component.Buttons;
 import org.helioviewer.jhv.gui.component.CollapsiblePane;
+import org.helioviewer.jhv.gui.component.MoreSettings;
 import org.helioviewer.jhv.image.ImageDisplaySettings;
 import org.helioviewer.jhv.image.ImageFilter;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
@@ -65,6 +66,7 @@ final class ImageLayerRenderingPanel extends JPanel {
     private final FilterDetails sharpenPanel;
     private final DifferencePanel differencePanel;
     private final FilterDetails channelMixerPanel;
+    private final FilterDetails blendPanel;
     private final ImageFilterPanel imageFilterPanel;
     private final SequencePointer sequencePanel; // the Fourier row: a readout and the way to the palette, not a second copy of it
 
@@ -80,12 +82,13 @@ final class ImageLayerRenderingPanel extends JPanel {
     private final LayerSection backgroundSection;
     private final LayerSection intensitySection;
     private final CollapsiblePane fitsSection;
+    private final JPanel fitsRow;
 
     /** @param rebuild rebuild this layer's options from current state; a revert moves rows this panel does not own */
     ImageLayerRenderingPanel(ImageLayer layer, Runnable rebuild) {
         differencePanel = new DifferencePanel(layer);
         FilterDetails opacityPanel = SliderFilterPanel.opacity(layer);
-        FilterDetails blendPanel = SliderFilterPanel.blend(layer);
+        blendPanel = SliderFilterPanel.blend(layer);
         channelMixerPanel = new ChannelMixerPanel(layer);
         // The callback must not touch lutPanel/the combo itself: LUTPanel.refresh() (called from
         // refresh() below) fires this same listener, and looping back into the combo from here
@@ -119,7 +122,8 @@ final class ImageLayerRenderingPanel extends JPanel {
         c.fill = GridBagConstraints.HORIZONTAL;
         c.gridy = intensityRows.length;
         fitsSection = new CollapsiblePane("FITS clipping and scaling", fitsSettings, true, true, null, "layer_fits");
-        intensityContent.add(fitsSection, c);
+        fitsRow = MoreSettings.wrap(fitsSection); // refresh() hides the section itself for a layer with no FITS
+        intensityContent.add(fitsRow, c);
 
         // Straight after the colour table: both answer "what am I looking at", one by choosing
         // the image and one by choosing how it is painted.
@@ -168,6 +172,22 @@ final class ImageLayerRenderingPanel extends JPanel {
 
         // Usually refreshed through ImageLayer activation; initialize here too in case that activation already happened before panel creation.
         refresh(layer);
+    }
+
+    /** The rows the Simplified interface tucks away, each with what "not at its usual value" means for it. */
+    void tuckAdvanced(MoreSettings more, ImageLayer layer) {
+        ImageDisplaySettings s = layer.getDisplaySettings();
+        ImageProcessingSettings p = layer.getProcessingSettings();
+        tuck(more, () -> s.getBlend() != DEFAULTS.getBlend(), blendPanel);
+        tuck(more, () -> p.sampling() != ImageProcessingSettings.Sampling.BlockMean || p.blockFactor() != ImageProcessingSettings.AUTO_FACTOR || !p.footprint(),
+                samplingPanel);
+        tuck(more, () -> !s.getRed() || !s.getGreen() || !s.getBlue(), channelMixerPanel);
+        tuck(more, () -> layer.getSequence() != null, sequencePanel);
+        more.add(() -> layer.getView().hasFITS() && !p.isUsualFITSRange(), fitsRow);
+    }
+
+    private static void tuck(MoreSettings more, java.util.function.BooleanSupplier inUse, FilterDetails row) {
+        more.add(inUse, row.getFirst(), row.getSecond(), row.getThird());
     }
 
     void refresh(Layer layer) {

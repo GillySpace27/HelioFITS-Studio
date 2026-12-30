@@ -250,16 +250,24 @@ public final class Tour {
         }
         index = i;
         String id = steps.get(i).action();
-        if (id == null || CommandRegistry.get(id) == null) {
+        boolean reveal = id != null && CommandRegistry.get(id) != null;
+        // What the Simplified interface has tucked away comes back for the step that points at it.
+        boolean broughtOut = MainFrame.get() != null && org.helioviewer.jhv.gui.component.MoreSettings.bringOut(MainFrame.get(), steps.get(i).target());
+        if (!reveal && !broughtOut) {
             show(i);
             return;
         }
-        Dispatch.Result r = Dispatch.invoke(id, null); // a reveal that fails leaves the card centred, not the tour stuck
-        if (!r.ok())
-            Log.warn("Tour step action " + id + " " + r.error() + ": " + r.message());
+        if (reveal)
+            reveal(id);
         Timer settle = new Timer(SETTLE_MS, e -> show(i));
         settle.setRepeats(false);
         settle.start();
+    }
+
+    private static void reveal(String id) {
+        Dispatch.Result r = Dispatch.invoke(id, null); // a reveal that fails leaves the card centred, not the tour stuck
+        if (!r.ok())
+            Log.warn("Tour step action " + id + " " + r.error() + ": " + r.message());
     }
 
     private void show(int i) {
