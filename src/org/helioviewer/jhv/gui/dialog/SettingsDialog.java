@@ -443,6 +443,11 @@ public final class SettingsDialog extends StandardDialog implements Interfaces.S
     private JPanel createCachePanel() {
         JButton clearCache = new JButton("Clear Cache");
         clearCache.addActionListener(e -> {
+            if (javax.swing.JOptionPane.showConfirmDialog(this, "Delete every saved Helioviewer (JPEG 2000) frame on this computer?\n\n"
+                            + "Every Studio here uses them. Sessions and export records that show them download them again.\n"
+                            + "The Cache Manager deletes one dataset at a time.",
+                    "Clear Cache", javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE) != javax.swing.JOptionPane.OK_OPTION)
+                return;
             clearCache.setEnabled(false);
             Task.submitBackground("clear-cache", () -> {
                 JPIPCacheManager.clear();

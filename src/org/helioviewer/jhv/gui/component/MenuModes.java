@@ -5,8 +5,10 @@ import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import javax.annotation.Nullable;
+import javax.swing.Action;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
@@ -21,6 +23,7 @@ import org.helioviewer.jhv.gui.Interfaces;
 import org.helioviewer.jhv.gui.UITimer;
 import org.helioviewer.jhv.gui.registry.ControlRegistry;
 import org.helioviewer.jhv.gui.search.Tour;
+import org.helioviewer.jhv.layers.Layers;
 
 import org.json.JSONArray;
 
@@ -33,11 +36,14 @@ import org.json.JSONArray;
  * its keyboard shortcut on a Mac (PanelKeys.menu found that out), and an item somebody knows by its
  * menu is still found there. In Advanced every item goes back to the place it came from.
  *
- * <p>The Beta menu stands before Help and is only there while Beta Features is on.
+ * <p>The Beta menu stands before Help and is only there while Beta Features is on. A beta feature that
+ * is a menu item is hidden rather than moved: with beta off it is meant to be nowhere, and none has a
+ * shortcut of its own to lose.
  */
 final class MenuModes implements Interfaces.LazyComponent {
 
     static final String SUBMENU = "Advanced";
+    private static final String BETA_ITEM = "hfs.betaItem"; // on a beta feature's menu item: whether it is in use
     private static final int EVERY = 5; // ticks of the 10 Hz UITimer between looks for a setting that came into use
 
     /** Something lifted out of a menu, and where it stood when it was lifted. */
@@ -62,6 +68,7 @@ final class MenuModes implements Interfaces.LazyComponent {
     private boolean simplified = InterfaceMode.simplified();
     private boolean beta = InterfaceMode.beta();
     private int tick;
+    private boolean waiting; // a change came while a menu was open: finish it once that closes
 
     /** Follow the mode from now on. Before the Help menu is added, so that Beta stands in front of it. */
     static void install(JMenuBar bar) {
@@ -71,6 +78,55 @@ final class MenuModes implements Interfaces.LazyComponent {
         InterfaceMode.addListener(modes::changed);
         UITimer.register(modes);
         modes.bar = bar;
+        modes.holdBeta();
+    }
+
+    /** Mark {@code item} as a beta feature's: "(beta)" in its text, and on screen only with Beta Features on, or while in use. */
+    static void beta(JMenuItem item, BooleanSupplier inUse) {
+        String text = item.getText();
+        item.setText(text.endsWith("...") ? text.substring(0, text.length() - 3) + " (beta)..." : text + " (beta)");
+        item.putClientProperty(BETA_ITEM, inUse);
+    }
+
+    /** Whether any layer leaves frames out: then the way to bring them back is on screen. */
+    static boolean framesSkipped() {
+        return Layers.getImageLayers().stream().anyMatch(l -> !l.getSkippedFrames().isEmpty());
+    }
+
+    /** Show or hide the beta features' menu items, and with them a rule that would be left at an end or beside another. */
+    private void holdBeta() {
+        for (int i = 0; i < bar.getMenuCount(); i++)
+            if (bar.getMenu(i) instanceof JMenu menu && holdBeta(menu.getPopupMenu()))
+                rules(menu.getPopupMenu());
+        for (Arranged a : menus) // not menus(): at install the bar is not complete, and nothing has moved yet
+            holdBeta(a.advanced.getPopupMenu());
+    }
+
+    private static boolean holdBeta(JPopupMenu popup) {
+        boolean any = false;
+        for (Component c : popup.getComponents())
+            if (c instanceof JMenuItem item && item.getClientProperty(BETA_ITEM) instanceof BooleanSupplier inUse) {
+                item.setVisible(InterfaceMode.beta() || inUse.getAsBoolean());
+                any = true;
+            }
+        return any;
+    }
+
+    private static void rules(JPopupMenu popup) {
+        Component last = null; // the rule waiting for something to stand above
+        boolean above = false; // something visible since the last rule
+        for (Component c : popup.getComponents())
+            if (c instanceof JSeparator) {
+                c.setVisible(false);
+                if (above)
+                    last = c;
+                above = false;
+            } else if (c.isVisible()) {
+                if (last != null)
+                    last.setVisible(true);
+                last = null;
+                above = true;
+            }
     }
 
     private JMenuBar bar;
@@ -94,19 +150,30 @@ final class MenuModes implements Interfaces.LazyComponent {
             MorePanels.startOver();
             MoreSettings.startOver();
         }
+        waiting |= MenuSelectionManager.defaultManager().getSelectedPath().length != 0;
         betaMenu.setVisible(beta);
         MorePanels.apply();
         MoreSettings.applyAll();
         ToolBar.syncInterfaceMode();
         arrange();
+        holdBeta();
     }
 
     // A scene, a script or a shortcut can change a setting that is tucked away: bring it out.
     @Override
     public void lazyRepaint() {
-        if (++tick % EVERY != 0 || !InterfaceMode.simplified() && beta)
+        if (++tick % EVERY != 0)
+            return;
+        boolean open = MenuSelectionManager.defaultManager().getSelectedPath().length != 0;
+        if (waiting && !open) {
+            waiting = false;
+            changed();
+        }
+        if (!InterfaceMode.simplified() && beta)
             return;
         MoreSettings.watch();
+        if (!InterfaceMode.beta() && !open)
+            holdBeta();
         if (!InterfaceMode.simplified())
             return;
         MorePanels.apply();
@@ -198,9 +265,10 @@ final class MenuModes implements Interfaces.LazyComponent {
         JMenu menu = new JMenu("Beta");
         menu.setMnemonic(KeyEvent.VK_B);
         for (InterfaceMode.Beta b : InterfaceMode.betaFeatures()) {
-            JMenuItem item = new JMenuItem(b.title() + "...");
+            ActionCatalog.Entry command = ActionCatalog.get(b.id()); // a menu item: chosen here it does what it does there
+            JMenuItem item = new JMenuItem(command == null ? b.title() + "..." : String.valueOf(command.action().getValue(Action.NAME)));
             item.setToolTipText(b.about());
-            item.addActionListener(e -> show(b)); // api: none: points at a control, whose own command does the work
+            item.addActionListener(command == null ? e -> show(b) : command.action()); // api: none: points at a control, or runs the command of its id
             menu.add(item);
         }
         menu.addSeparator();

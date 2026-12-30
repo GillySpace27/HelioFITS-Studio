@@ -2,18 +2,14 @@ package org.helioviewer.jhv.view.j2k.jpip;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 
-import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.io.Directories;
 import org.helioviewer.jhv.io.FileUtils;
 
 import org.ehcache.PersistentCacheManager;
-import org.ehcache.config.builders.CacheManagerBuilder;
 
+/** Frames are saved and read while something else holds the cache of an older release, which one copy locked for itself. */
 public final class JPIPCacheManagerTest {
 
     public static void main(String[] arguments) throws Exception {
@@ -22,35 +18,23 @@ public final class JPIPCacheManagerTest {
         Platform.init();
         Directories.createCacheDirs();
 
-        Path cacheDirectory = Path.of(Directories.CACHE.getPath(), "JPIPStream-7");
-        PersistentCacheManager lockHolder = CacheManagerBuilder.newCacheManagerBuilder()
-                .with(CacheManagerBuilder.persistence(cacheDirectory.toString()))
-                .build(true);
-        CountingHandler logCounter = new CountingHandler();
-        Logger rootLogger = Logger.getLogger("");
-        Handler[] existingHandlers = rootLogger.getHandlers();
-        for (Handler handler : existingHandlers)
-            rootLogger.removeHandler(handler);
-        rootLogger.addHandler(logCounter);
-        try {
-            try {
-                JPIPCacheManager.init();
-                throw new AssertionError("cache initialization succeeded despite the persistence lock");
-            } catch (RuntimeException e) {
-                Log.error("JPIP cache initialization error", e);
-            }
+        Path oldCache = Path.of(Directories.CACHE.getPath(), "JPIPStream-7");
+        try (PersistentCacheManager lockHolder = JPIPCacheManager.openOld(oldCache, 0)) {
+            JPIPCache source = new JPIPCache();
+            source.bins().put(Constants.Bin.PRECINCT_DATABIN, 4, 7, 0, new byte[]{1, 2, 3}, true);
+            source.bins().put(Constants.Bin.META_DATABIN, 4, 0, 0, new byte[]{9}, true);
 
-            int startupRecords = logCounter.records;
-            for (int i = 0; i < 500; i++)
-                check(JPIPCacheManager.get("test", 1) == null, "disabled cache returned data");
+            String key = JPIPStore.key("ROB", 10, 1234567890123L);
+            check(JPIPCacheManager.get(key, 1) == null, "empty store returned data");
+            check(JPIPCacheManager.store(key, 1, source, 4), "frame not saved while an old cache is locked");
+            JPIPCacheManager.Entry entry = JPIPCacheManager.get(key, 1);
+            check(entry != null && entry.level() == 1 && entry.stream().databins.size() == 1, "frame did not come back, or with the metadata bin");
+            check(JPIPCacheManager.get(key, 0) == null, "coarse data satisfies a full-resolution request");
+            check(JPIPCacheManager.getSize() > 0, "size of the store");
             JPIPCacheManager.clear();
-            check(logCounter.records == startupRecords, "disabled cache produced additional log records");
-            System.out.println("PASS: failed cache initialization stays disabled without repeated logging");
+            check(JPIPCacheManager.get(key, 1) == null, "clear kept the frame");
+            System.out.println("PASS: frames are saved, read and cleared with an old cache locked");
         } finally {
-            rootLogger.removeHandler(logCounter);
-            for (Handler handler : existingHandlers)
-                rootLogger.addHandler(handler);
-            lockHolder.close();
             FileUtils.deleteDir(testHome);
         }
     }
@@ -58,21 +42,6 @@ public final class JPIPCacheManagerTest {
     private static void check(boolean condition, String message) {
         if (!condition)
             throw new AssertionError(message);
-    }
-
-    private static final class CountingHandler extends Handler {
-        private int records;
-
-        @Override
-        public void publish(LogRecord record) {
-            records++;
-        }
-
-        @Override
-        public void flush() {}
-
-        @Override
-        public void close() {}
     }
 
     private JPIPCacheManagerTest() {}

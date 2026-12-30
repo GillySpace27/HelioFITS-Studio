@@ -49,13 +49,13 @@ public final class InterfaceMode {
     /** One menu item to move, and the state it has when nobody has changed it (null: it has none). */
     public record MenuEntry(String item, @Nullable Object usual) {}
 
-    /** One beta feature: {@code id} is its control's component name, {@code panel} where that lives. */
+    /** One beta feature: {@code id} is its control's component name, or its command's id when it is a menu item; {@code panel} where that lives. */
     public record Beta(String id, String title, String panel, String about) {}
 
     /** The settings of one "+ N more settings" group, as the documents and the search name them. */
     public record Rows(String panel, List<String> rows) {}
 
-    private record Data(Map<String, List<MenuEntry>> menus, Set<String> tools, Set<String> panels, Map<String, Rows> rows, List<Beta> beta) {}
+    private record Data(boolean read, Map<String, List<MenuEntry>> menus, Set<String> tools, Set<String> panels, Map<String, Rows> rows, List<Beta> beta) {}
 
     private static final Data DATA = read();
     private static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
@@ -92,8 +92,9 @@ public final class InterfaceMode {
                     beta.add(new Beta(b.getString("id"), b.getString("title"), b.getString("panel"), b.getString("about")));
         } catch (IOException | org.json.JSONException e) {
             Log.warn("interface-mode.json could not be read: every control stays on screen", e);
+            return new Data(false, Map.of(), Set.of(), Set.of(), Map.of(), List.of()); // never half a list
         }
-        return new Data(menus, tools, panels, rows, beta);
+        return new Data(true, menus, tools, panels, rows, beta);
     }
 
     private static void strings(JSONArray from, java.util.Collection<String> to) {
@@ -104,7 +105,7 @@ public final class InterfaceMode {
     // ---- the two switches ----------------------------------------------------------------------
 
     public static boolean simplified() {
-        return SIMPLIFIED.equals(Settings.getProperty(KEY)); // unset is Advanced: nothing moves under anyone
+        return DATA.read && SIMPLIFIED.equals(Settings.getProperty(KEY)); // unset is Advanced: nothing moves under anyone
     }
 
     public static void setSimplified(boolean on) {
@@ -146,6 +147,12 @@ public final class InterfaceMode {
     /** Run on every change of either switch, and when something is opened or closed in Simplified. */
     public static void addListener(Runnable r) {
         listeners.add(r);
+    }
+
+    /** The stored settings were replaced from outside (imported preferences): show what they say now. */
+    public static void settingsReplaced() {
+        brought.clear();
+        changed();
     }
 
     private static void changed() {

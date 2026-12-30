@@ -60,7 +60,7 @@ Menus, each item in **Advanced** at the foot of its own menu:
 | File | Show Dataset Folders, Set Current Session as Default, Clear Default Session, Save Global Preferences, Load Global Preferences, Reload Datasets Listings, Copy Provenance, Open Export Record, Upgrade Sidecars in Folder |
 | View | Zoom Timeline to Fit, Reset View Axis, Tracking, Differential Rotation, Corona, Reset View for New Layers, Separate Multiview Zoom, Zoom to Fit New Layers in Multiview, Show Toolbar Text, Identify Tooltip, Identify Stars, Show Clipped Pixels, Show Pixel Density, Dither Colour Banding, HDR Canvas, HDR Brightness, HDR Mapping, HDR Knee |
 | Layers | New Point Cloud Layer, Open Model Layer |
-| Movie | Save View to Study, Skip This Frame, Restore Skipped Frames |
+| Movie | Save View to Study, Skip This Frame and Restore Skipped Frames (only with beta on) |
 | Managers | Study, Timeline, 3D Model, Task, Activity |
 | Help | Timeline Interaction, Show Log, Live Log, Report Clipped Controls, Report Controls Without Tooltips |
 
@@ -94,18 +94,21 @@ Panels, behind **+ N more settings**:
 
 ## Beta features
 
-The first two are decided, the others are proposed:
+Gilly chose the first two, and that what was never tried in practice goes here, which brings the next two. The others are proposed:
 
 | Feature | Where | Why it is on the list |
 |---|---|---|
 | Whole-movie filters | Filters, "Whole movie", and a layer's Fourier row | Slow on a large movie, and the velocity filters ring at sharp band edges (issue 14) |
 | Pixel sampling: block mean or nearest, block size, Footprint | A layer's Pixels row | Gilly's choice. The setting hides, not the drawing: layers are drawn by block mean with Footprint, as shipped |
+| Time-Height Map, Measure Region | Layers menu | New since 0.9.4, and the pull requests record no use by hand (#417, #418) |
+| Skip This Frame, Restore Skipped Frames | Movie menu | New since 0.9.4, and the pull request says it was not seen on screen (#416). Restore shows while any frame is skipped |
 | Measure a CME's front | Track CME, "Measure the front" | New since 0.9.4, and still being corrected |
 | JHelioviewer scale | Projection | New since 0.9.4, and with a wide field the disk nearly vanishes |
 
 To put a feature in beta: give its control a name, list it in `resources/data/controls.json` with a `reveal`,
 add it to `beta` in `interface-mode.json`, and hold the control with
-`MoreSettings.beta(inUse, control)`, or `betaPart` for a panel of controls. To release it: take out the two last lines.
+`MoreSettings.beta(inUse, control)`, or `betaPart` for a panel of controls. For a menu item, list its command id in `beta` and add it with `betaItem` in
+`MenuBar`. To release it: take out the two last lines.
 
 ## How this differs from what was asked
 

@@ -107,6 +107,7 @@ public final class PreferencesTransfer {
             if (JOptionPane.showConfirmDialog(MainFrame.get(), body, "Load Global Preferences", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
                 return;
             GlobalPreferences.apply(plan);
+            org.helioviewer.jhv.gui.InterfaceMode.settingsReplaced();
             Message.info("Global preferences loaded", plan.changes().size() + " setting(s) applied. Restart Studio so every panel reads them.");
         } catch (IllegalArgumentException | java.io.IOException ex) {
             Message.err("Could not load the preferences", ex.getMessage(), ex);
