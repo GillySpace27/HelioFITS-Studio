@@ -146,8 +146,11 @@ public final class SideContentPane extends JComponent {
     /** Expand or collapse one section, addressed by the component that was added. */
     public void setExpanded(JComponent managed, boolean expanded) {
         CollapsiblePane pane = map.get(managed);
-        if (pane != null)
+        if (pane != null) {
+            if (expanded)
+                MorePanels.bring(pane);
             pane.setExpanded(expanded);
+        }
     }
 
     /**
@@ -161,23 +164,28 @@ public final class SideContentPane extends JComponent {
      */
     public boolean isExpanded(JComponent managed) {
         CollapsiblePane pane = map.get(managed);
-        return pane != null && pane.isExpanded();
+        return pane != null && pane.isVisible() && pane.isExpanded();
     }
 
     public boolean revealOrFold(JComponent managed) {
         CollapsiblePane pane = map.get(managed);
         if (pane == null)
             return false;
-        if (pane.isExpanded()) {
+        if (!MorePanels.bring(pane) && pane.isExpanded()) { // tucked away, it is shown, never folded
             pane.setExpanded(false);
             revalidate();
             return false;
         }
+        reveal(pane);
+        return true;
+    }
+
+    /** Unfold a section, scroll to it and blink it. */
+    void reveal(CollapsiblePane pane) {
         pane.setExpanded(true);
         revalidate();
         pane.scrollRectToVisible(new java.awt.Rectangle(0, 0, pane.getWidth(), pane.getHeight()));
         pane.flash();
-        return true;
     }
 
     public void expandAll() {

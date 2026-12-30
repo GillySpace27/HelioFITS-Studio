@@ -24,7 +24,8 @@ import org.helioviewer.jhv.view.ComputedView;
  */
 final class SequencePointer implements FilterDetails {
 
-    private final JLabel title = new JLabel("Fourier ", JLabel.RIGHT);
+    // On a second line: beside the name it widened the column and cut the row below it short
+    private final JLabel title = new JLabel("<html><div align=right>Fourier&nbsp;<br><font size=-2>(beta)</font>&nbsp;</div>", JLabel.RIGHT);
     private final JLabel readout = new JLabel();
     private final JButton open = Buttons.flat("Open\u2026");
 

@@ -7,7 +7,7 @@ You found something in Studio and want to go on with it in Python. There are fou
 | One array to give to matplotlib, with every layer lined up on it | {menuselection}`Layers --> Array for Python...` | astropy, matplotlib |
 | The numbers in a layer's files, to work on your own way | {menuselection}`Layers --> Send to Python` | sunpy |
 | The frame as Studio decodes it, or the same job done for many dates or events | the `pyheliofits` package, with Studio running | `pyheliofits` |
-| A measurement you already made in Studio | the CSV from {menuselection}`Layers --> Time-Height Map...` or {menuselection}`Layers --> Measure Region...` | anything that reads CSV |
+| A measurement you already made in Studio | the CSV from {menuselection}`Layers --> Time-Height Map...` or {menuselection}`Layers --> Measure Region...`: beta features, there once {menuselection}`Help --> Show Beta Features` is on | anything that reads CSV |
 
 ## Load FITS first
 

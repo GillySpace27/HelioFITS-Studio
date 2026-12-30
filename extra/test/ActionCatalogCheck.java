@@ -111,7 +111,7 @@ public final class ActionCatalogCheck {
         if (!Files.isRegularFile(menuBar)) {
             expect("MenuBar.java readable from the repository root (run from there)", false);
         } else {
-            Matcher m = Pattern.compile("catalog(?:Item\\(\\w+, |Action\\()\"(\\w+)\"").matcher(Files.readString(menuBar));
+            Matcher m = Pattern.compile("(?:(?:catalog|beta)Item\\(\\w+, |catalogAction\\()\"(\\w+)\"").matcher(Files.readString(menuBar));
             Set<String> asked = new LinkedHashSet<>();
             while (m.find())
                 asked.add(m.group(1));
