@@ -57,8 +57,8 @@ public final class ControlIndex {
         List<Item> items = new ArrayList<>();
         for (ControlRegistry.Entry e : ControlRegistry.all()) {
             if (e.kind() == ControlRegistry.Kind.COMMAND) {
-                if (e.id().equals(CommandPalette.ID) || e.command().needsArguments() || ActionCatalog.get(e.id()) == null)
-                    continue; // the search does not offer itself, nor a command for programs (arguments, or no menu or button behind it)
+                if (e.id().equals(CommandPalette.ID) || e.command().needsArguments() || ActionCatalog.get(e.id()) == null || InterfaceMode.hiddenBeta(e.id()))
+                    continue; // the search does not offer itself, a beta feature that is off, nor a command for programs (arguments, or no menu or button behind it)
                 items.add(new Item(true, e.id(), e.title(), menu(e.where(), e.title()),
                         e.id().equals("betaFeatures") ? e.words() + " " + InterfaceMode.hiddenBetaTitles() : e.words(), null, e.shortcut()));
             }

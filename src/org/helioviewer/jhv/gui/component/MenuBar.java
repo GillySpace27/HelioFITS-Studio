@@ -175,6 +175,11 @@ public final class MenuBar extends JMenuBar {
         return item;
     }
 
+    /** An item of a beta feature: marked, and there only with Beta Features on, or while {@code inUse}. */
+    private static void betaItem(JMenu menu, String id, java.util.function.BooleanSupplier inUse) {
+        MenuModes.beta(catalogItem(menu, id), inUse);
+    }
+
     public MenuBar(ToolBar toolBar, StatusPanel statusPanel) {
         JMenu fileMenu = new JMenu("File");
         fileMenu.setMnemonic(KeyEvent.VK_F);
@@ -437,8 +442,8 @@ public final class MenuBar extends JMenuBar {
         catalogItem(layersMenu, "openModel");
         catalogItem(layersMenu, "duplicateLayer"); // HS-11
         catalogItem(layersMenu, "sendToPython");
-        catalogItem(layersMenu, "timeHeight"); // HS-14
-        catalogItem(layersMenu, "measureRegion"); // HS-14
+        betaItem(layersMenu, "timeHeight", () -> false); // HS-14
+        betaItem(layersMenu, "measureRegion", () -> false); // HS-14
         layersMenu.addSeparator();
         // Events and targets: each loads a catalog and then drives the view to what you pick.
         // They were in Tools, which lists the toolbar's controls; these are things to add to a scene.
@@ -472,8 +477,8 @@ public final class MenuBar extends JMenuBar {
         catalogItem(movieMenu, "trimEnd");
         catalogItem(movieMenu, "trimReset");
         movieMenu.addSeparator();
-        catalogItem(movieMenu, "skipFrame");
-        catalogItem(movieMenu, "restoreSkippedFrames");
+        betaItem(movieMenu, "skipFrame", () -> false);
+        betaItem(movieMenu, "restoreSkippedFrames", MenuModes::framesSkipped); // a skip must have its way back
         add(movieMenu);
 
         // Every manager in one menu, on every platform. They were under Window on macOS and at

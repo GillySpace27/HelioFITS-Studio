@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import javax.annotation.Nullable;
 import javax.swing.AbstractButton;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComboBox;
@@ -235,12 +236,29 @@ public final class InterfaceModeCheck {
         expect("Advanced holds nothing back but beta", MoreSettings.groups().stream().filter(g -> g.id() != null).flatMap(g -> g.components().stream()).noneMatch(ComponentUtils::isHeld));
         InterfaceMode.setSimplified(true);
 
+        JPanel fold = new JPanel();
+        JPanel heldRow = new JPanel();
+        JPanel inside = new JPanel();
+        heldRow.add(inside);
+        fold.add(heldRow);
+        ComponentUtils.hold(heldRow, true);
+        ComponentUtils.setVisible(fold, false);
+        ComponentUtils.setVisible(fold, true);
+        expect("a held row stays hidden when the section around it opens", !heldRow.isVisible());
+        ComponentUtils.hold(heldRow, false);
+        expect("and is not empty when it comes back", heldRow.isVisible() && inside.isVisible());
+
         menus(bar);
         tools();
         panels();
         rows();
         inUse(bar, layer);
         beta(bar, layer);
+
+        Settings.setProperty("ui.betaFeatures", "true"); // as an imported preferences file writes it
+        InterfaceMode.settingsReplaced();
+        expect("imported preferences show at once", menu(bar, "Beta") instanceof JMenu m && m.isVisible());
+        InterfaceMode.setBeta(false);
 
         InterfaceMode.setSimplified(false);
         List<String> after = dump(bar);
@@ -455,6 +473,35 @@ public final class InterfaceModeCheck {
         return all(root).stream().filter(AbstractButton.class::isInstance).map(c -> String.valueOf(((AbstractButton) c).getText())).toList();
     }
 
+    @Nullable
+    private static JMenuItem menuItem(JMenuBar bar, String id) {
+        for (int i = 0; i < bar.getMenuCount(); i++)
+            if (bar.getMenu(i) instanceof JMenu m) {
+                Component c = item(m, id);
+                if (c == null && item(m, "Advanced") instanceof JMenu a)
+                    c = item(a, id);
+                if (c instanceof JMenuItem found)
+                    return found;
+            }
+        return null;
+    }
+
+    private static boolean tidyRules(JMenuBar bar) {
+        for (String title : List.of("Layers", "Movie")) {
+            JMenu m = menu(bar, title);
+            boolean rule = true; // the top edge counts as one
+            for (Component c : m == null ? new Component[0] : m.getMenuComponents())
+                if (c.isVisible()) {
+                    if (rule && c instanceof javax.swing.JSeparator)
+                        return false;
+                    rule = c instanceof javax.swing.JSeparator;
+                }
+            if (rule)
+                return false;
+        }
+        return true;
+    }
+
     private static void beta(JMenuBar bar, ImageLayer layer) {
         JMenu beta = menu(bar, "Beta");
         int at = beta == null ? -1 : bar.getComponentIndex(beta);
@@ -465,8 +512,9 @@ public final class InterfaceModeCheck {
         InterfaceMode.setSimplified(false); // Advanced shows everything there is to show, so what is missing is beta's doing
         for (InterfaceMode.Beta b : InterfaceMode.betaFeatures()) {
             ControlRegistry.Entry entry = ControlRegistry.get(b.id());
-            expect(b.title() + ": the search and the Beta menu know the way to it", entry != null && entry.reveal() != null);
-            JComponent control = MoreSettings.named(b.id());
+            expect(b.title() + ": the search and the Beta menu know the way to it", entry != null && (entry.kind() == ControlRegistry.Kind.COMMAND || entry.reveal() != null));
+            boolean command = entry != null && entry.kind() == ControlRegistry.Kind.COMMAND;
+            JComponent control = command ? menuItem(bar, b.id()) : MoreSettings.named(b.id());
             expect(b.title() + ": its control exists", control != null);
             if (control == null)
                 continue;
@@ -474,10 +522,19 @@ public final class InterfaceModeCheck {
             expect(b.title() + ": searching for it leads to the switch", InterfaceMode.hiddenBetaTitles().contains(b.title()));
             InterfaceMode.setBeta(true);
             expect(b.title() + ": shown with beta on, and says (beta)", control.isVisible() && !InterfaceMode.hiddenBeta(b.id()) && saysBeta(control));
-            expect(b.title() + ": listed in the Beta menu", beta != null && beta.isVisible() && item(beta, b.title() + "...") != null);
+            expect(b.title() + ": listed in the Beta menu", beta != null && beta.isVisible() && (item(beta, b.title() + "...") != null || command && item(beta, b.title()) != null));
             InterfaceMode.setBeta(false);
             expect(b.title() + ": hidden again", !control.isVisible());
+            expect(b.title() + ": and no rule left behind", tidyRules(bar));
         }
+        JComponent restore = menuItem(bar, "restoreSkippedFrames");
+        ImageLayer skipping = ImageLayer.createDetached(new JSONObject().put("skippedFrames", new JSONArray().put(1L)));
+        org.helioviewer.jhv.layers.Layers.add(skipping);
+        tick();
+        expect("with a frame skipped, Restore Skipped Frames shows with beta off, and Skip does not",
+                restore != null && restore.isVisible() && menuItem(bar, "skipFrame") instanceof JMenuItem skip && !skip.isVisible() && tidyRules(bar));
+        org.helioviewer.jhv.layers.Layers.remove(skipping);
+        tick();
         layer.getProcessingSettings().setSampling(org.helioviewer.jhv.image.ImageProcessingSettings.Sampling.Nearest);
         MoreSettings.watch();
         expect("a layer drawn by nearest sample, as an old session is, shows its Pixels row with beta off", MoreSettings.named("layerPixels").isVisible());

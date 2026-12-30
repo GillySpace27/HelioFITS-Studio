@@ -1,5 +1,5 @@
 {
-  "about": "What the Simplified interface tucks away and what waits behind Beta Features (gui/InterfaceMode.java, docs/interface-modes.md). Presentation only: every command, scene and API call works the same in every mode. menus: per menu, the items that move into its Advanced submenu; a string is a command id (docs/actions.md) or the item's own text; an object adds usual, the tick (true or false) or the choices that change nothing, and an item in any other state stays where it was. tools: toolbar ids parked in More. panels: sidebar sections listed under '+ N more panels'. rows: per '+ N more settings' group, the settings it holds. beta: features only shown once Help > Beta Features is on; move an entry out of this list to release it. InterfaceModeCheck holds every name here to a real control and every one of them to three clicks.",
+  "about": "What the Simplified interface tucks away and what waits behind Beta Features (gui/InterfaceMode.java, docs/interface-modes.md). Presentation only: every command, scene and API call works the same in every mode. menus: per menu, the items that move into its Advanced submenu; a string is a command id (docs/actions.md) or the item's own text; an object adds usual, the tick (true or false) or the choices that change nothing, and an item in any other state stays where it was. tools: toolbar ids parked in More. panels: sidebar sections listed under '+ N more panels'. rows: per '+ N more settings' group, the settings it holds. beta: features only shown once Help > Show Beta Features is on, by control name or, for a menu item, command id; move an entry out of this list to release it. InterfaceModeCheck holds every name here to a real control and every one of them to three clicks.",
   "menus": {
     "File": [
       "datasetFolders", "setDefaultSession", "clearDefaultSession", "savePreferences", "loadPreferences",
@@ -36,6 +36,10 @@
   "beta": [
     {"id": "filtersWholeMovie", "title": "Whole-movie filters", "panel": "Filters", "about": "Radial velocity, angular velocity (Fourier), noise gate and temporal statistic: filters computed over every frame of a layer. Needs an image layer"},
     {"id": "layerPixels", "title": "Pixel sampling", "panel": "Image Layers", "about": "How a layer with more pixels than the screen is drawn: block mean or nearest sample, the block size, and the Footprint filter. Needs an image layer"},
+    {"id": "timeHeight", "title": "Time-Height Map", "panel": "Layers menu", "about": "Height against time in a position-angle wedge, from the active layer's FITS values, with a speed fit"},
+    {"id": "measureRegion", "title": "Measure Region", "panel": "Layers menu", "about": "Statistics of the active layer's FITS values in a region of the sky, frame by frame, as a light curve"},
+    {"id": "skipFrame", "title": "Skip This Frame", "panel": "Movie menu", "about": "Leave the frame on screen out of playback and export. Nothing is deleted"},
+    {"id": "restoreSkippedFrames", "title": "Restore Skipped Frames", "panel": "Movie menu", "about": "Bring back every skipped frame of the active layer"},
     {"id": "cmeMeasureFront", "title": "Measure a CME's front", "panel": "Track CME", "about": "Find the tracked CME's front in the coronagraph frames and follow that, with its height in the timelines"},
     {"id": "projectionJhvScale", "title": "JHelioviewer scale", "panel": "Projection", "about": "Place every radius in Helioradial where JHelioviewer's warp projections do"}
   ]
