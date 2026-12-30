@@ -136,6 +136,11 @@ public final class CmeMeasureToggleCheck {
                 expect("and the view follows the catalogue's speed again", CMETracker.isTracking()
                         && near(CMETracker.currentFront(), guess.guess().height(org.helioviewer.jhv.movie.Player.getTime().milli)));
 
+                box.doClick();
+                CMETracker.stop();
+                box.doClick();
+                expect("unticked after tracking stopped: the circle and curve go too", CmeFronts.get().isEmpty() && row() == null);
+
                 CMETracker.track(t -> 5, t -> 0); // a comet
                 box.doClick();
                 expect("ticked while a comet is tracked: nothing is measured", CmeFronts.get().isEmpty() && CMETracker.currentFront() == 5);

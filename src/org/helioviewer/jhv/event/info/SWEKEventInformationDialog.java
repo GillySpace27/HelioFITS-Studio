@@ -130,6 +130,7 @@ public final class SWEKEventInformationDialog extends JDialog {
             CMETracker.stop();
             return;
         }
+        CactusTrackPanel.dropMeasurement(); // one under way for another CME must not take this one's view
         CMETracker.stop(); // switching modes mid-track: disengage before re-engaging on the other knob
         CMETracker.setMode(mode);
         ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry

@@ -356,13 +356,15 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
     /** The box unticked: the tracked CME goes on at the catalogue's speed, and its measured circle and curve go. */
     private void backToCatalogue() {
         dropMeasurement();
+        CmeFronts.remove(measured); // even once nothing is tracked
         CmeFronts.Guess guess = CMETracker.guess();
         if (guess == null)
             return;
-        CmeFronts.remove(FrontMeasure.name(guess.onsetMilli(), CMETracker.positionAngleDeg()));
         CMETracker.follow(t -> guess.height((long) t));
         status.setText("Following the catalogue's speed.");
     }
+
+    private static String measured = ""; // the front measured last, which unticking the box removes
 
     /** Another tracking starts: a measurement under way for the last one gives up. */
     public static void dropMeasurement() {
@@ -379,6 +381,7 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
         int run = RUN.incrementAndGet();
         BooleanSupplier superseded = () -> run != RUN.get() || CMETracker.guess() == null; // null too once a comet is tracked
         String name = FrontMeasure.name(onsetMilli, positionAngleDeg);
+        measured = name;
         CmeFronts.put(new CmeFronts.Front(name, positionAngleDeg, new CmeFronts.Guess(onsetMilli, speedKmSec)));
         FrontMeasure.start(name, CMETracker.constantSpeed(speedKmSec, onsetMilli), positionAngleDeg, halfWidthDeg, sigma,
                 superseded, r -> {
