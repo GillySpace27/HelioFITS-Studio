@@ -136,6 +136,9 @@ public final class PixelSamplingCheck {
                 on != null && on.optDouble("sample_region_width") == constant(frag, "FOOTPRINT_REGION")
                         && on.optDouble("full_from") == constant(frag, "FOOTPRINT_FULL")
                         && on.optDouble("max_radius_texels") == constant(frag, "FOOTPRINT_MAX_RADIUS"));
+        expect("so are its cut and the most texels it visits: " + constant(frag, "FOOTPRINT_CUT") + " " + constant(frag, "FOOTPRINT_MAX_SAMPLES"),
+                on != null && on.optDouble("cut_output_pixels") == constant(frag, "FOOTPRINT_CUT")
+                        && on.optDouble("max_samples") == constant(frag, "FOOTPRINT_MAX_SAMPLES"));
         expect("the image block's padding slot carries the width, so its layout is unchanged",
                 frag.contains("float footprint;") && !frag.contains("float padding;"));
     }
