@@ -301,6 +301,12 @@ public final class InterfaceModeCheck {
             List<String> bad = new ArrayList<>();
             JMenu advanced = item(menu, "Advanced") instanceof JMenu a ? a : null;
             for (InterfaceMode.MenuEntry entry : e.getValue()) {
+                if (org.helioviewer.jhv.app.Platform.isMacOS() && entry.item().equals("Live Log...")) { // a Mac has it in Window, which nothing is tucked away from
+                    JMenu window = menu(bar, "Window");
+                    if (window == null || item(window, entry.item()) == null)
+                        bad.add(entry.item() + " (not in the Window menu)");
+                    continue;
+                }
                 int clicks = 1; // the menu
                 Component c = item(menu, entry.item());
                 if (c == null && advanced != null) {
