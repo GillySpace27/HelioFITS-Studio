@@ -63,7 +63,7 @@ public final class FrameBackgroundCubeCheck {
         List<MovieBackground.Source> sources = new ArrayList<>();
         for (int k = 0; k < 3; k++)
             sources.add(new MovieBackground.Source(cube(dir, "f" + k + ".fits", 1 + k), 1_000_000L * k));
-        MovieBackground.Recipe recipe = new MovieBackground.Recipe(org.helioviewer.jhv.image.fourier.TemporalRank.Spec.rank(1), 10_000_000L, 1_000_000L,
+        MovieBackground.Recipe recipe = new MovieBackground.Recipe(BackgroundMethod.MINIMUM, 0, 10_000_000L, 1_000_000L,
                 MovieBackground.Scope.WHOLE_VIDEO, new FrameBackground.Channel(1, false));
         File manifest = MovieBackground.build(sources, recipe, new File(dir, "set"), n -> {});
         expect("a movie of cubes builds a set", manifest.isFile());

@@ -71,12 +71,17 @@ public final class DecodeDump {
         String unit = header.getStringValue("BUNIT") == null ? "" : header.getStringValue("BUNIT").trim();
         if (data.background().subtracted()) {
             LascoBackground.Request request = data.background().request();
-            LascoBackground.Result result = request.resolve(choice);
-            background = result.perSecond();
-            corrections.put(new JSONObject().put("name", "lasco_per_second").put("applied", true)
-                    .put("params", new JSONObject().put("offset", header.getDoubleValue("OFFSET", 0))
-                            .put("exptime", header.getDoubleValue("EXPTIME", 0))));
-            unit = "DN/s";
+            if (request == null) { // not LASCO: in the frame's own values
+                background = org.helioviewer.jhv.io.FrameBackground.resolve(header, w, h, choice).perSecond();
+                corrections.put(new JSONObject().put("name", "background_subtracted").put("applied", true)
+                        .put("params", new JSONObject().put("mode", choice.mode().name())));
+            } else {
+                background = request.resolve(choice).perSecond();
+                corrections.put(new JSONObject().put("name", "lasco_per_second").put("applied", true)
+                        .put("params", new JSONObject().put("offset", header.getDoubleValue("OFFSET", 0))
+                                .put("exptime", header.getDoubleValue("EXPTIME", 0))));
+                unit = "DN/s";
+            }
         } else if (data.background().request() != null) {
             notes.put("LASCO frame dumped as served: the background was not subtracted");
         }

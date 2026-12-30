@@ -3196,6 +3196,93 @@
       "outputSchema": {
         "type": "object",
         "properties": {
+          "manifest": {
+            "description": "The built set's background.json, for movie",
+            "type": "string"
+          },
+          "source": {"type": "string"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "stride_hours": {
+            "description": "Default 1",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "layer_id": {
+            "description": "From layerAdd or layerList",
+            "type": "integer"
+          },
+          "method": {
+            "description": "For movie; default percentile",
+            "type": "string",
+            "enum": [
+              "percentile",
+              "minimum",
+              "rank",
+              "median",
+              "clipped_mean",
+              "quietest",
+              "pca"
+            ]
+          },
+          "scope": {
+            "description": "For movie: a background every stride_hours, blended (default); one per frame; one for all. pca ignores it and uses every frame",
+            "type": "string",
+            "enum": [
+              "stride",
+              "every_frame",
+              "whole_video"
+            ]
+          },
+          "files": {
+            "maxItems": 2,
+            "description": "Paths on this computer",
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "source": {
+            "description": "archive: NRL's monthly images, blended in time (LASCO, and raw STEREO COR1 and COR2). nearest: the closest one alone (LASCO). file, pair: FITS files given in files. movie: built from this layer's frames, or a set built before when files names its background.json",
+            "type": "string",
+            "enum": [
+              "off",
+              "archive",
+              "nearest",
+              "file",
+              "pair",
+              "movie"
+            ]
+          },
+          "value": {
+            "description": "What the method takes: percentile 0.5 to 100 (default 5), rank k (2), clipped_mean standard deviations (3), quietest percent of frames (20), pca components 1 to 6 (1)",
+            "type": "number"
+          },
+          "window_hours": {
+            "description": "Frames each background draws on, centred; default 36",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "layer_id",
+          "source"
+        ]
+      },
+      "name": "layerBackground",
+      "description": "Choose the background taken off a FITS layer's frames: off, an archive's, the user's own files, or one built from the layer's own frames by a chosen method",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
           "rsun_km": {"type": "number"},
           "fit": {"type": "object"},
           "path": {"type": "string"},

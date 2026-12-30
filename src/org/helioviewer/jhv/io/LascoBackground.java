@@ -59,7 +59,7 @@ public final class LascoBackground {
     /** Where a layer's background comes from. The NRL modes need the network; the local ones read the user's files. */
     public enum Mode {
         INTERPOLATED("Auto: NRL, interpolated"), NEAREST("Auto: NRL, nearest"), LOCAL_FILE("Local file"), LOCAL_PAIR("Local pair"),
-        MOVIE_SERIES("Built from this movie"); // appended: the order is stored by name, never by index
+        MOVIE_SERIES("Built from this movie"), ARCHIVE("Downloaded: monthly"); // appended: saved by name, never by index
 
         private final String label;
 
@@ -158,11 +158,11 @@ public final class LascoBackground {
         @Nullable
         public Result resolve(Choice choice) {
             return switch (choice.mode()) {
-                case INTERPOLATED -> wrap(perSecond());
+                case INTERPOLATED, ARCHIVE -> wrap(perSecond()); // LASCO's archive is NRL's
                 case NEAREST -> wrap(LascoBackground.perSecond(detector, filter, polar, milli, width * height, true));
                 case LOCAL_FILE -> LocalBackground.single(this, choice.fileA());
                 case LOCAL_PAIR -> LocalBackground.pair(this, choice.fileA(), choice.fileB());
-                case MOVIE_SERIES -> throw new Refused("A background built from a movie is taken off in the frames' own values, not LASCO's DN per second");
+                case MOVIE_SERIES -> LocalBackground.series(this, choice.fileA());
             };
         }
 
@@ -524,6 +524,21 @@ public final class LascoBackground {
         noteSuccess();
         Log.info("LASCO background " + name + " loaded");
         return data;
+    }
+
+    /** The integer BLANK of the header is a missing pixel, not a value: NaN in {@code out}, which is {@link #flatten} of the same rows. */
+    static void blankToNaN(Object kernel, Header h, float[] out) {
+        if (!h.containsKey("BLANK") || !(kernel instanceof Object[] rows))
+            return;
+        long blank = h.getLongValue("BLANK");
+        int at = 0;
+        for (Object row : rows) {
+            int n = java.lang.reflect.Array.getLength(row);
+            for (int i = 0; i < n; i++)
+                if (row instanceof short[] s && s[i] == blank || row instanceof int[] v && v[i] == blank)
+                    out[at + i] = Float.NaN;
+            at += n;
+        }
     }
 
     /** Rows in FITS order, matching the frame array the caller will subtract this from: (BZERO + raw * BSCALE - offset) / exposure. */

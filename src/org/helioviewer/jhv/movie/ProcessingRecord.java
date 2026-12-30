@@ -259,6 +259,8 @@ public final class ProcessingRecord {
         if (creditKey != null)
             jo.put("credit_key", creditKey);
         View.ImageData data = layer.getImageData();
+        if (data != null && !data.imageBuffer().isBackgroundSubtracted() && !data.imageBuffer().isProvisional())
+            jo.put("background_refused", true); // or none asked for; a failed fetch (provisional) is not a refusal
         ImageBuffer.PhysicalScale scale = data == null ? null : data.imageBuffer().physicalScale();
         if (scale != null)
             jo.put("clip", new JSONArray().put(scale.min()).put(scale.max())).put("clip_from", "decoded frame");
@@ -537,19 +539,27 @@ public final class ProcessingRecord {
     }
 
     /**
-     * The background step for a frame that is not LASCO: a file, a dated pair or a set built from the movie, taken off in
-     * the frame's own values. Each file is pinned by its SHA-256 (a set by the hash of its files' hashes), so a replay can
-     * say whether it has the same one; the files are not inside the record. Null when nothing is taken off.
+     * The background step for a chosen source: a file, a dated pair, a set built from the movie or an archive's monthly
+     * image, taken off in the frame's own values (LASCO in DN per second). Each file is pinned by its SHA-256 (a set by the hash of its files' hashes), so a replay can
+     * say whether it has the same one; the files are not inside the record. Null when nothing is taken off,
+     * and for LASCO's automatic background, which has a step of its own.
      */
     @Nullable
     private static JSONObject backgroundStep(JSONObject p, @Nullable JSONObject fitsRequest) {
         String mode = p.optString("backgroundMode");
-        if (!p.optBoolean("subtractBackground") || fitsRequest != null && "LASCO".equals(fitsRequest.optString("archive")))
+        if (!p.optBoolean("subtractBackground"))
             return null;
+        boolean lasco = fitsRequest != null && "LASCO".equals(fitsRequest.optString("archive"));
+        if ("ARCHIVE".equals(mode) && !lasco)
+            return step("instrument_correction", "decode", new JSONObject().put("mode", mode)
+                    .put("background", "NRL STEREO monthly minimum background, scaled to the frame's exposure, binning and bias"))
+                    .put("automatic", false).put("implementation", "hfstudio-java")
+                    .put("caveat", "Raw COR1 and COR2 frames only, blended by date between the two monthly images around the frame; a frame whose"
+                            + " background could not be fetched is shown uncorrected.");
         if (!List.of("LOCAL_FILE", "LOCAL_PAIR", "MOVIE_SERIES").contains(mode) || p.optString("backgroundFileA").isEmpty())
             return null;
         JSONArray files = new JSONArray();
-        JSONObject params = new JSONObject().put("background", "taken off in the frame's own values").put("mode", mode).put("files", files);
+        JSONObject params = new JSONObject().put("background", lasco ? "taken off in DN per second" : "taken off in the frame's own values").put("mode", mode).put("files", files);
         if ("MOVIE_SERIES".equals(mode)) {
             File manifest = new File(p.getString("backgroundFileA"));
             List<String> hashes = new ArrayList<>();
@@ -578,8 +588,9 @@ public final class ProcessingRecord {
             }
         }
         return step("instrument_correction", "decode", params).put("automatic", false).put("implementation", "hfstudio-java")
-                .put("caveat", "Subtracted from BZERO + raw x BSCALE in the frame's own units, with no exposure normalization; a pair is blended by"
-                        + " DATE-OBS and a set by the two centres around the frame's time. The background files are pinned by hash and are not inside this record.");
+                .put("caveat", (lasco ? "Subtracted from (BZERO + raw x BSCALE - OFFSET) / EXPTIME;" : "Subtracted from BZERO + raw x BSCALE in the frame's own units, with no exposure normalization;")
+                        + " a pair is blended by"
+                        + " date and a set by the two centres around the frame's time (principal components: the mean plus components, weighted at the frame's time). The background files are pinned by hash and are not inside this record.");
     }
 
     private static String fileSha256(File file) throws IOException {
@@ -809,14 +820,14 @@ public final class ProcessingRecord {
                 selectPlane.put("caveat", "opB = sqrt(Polar_pB^2 + Polar_pBp^2), planes found by OBSLAYR name");
             steps.put(selectPlane);
             JSONObject fr = data.optJSONObject("fitsRequest");
-            if (fr != null && "LASCO".equals(fr.optString("archive")))
+            JSONObject own = backgroundStep(p, fr);
+            if (own == null && fr != null && "LASCO".equals(fr.optString("archive")))
                 steps.put(step("instrument_correction", "decode", new JSONObject().put("OFFSET", "subtracted").put("EXPTIME", "divided")
                         .put("background", "NRL monthly background subtracted"))
                         .put("automatic", true).put("implementation", "hfstudio-java")
                         .put("caveat", "Applied by the decoder to frames whose header is SOHO LASCO (FITSImage.subtractBackground); a frame whose"
                                 + " background could not be fetched is shown uncorrected. Result in DN per second."));
-            JSONObject own = backgroundStep(p, fr);
-            if (own != null)
+            if (own != null && (live == null || !live.optBoolean("background_refused"))) // refused: the frames are as served
                 steps.put(own);
             if (data.has("lascoPointing"))
                 steps.put(step("pointing", "decode", new JSONObject().put("lascoPointing", "lent from a header probe")

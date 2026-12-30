@@ -160,10 +160,10 @@ public final class FITSImage {
                 }
             }
 
-            // Any other FITS frame can have a background of the user's own file or dated pair taken off,
-            // in the frame's physical values. Only an explicit local choice does anything here: the
-            // default is the NRL choice, which means nothing for a frame that is not LASCO.
-            if (request == null && subtractBackground && !(pixels instanceof byte[]) && background.mode().local() && !background.fileA().isEmpty()) {
+            // Any other FITS frame can have a background of the user's own file or dated pair, one built
+            // from the movie, or its archive's taken off, in the frame's physical values. Only an explicit
+            // choice does anything here: the default is LASCO's, which means nothing for another frame.
+            if (request == null && subtractBackground && !(pixels instanceof byte[]) && (background.mode() == LascoBackground.Mode.ARCHIVE || background.mode().local() && !background.fileA().isEmpty())) {
                 try {
                     LascoBackground.Result result = FrameBackground.resolve(header, axes[1], axes[0], background);
                     pixels = subtractPlain(pixels, axes[0] * axes[1], hasBlank, blank, bzero, bscale, result.perSecond());
@@ -172,6 +172,8 @@ public final class FITSImage {
                     bscale = 1;
                     subtracted = true;
                     note = result.note();
+                } catch (LascoBackground.Unavailable e) {
+                    provisional = true; // as for LASCO above
                 } catch (LascoBackground.Refused e) {
                     note = e.getMessage(); // shown as served; the cache key changes with the choice
                 }
@@ -216,7 +218,7 @@ public final class FITSImage {
         float[] out = new float[count];
         for (int i = 0; i < count; i++) {
             double raw = rawAt(pixels, i);
-            if (Double.isNaN(raw) || (hasBlank && raw == blank)) {
+            if (Double.isNaN(raw) || (hasBlank && raw == blank) || Float.isNaN(background[i])) {
                 out[i] = BAD_PIXEL;
                 continue;
             }
