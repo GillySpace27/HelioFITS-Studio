@@ -568,6 +568,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Write one FITS frame's decoded values, as the layer shows them before any colour table, to an hf-decode-dump/1 document and return its path
   - Arguments: `layer_id`, `frame`
   - `frameGet`
+* - Choose the background taken off a FITS layer's frames: off, an archive's, the user's own files, or one built from the layer's own frames by a chosen method
+  - Arguments: `stride_hours`, `layer_id`, `method`, `scope`, `files`, `source`, `value`, `window_hours`
+  - `layerBackground`
 * - Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)
   - Arguments: `fit`, `timeline_height`, `path`, `pa_from`, `bins`, `layer_id`, `h_max`, `axis`, `h_min`, `pa_to`, `points`, `grey`
   - `timeHeightMap`

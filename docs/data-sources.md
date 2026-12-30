@@ -64,6 +64,7 @@ menu. Buttons are defined in `src/org/helioviewer/jhv/layers/selector/LayersSect
 | Solar Orbiter: EUI (FSI 174, FSI 304, HRI 174, HRI Lyman-alpha), PHI (FDT, HRT), Metis, SoloHI | ESA SOAR, `https://soar.esac.esa.int/soar-sl-tap/` | Level L1, L2 or L3; search by time range or by SOOP; cadence and exclusion filters | `io/SoarClient.java`, `gui/dialog/SoarDialog.java` |
 | PROBA-3 ASPIICS | P3SC at ROB, `https://p3sc.oma.be/api/` | Level 3 by orbit, as FITS or JPEG 2000; cadence | `gui/dialog/AspiicsDialog.java` |
 | SOHO LASCO C2, C3 (level 0.5) | NRL LZ archive, `https://lasco-www.nrl.navy.mil/lz/level_05` | No dialog: uses the master time range and cadence. Monthly background images from NRL are subtracted unless the `display.lascoBackground` setting is `false`. | `io/LascoClient.java`, `io/LascoBackground.java` |
+| STEREO COR1, COR2 monthly backgrounds | NRL SECCHI, `https://secchi.nrl.navy.mil/postflight/` | Fetched only when a raw COR1 or COR2 layer's Background Source is "Downloaded: monthly". | `io/StereoBackground.java` |
 | MLSO KCor and UCoMP (button "MLSO KCor and UCoMP (HAO)") | HAO MLSO API v1, `http://api.mlso.ucar.edu/v1`. Searching is open; downloading needs an email registered at `https://registration.hao.ucar.edu`. **Not yet tested against the live API.** | Instrument and product as the API lists them; time-range search; cadence; UCoMP wave region (637, 706, 789, 1074 or 1079 nm) | `io/MlsoClient.java`, `gui/dialog/MlsoDialog.java` |
 
 The SOAR dialog also lists MAG RTN and SWA PAS descriptors; those are CDF files and load as

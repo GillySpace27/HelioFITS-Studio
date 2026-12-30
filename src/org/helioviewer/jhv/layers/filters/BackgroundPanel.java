@@ -6,6 +6,9 @@ import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 import javax.annotation.Nullable;
 import javax.swing.JButton;
@@ -14,8 +17,6 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JSpinner;
-import javax.swing.SpinnerNumberModel;
 import javax.swing.DefaultComboBoxModel;
 
 import org.helioviewer.jhv.app.Commands;
@@ -29,23 +30,24 @@ import org.helioviewer.jhv.io.Directories;
 import org.helioviewer.jhv.io.FrameBackground;
 import org.helioviewer.jhv.io.LascoBackground;
 import org.helioviewer.jhv.io.MovieBackground;
-import org.helioviewer.jhv.image.fourier.TemporalRank;
+import org.helioviewer.jhv.io.StereoBackground;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
 import org.helioviewer.jhv.thread.Task;
 import org.helioviewer.jhv.view.View;
 
 /**
- * The LASCO background: whether this layer takes it off, where it comes from, and what it is.
+ * The background: whether this layer takes one off, where it comes from, and what it is.
  *
  * <p>Studio subtracts NRL's monthly minimum image from every LASCO frame that has one
  * (FITSImage.readData), which changes what the picture is: the readout says "minus the NRL monthly
  * minimum background" instead of "includes the F corona". This makes that step visible and
  * switchable per layer, and shows the background itself for the frame on screen.
  *
- * <p>Where it comes from is one of four modes (LascoBackground.Mode): NRL's monthly images blended
- * in time (the default), the nearest one alone, or the user's own FITS file or dated pair, which
- * LocalBackground reads and refuses with a reason when it cannot be put in DN/s against the frame.
+ * <p>Where it comes from is a LascoBackground.Mode: for LASCO, NRL's monthly images blended in time
+ * (the default) or the nearest one alone; for STEREO COR1 and COR2, NRL's monthly images; and for any
+ * layer the user's own FITS file or dated pair, or a set built from the layer's own frames by a
+ * method the user picks (MovieBackground). What cannot be used is refused with a reason.
  *
  * <p>Rows: the switch with the preview button, the mode, one or two file rows for a local mode,
  * then what the frame on screen actually got.
@@ -66,8 +68,9 @@ public final class BackgroundPanel {
     private final JButton build = new JButton("Build from this movie...");
     private final JLabel buildLabel = new JLabel();
     private final JLabel buildNote = new JLabel();
+    private List<LascoBackground.Mode> lastModes = List.of(); // the sources the combo box holds
     @Nullable
-    private Boolean lastLasco; // which list of sources the combo box holds
+    private MovieBackground.Recipe lastRecipe;
     private boolean syncing;
     @Nullable
     private BackgroundPreview dialog;
@@ -76,10 +79,10 @@ public final class BackgroundPanel {
 
     public BackgroundPanel(ImageLayer _layer) {
         layer = _layer;
-        subtract.setToolTipText("<html>Take the background chosen under Source off each frame, in DN per second.<br>"
-                + "The default, Auto, uses NRL's monthly minimum images as the browse movies do, with nothing to choose.<br>"
+        subtract.setToolTipText("<html>Take the background chosen under Source off each frame (LASCO in DN per second, others in the frame's own values).<br>"
+                + "For LASCO the default, Auto, uses NRL's monthly minimum images as the browse movies do, with nothing to choose.<br>"
                 + "Off, frames are the archive's product as served, in DN. Changing it reads the frames again.");
-        subtract.addActionListener(e -> {
+        subtract.addActionListener(e -> { // api: layerBackground.source
             if (syncing)
                 return;
             setSubtract(layer, subtract.isSelected());
@@ -97,22 +100,27 @@ public final class BackgroundPanel {
                 + "Auto, nearest: the one NRL monthly image closest in time.<br>"
                 + "Local file: one FITS file of your own, for every frame.<br>"
                 + "Local pair: two dated FITS files of your own, blended by where the frame falls between their DATE-OBS.<br>"
-                + "A local file is put in DN/s as the frame is, (BZERO + raw x BSCALE - OFFSET) / EXPTIME, and must be the frame's size.");
-        build.setToolTipText("<html>Make a background from this layer's own frames: per pixel, a low percentile (or the k-th lowest) over a window of frames around each time,<br>"
-                + "taken off each frame by blending the two nearest times. Craig DeForest's recipe is 5% over 36 hours.<br>"
+                + "Downloaded: NRL's monthly images for STEREO COR1 and COR2, scaled to each raw frame's exposure and bias.<br>"
+                + "Built from this movie: made from this layer's own frames by a method you pick.<br>"
+                + "For LASCO, a local file is put in DN/s as the frame is, (BZERO + raw x BSCALE - OFFSET) / EXPTIME, and must be the frame's size.");
+        build.setToolTipText("<html>Make a background from this layer's own frames. Pick the method (percentile, minimum, median, least change,<br>"
+                + "principal components and others) and which frames each background draws on. Craig DeForest's recipe is 5% over 36 hours.<br>"
                 + "How it was made is saved with the background and written into the processing record.");
-        build.addActionListener(e -> buildFromMovie());
-        mode.addActionListener(e -> {
+        build.addActionListener(e -> buildFromMovie()); // api: layerBackground.method
+        mode.addActionListener(e -> { // api: layerBackground.source
             if (syncing)
                 return;
             LascoBackground.Mode m = (LascoBackground.Mode) mode.getSelectedItem();
             if (m == null)
                 return;
             LascoBackground.Choice c = choice();
+            if (m == LascoBackground.Mode.MOVIE_SERIES && !new File(c.fileA()).getName().equals("background.json")) {
+                buildFromMovie(); // nothing to point at until one is built, which sets the choice
+                update(); // the source in use, until then
+                return;
+            }
             setChoice(layer, new LascoBackground.Choice(m, c.fileA(), c.fileB()));
-            if (m == LascoBackground.Mode.MOVIE_SERIES && c.fileA().isEmpty())
-                buildFromMovie(); // nothing to point at until one is built
-            else if (m.local() && c.fileA().isEmpty())
+            if (m.local() && c.fileA().isEmpty())
                 fileA.choose(); // a local mode means nothing until a file is chosen, so ask now
         });
         update();
@@ -134,15 +142,18 @@ public final class BackgroundPanel {
     /** The switch and the source together, for a revert. */
     public static void set(ImageLayer origin, boolean on, LascoBackground.Choice choice) {
         Layers.applyToSelectedLayers(origin, il -> {
-            if (il != origin && !hasBackground(il))
-                return;
-            ImageProcessingSettings s = il.getProcessingSettings();
-            if (s.fitsParameters().subtractBackground() == on && s.fitsParameters().background().equals(choice))
-                return;
-            s.setSubtractBackground(on);
-            s.setBackground(choice);
-            il.reloadSources();
+            if (il == origin || hasBackground(il))
+                apply(il, on, choice);
         });
+    }
+
+    private static void apply(ImageLayer il, boolean on, LascoBackground.Choice choice) {
+        ImageProcessingSettings s = il.getProcessingSettings();
+        if (s.fitsParameters().subtractBackground() == on && s.fitsParameters().background().equals(choice))
+            return;
+        s.setSubtractBackground(on);
+        s.setBackground(choice);
+        il.reloadSources();
     }
 
     /**
@@ -238,85 +249,91 @@ public final class BackgroundPanel {
         return new Row(new JLabel(), status, filler);
     }
 
-    /** True when the frame on screen has a published background, which is when this section applies. */
+    /** True for every layer with FITS behind it. */
     public boolean applies() {
         return request != null || layer.getView().hasFITS();
     }
 
-    /** The row with the button that builds a background from this layer's frames; hidden on LASCO layers. */
+    /** The row with the button that builds a background from this layer's frames. */
     public FilterDetails buildRow() {
         return new Row(buildLabel, buildNote, build);
     }
 
-    /**
-     * Ask for a recipe, then build the background set from every frame this layer holds, off the EDT,
-     * and point the layer at it. A long window reads each frame several times (MovieBackground), so
-     * the progress is shown on the button.
-     */
+    /** Ask for a recipe, then build the set and point the layer at it, with the progress on the button. */
     private void buildFromMovie() {
-        View view = layer.getView();
-        List<MovieBackground.Source> sources = new ArrayList<>();
-        for (int i = 0; i <= view.getMaximumFrameNumber(); i++) {
-            String key = view.frameKey(i);
-            if (key == null || !key.startsWith("file:"))
-                continue;
-            File f = new File(URI.create(key));
-            if (sources.isEmpty() || !sources.getLast().file().equals(f))
-                sources.add(new MovieBackground.Source(f, view.getFrameTime(i).milli));
-        }
-        if (sources.size() < 2) {
+        if (movieFrames(layer).size() < 2) {
             Message.warn("Build from this movie", "A background from the movie needs this layer's frames as FITS files on disk, at least two; try again once it has loaded.");
             return;
         }
-        JComboBox<String> scope = new JComboBox<>(new String[]{"Every N hours, blended in time (fast, default)",
-                "Every frame, its own window (exact, slower)", "One for the whole video"});
-        JSpinner stride = new JSpinner(new SpinnerNumberModel(1.0, 0.01, 240.0, 0.25));
-        JSpinner window = new JSpinner(new SpinnerNumberModel(36.0, 0.01, 2000.0, 1.0));
-        JComboBox<String> statistic = new JComboBox<>(new String[]{"Percentile", "k-th lowest"});
-        JSpinner value = new JSpinner(new SpinnerNumberModel(5.0, 0.5, 100.0, 0.5));
-        statistic.addActionListener(e -> value.setModel(statistic.getSelectedIndex() == 0 ? new SpinnerNumberModel(5.0, 0.5, 100.0, 0.5)
-                : new SpinnerNumberModel(2, 1, 1000, 1)));
-        scope.setToolTipText("<html>Every N hours: a background at each step, each frame takes off the two around it, blended. Fast, and follows slow change.<br>"
-                + "Every frame: one background per frame from its own window; exact, and as slow as the frames are many.<br>"
-                + "Whole video: a single background from every frame, the same for all (a base, not a running, subtraction).");
-        stride.setToolTipText("Hours between backgrounds, for \"Every N hours\"");
-        window.setToolTipText("Hours of frames each background draws on, centred on its time");
-        value.setToolTipText("Percentile, 0 to 100 (nearest rank), or which frame counting from the lowest (2 = second lowest)");
-        JPanel form = new JPanel(new java.awt.GridLayout(0, 2, 6, 4));
-        form.add(new JLabel("Scope"));
-        form.add(scope);
-        form.add(new JLabel("Hours between backgrounds"));
-        form.add(stride);
-        form.add(new JLabel("Window, hours"));
-        form.add(window);
-        form.add(new JLabel("Statistic"));
-        form.add(statistic);
-        form.add(new JLabel("Value"));
-        form.add(value);
+        BackgroundRecipeForm form = new BackgroundRecipeForm(lastRecipe);
         if (JOptionPane.showConfirmDialog(MainFrame.get(), form, "Build a background from this movie", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
             return;
-        TemporalRank.Spec spec = statistic.getSelectedIndex() == 0 ? TemporalRank.Spec.percentile(((Number) value.getValue()).doubleValue())
-                : TemporalRank.Spec.rank(((Number) value.getValue()).intValue());
-        MovieBackground.Scope kind = MovieBackground.Scope.values()[scope.getSelectedIndex()];
-        var shown = layer.getProcessingSettings().fitsParameters(); // the plane or opB the layer shows is the one to build from
-        FrameBackground.Channel channel = new FrameBackground.Channel(shown.plane(), ImageProcessingSettings.OPB.equals(shown.derived()));
-        long hour = 3_600_000L;
-        MovieBackground.Recipe recipe = new MovieBackground.Recipe(spec, Math.round(((Number) window.getValue()).doubleValue() * hour),
-                Math.round(((Number) stride.getValue()).doubleValue() * hour), kind, channel);
-        String id = String.format("movie_%08x", (sources.getFirst().file().getPath() + sources.size() + recipe).hashCode());
-        File dir = new File(new File(Directories.FILECACHE.getFile(), "Backgrounds"), id);
+        lastRecipe = form.recipe(channel(layer));
         build.setEnabled(false);
-        Task.submitBackground(() -> MovieBackground.build(sources, recipe, dir, done -> javax.swing.SwingUtilities.invokeLater(() -> build.setText("Building " + done + "..."))),
-                manifest -> {
-                    build.setText("Build from this movie...");
-                    build.setEnabled(true);
-                    setChoice(layer, new LascoBackground.Choice(LascoBackground.Mode.MOVIE_SERIES, manifest.getPath(), ""));
-                },
-                t -> {
-                    build.setText("Build from this movie...");
-                    build.setEnabled(true);
-                    Message.err("Build from this movie", t.getMessage(), t);
-                });
+        build(layer, lastRecipe, done -> javax.swing.SwingUtilities.invokeLater(() -> {
+            if (!build.isEnabled()) // not after the build has ended
+                build.setText("Building " + done + "...");
+        }), manifest -> {
+            build.setEnabled(true);
+            build.setText("Build from this movie...");
+        }, t -> {
+            build.setEnabled(true);
+            build.setText("Build from this movie...");
+            Message.err("Build from this movie", t.getMessage(), t);
+        });
+    }
+
+    /** The plane or opB the layer shows, which is the one to build from. */
+    public static FrameBackground.Channel channel(ImageLayer layer) {
+        var shown = layer.getProcessingSettings().fitsParameters();
+        return new FrameBackground.Channel(shown.plane(), ImageProcessingSettings.OPB.equals(shown.derived()));
+    }
+
+    /** The layer's frames that are FITS files on this computer, less those the user skips. */
+    private static List<MovieBackground.Source> movieFrames(ImageLayer layer) {
+        if (layer.isLoadingView() || !layer.isViewLoadFinished())
+            return List.of(); // a background from the part that has arrived would pass for one from the movie
+        View view = layer.getView();
+        Set<Long> skipped = layer.getSkippedFrames();
+        List<MovieBackground.Source> sources = new ArrayList<>();
+        for (int i = 0; i <= view.getMaximumFrameNumber(); i++) {
+            String key = view.frameKey(i);
+            long milli = view.getFrameTime(i).milli;
+            if (key == null || !key.startsWith("file:") || skipped.contains(milli))
+                continue;
+            File f = new File(URI.create(key));
+            if (sources.isEmpty() || !sources.getLast().file().equals(f))
+                sources.add(new MovieBackground.Source(f, milli));
+        }
+        return sources;
+    }
+
+    /**
+     * Build a background set from every frame the layer holds, off the EDT, point the layer at it and
+     * tell {@code built} the manifest. A long window reads each frame several times (MovieBackground).
+     */
+    public static void build(ImageLayer layer, MovieBackground.Recipe recipe, IntConsumer progress, Consumer<File> built, Consumer<Throwable> failed) {
+        List<MovieBackground.Source> sources = movieFrames(layer);
+        if (sources.size() < 2) {
+            failed.accept(new IllegalStateException("the layer must have finished loading, with at least two frames that are FITS files on this computer"));
+            return;
+        }
+        File dir = new File(new File(Directories.FILECACHE.getFile(), "Backgrounds"), String.format("movie_%08x%08x", sources.hashCode(), recipe.toString().hashCode()));
+        Task.submitBackground(() -> MovieBackground.build(sources, recipe, dir, progress), manifest -> {
+            apply(layer, true, new LascoBackground.Choice(LascoBackground.Mode.MOVIE_SERIES, manifest.getPath(), "")); // this layer's frames, so this layer alone
+            built.accept(manifest);
+        }, failed::accept);
+    }
+
+    /** The sources that mean something for this layer. */
+    private static List<LascoBackground.Mode> modes(ImageLayer layer, boolean lasco) {
+        List<LascoBackground.Mode> out = new ArrayList<>();
+        if (lasco)
+            out.addAll(List.of(LascoBackground.Mode.INTERPOLATED, LascoBackground.Mode.NEAREST));
+        else if (StereoBackground.publishedFor(layer.getMetaData().getDisplayName()))
+            out.add(LascoBackground.Mode.ARCHIVE);
+        out.addAll(List.of(LascoBackground.Mode.MOVIE_SERIES, LascoBackground.Mode.LOCAL_FILE, LascoBackground.Mode.LOCAL_PAIR));
+        return out;
     }
 
     /** Re-read from the layer: the switch, the frame on screen and, if open, the preview. */
@@ -326,24 +343,21 @@ public final class BackgroundPanel {
         boolean lasco = layer.getImageData() != null && layer.getImageData().imageBuffer().background() != null;
         syncing = true;
         try {
-            if (lastLasco == null || lastLasco != lasco) {
-                lastLasco = lasco;
-                mode.setModel(new DefaultComboBoxModel<>(lasco
-                        ? new LascoBackground.Mode[]{LascoBackground.Mode.INTERPOLATED, LascoBackground.Mode.NEAREST, LascoBackground.Mode.LOCAL_FILE, LascoBackground.Mode.LOCAL_PAIR}
-                        : new LascoBackground.Mode[]{LascoBackground.Mode.LOCAL_FILE, LascoBackground.Mode.LOCAL_PAIR, LascoBackground.Mode.MOVIE_SERIES}));
+            List<LascoBackground.Mode> modes = modes(layer, lasco);
+            if (!modes.equals(lastModes)) {
+                lastModes = modes;
+                mode.setModel(new DefaultComboBoxModel<>(modes.toArray(LascoBackground.Mode[]::new)));
             }
             if (subtract.isSelected() != on)
                 subtract.setSelected(on);
-            if (mode.getSelectedItem() != choice.mode())
-                mode.setSelectedItem(choice.mode());
+            LascoBackground.Mode shown = lastModes.contains(choice.mode()) ? choice.mode() : null; // none chosen yet: blank, not the first of the list
+            if (mode.getSelectedItem() != shown)
+                mode.setSelectedItem(shown);
         } finally {
             syncing = false;
         }
         fileA.show(choice.mode().local(), choice.mode() == LascoBackground.Mode.LOCAL_PAIR ? "File 1 "
                 : choice.mode() == LascoBackground.Mode.MOVIE_SERIES ? "Set " : "File ", choice.fileA());
-        buildLabel.setVisible(!lasco);
-        buildNote.setVisible(!lasco);
-        build.setVisible(!lasco);
         asLayer.setVisible(lasco);
         preview.setVisible(lasco);
         fileB.show(choice.mode() == LascoBackground.Mode.LOCAL_PAIR, "File 2 ", choice.fileB());
@@ -366,6 +380,9 @@ public final class BackgroundPanel {
             } else if (on && note != null) {
                 text = "Not used: " + note;
                 tip = "The background could not be used, so this frame is shown as served: " + note;
+            } else if (on && buffer.isProvisional()) {
+                text = "Fetch failed; frame shown without it";
+                tip = "The background could not be fetched, so this frame is shown as served; it is read again on the next request";
             } else if (on) {
                 text = choice.fileA().isEmpty() ? "Choose or build a background" : "None applied to this frame";
                 tip = "Subtraction is on, but no background is chosen";
@@ -414,7 +431,7 @@ public final class BackgroundPanel {
 
         FileRow(boolean _first) {
             first = _first;
-            pick.addActionListener(e -> choose());
+            pick.addActionListener(e -> choose()); // api: layerBackground.files
         }
 
         void show(boolean visible, String title, String path) {

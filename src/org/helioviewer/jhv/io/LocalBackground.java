@@ -74,9 +74,17 @@ public final class LocalBackground {
         return new LascoBackground.Result(LascoBackground.mix(first.perSecond(), second.perSecond(), w), note);
     }
 
+    /** A set built from the movie's own frames, which holds DN per second like every other LASCO background. */
+    static LascoBackground.Result series(LascoBackground.Request frame, String manifest) {
+        if (manifest.isEmpty())
+            throw new LascoBackground.Refused("No background built yet");
+        MovieBackground.Series s = MovieBackground.readManifest(manifest);
+        return new LascoBackground.Result(s.at(frame.milli(), file -> load(file.getPath(), frame).perSecond()), s.note());
+    }
+
     /** "name" or "earlier and later, weighted n% toward the later", for the Preview caption. */
     static String describe(LascoBackground.Request frame, LascoBackground.Choice choice) {
-        if (choice.mode() == LascoBackground.Mode.LOCAL_FILE)
+        if (choice.mode() != LascoBackground.Mode.LOCAL_PAIR)
             return new File(choice.fileA()).getName();
         Loaded a = load(choice.fileA(), frame);
         Loaded b = load(choice.fileB(), frame);
@@ -140,7 +148,7 @@ public final class LocalBackground {
         return loaded;
     }
 
-    private static Loaded read(File file) {
+    static Loaded read(File file) {
         try (Fits fits = new Fits(file)) {
             for (BasicHDU<?> hdu : fits.read()) {
                 ImageHDU image = hdu instanceof CompressedImageHDU c ? c.asImageHDU()

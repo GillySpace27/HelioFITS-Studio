@@ -28,12 +28,16 @@ import org.helioviewer.jhv.image.FilterChain;
 import org.helioviewer.jhv.image.ImageFilter;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
 import org.helioviewer.jhv.io.APIRequest;
+import org.helioviewer.jhv.io.BackgroundMethod;
 import org.helioviewer.jhv.io.Directories;
 import org.helioviewer.jhv.io.FitsLibraryDatasetLoad;
+import org.helioviewer.jhv.io.LascoBackground;
+import org.helioviewer.jhv.io.MovieBackground;
 import org.helioviewer.jhv.io.PlaneChoice;
 import org.helioviewer.jhv.io.PunchClient;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
+import org.helioviewer.jhv.layers.filters.BackgroundPanel;
 import org.helioviewer.jhv.movie.ExportMovie;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.movie.ProcessingRecord;
@@ -253,6 +257,23 @@ final class DataCommands {
                         + "\"frame\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Frame number, 0 is the first; default the frame on screen\"}}", "layer_id"),
                 out("{\"path\":{\"type\":\"string\"},\"format\":{\"type\":\"string\"},\"frame\":{\"type\":\"integer\"},\"time\":{\"type\":\"string\"}}"),
                 DataCommands::frameGet, () -> true));
+        CommandRegistry.add(new CommandSpec("layerBackground",
+                "Choose the background taken off a FITS layer's frames: off, an archive's, the user's own files, or one built from the layer's own frames by a chosen method",
+                Effect.WRITE,
+                object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList\"},"
+                        + "\"source\":{\"type\":\"string\",\"enum\":[\"off\",\"archive\",\"nearest\",\"file\",\"pair\",\"movie\"],\"description\":\"archive: NRL's monthly images, "
+                        + "blended in time (LASCO, and raw STEREO COR1 and COR2). nearest: the closest one alone (LASCO). file, pair: FITS files given in files. "
+                        + "movie: built from this layer's frames, or a set built before when files names its background.json\"},"
+                        + "\"files\":{\"type\":\"array\",\"maxItems\":2,\"items\":{\"type\":\"string\"},\"description\":\"Paths on this computer\"},"
+                        + "\"method\":{\"type\":\"string\",\"enum\":" + backgroundMethods() + ",\"description\":\"For movie; default percentile\"},"
+                        + "\"value\":{\"type\":\"number\",\"description\":\"What the method takes: percentile 0.5 to 100 (default 5), rank k (2), "
+                        + "clipped_mean standard deviations (3), quietest percent of frames (20), pca components 1 to 6 (1)\"},"
+                        + "\"scope\":{\"type\":\"string\",\"enum\":[\"stride\",\"every_frame\",\"whole_video\"],\"description\":\"For movie: a background every stride_hours, blended (default); "
+                        + "one per frame; one for all. pca ignores it and uses every frame\"},"
+                        + "\"window_hours\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"Frames each background draws on, centred; default 36\"},"
+                        + "\"stride_hours\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"Default 1\"}}", "layer_id", "source"),
+                out("{\"source\":{\"type\":\"string\"},\"manifest\":{\"type\":\"string\",\"description\":\"The built set's background.json, for movie\"}}"),
+                DataCommands::layerBackground, () -> true));
         CommandRegistry.add(new CommandSpec("timeHeightMap",
                 "Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by "
                         + "plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)",
@@ -531,6 +552,71 @@ final class DataCommands {
     }
 
     // frames --------------------------------------------------------------------------------------
+
+    private static String backgroundMethods() {
+        JSONArray names = new JSONArray();
+        for (BackgroundMethod m : BackgroundMethod.values())
+            names.put(lower(m.name()));
+        return names.toString();
+    }
+
+    /** Runs {@code next} on the EDT once every frame of the layer has loaded, or fails {@code done}. */
+    private static void whenLoaded(ImageLayer layer, CompletableFuture<?> done, Runnable next) {
+        CompletableFuture<JSONObject> loaded = new CompletableFuture<>();
+        awaitLoad(layer, "all", loaded);
+        loaded.whenComplete((ok, failed) -> {
+            if (failed != null)
+                done.completeExceptionally(failed);
+            else
+                next.run();
+        });
+    }
+
+    private static JSONObject layerBackground(JSONObject args) {
+        ImageLayer layer = layer(args);
+        if (!layer.hasPixels())
+            throw new IllegalStateException("the layer has no frames yet");
+        if (!layer.getView().hasFITS())
+            throw new IllegalArgumentException("a background is taken off FITS values; this layer is not FITS");
+        String source = args.getString("source");
+        JSONArray files = args.optJSONArray("files", new JSONArray());
+        int wanted = switch (source) {
+            case "file" -> 1;
+            case "pair" -> 2;
+            case "movie" -> Math.min(files.length(), 1);
+            default -> 0;
+        };
+        if (files.length() != wanted)
+            throw new IllegalArgumentException("source " + source + " takes " + wanted + " file(s), not " + files.length());
+        for (Object f : files)
+            if (!new File((String) f).isFile())
+                throw new IllegalArgumentException("no such file: " + f);
+        JSONObject answer = new JSONObject().put("source", source);
+        if (source.equals("off")) {
+            BackgroundPanel.setSubtract(layer, false);
+            return answer;
+        }
+        if (source.equals("movie") && files.isEmpty()) {
+            BackgroundMethod method = BackgroundMethod.valueOf(args.optString("method", "percentile").toUpperCase(java.util.Locale.ROOT));
+            double hour = 3_600_000;
+            MovieBackground.Recipe recipe = new MovieBackground.Recipe(method, method.takesValue() ? args.optDouble("value", method.defaultValue) : 0,
+                    Math.round(args.optDouble("window_hours", 36) * hour), Math.round(args.optDouble("stride_hours", 1) * hour),
+                    MovieBackground.Scope.valueOf(args.optString("scope", "stride").toUpperCase(java.util.Locale.ROOT)), BackgroundPanel.channel(layer));
+            CompletableFuture<JSONObject> done = new CompletableFuture<>();
+            whenLoaded(layer, done, () -> BackgroundPanel.build(layer, recipe, n -> {},
+                    manifest -> whenLoaded(layer, done, () -> done.complete(answer.put("manifest", manifest.getPath()))), done::completeExceptionally));
+            return new Dispatch.Deferred(done);
+        }
+        LascoBackground.Mode mode = switch (source) {
+            case "nearest" -> LascoBackground.Mode.NEAREST;
+            case "file" -> LascoBackground.Mode.LOCAL_FILE;
+            case "pair" -> LascoBackground.Mode.LOCAL_PAIR;
+            case "movie" -> LascoBackground.Mode.MOVIE_SERIES;
+            default -> LascoBackground.Mode.ARCHIVE;
+        };
+        BackgroundPanel.setChoice(layer, new LascoBackground.Choice(mode, files.optString(0), files.optString(1)));
+        return answer;
+    }
 
     private static JSONObject timeHeightMap(JSONObject args) {
         ImageLayer layer = layer(args);
