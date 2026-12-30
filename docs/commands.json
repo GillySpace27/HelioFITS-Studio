@@ -804,7 +804,7 @@
         "properties": {}
       },
       "name": "sendToPython",
-      "description": "Write the active layer's FITS files as double-precision science FITS plus a manifest and a sunpy snippet",
+      "description": "Write the active layer's FITS files as double-precision science FITS plus a manifest, and put code that opens every frame with sunpy on the clipboard",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false
@@ -2423,6 +2423,78 @@
         "type": "object",
         "properties": {}
       },
+      "name": "showTrackCme",
+      "description": "Open the Track CME section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showFilters",
+      "description": "Open the Filters palette, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "simplifiedInterface",
+      "description": "Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "betaFeatures",
+      "description": "Show unfinished features, marked (beta), and a Beta menu before Help that lists them",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "toggleLeftSidebar",
       "description": "Fold the left sidebar to its rail, or open it",
       "annotations": {
@@ -3011,7 +3083,11 @@
             "description": "The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial",
             "type": "boolean"
           },
-          "tracking": {"type": "boolean"}
+          "tracking": {"type": "boolean"},
+          "jhv_scale": {
+            "description": "The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small",
+            "type": "boolean"
+          }
         },
         "required": []
       },
@@ -3026,18 +3102,45 @@
     {
       "outputSchema": {
         "type": "object",
+        "properties": {"tracks": {
+          "type": "array",
+          "items": {"type": "object"}
+        }}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"tracks": {
+          "description": "Replaces every track; [] clears them, and leaving it out only reads them. Each: param, and keys, a list of {time (UTC), value, interp (linear by default, smooth or hold: how it reaches the next key)}; the first and last values hold beyond the keys. param is display.warpOuterRadius (the Crop, solar radii), display.warpLambda, display.diskScale, hdr.gain, hdr.knee, hdr.inRange or pizza.turn, or with layer_id one of opacity, blend, sharpen, enhanced, upsilonLow, upsilonHigh, brightOffset, brightScale. A crop being animated and cmeTrack in crop mode fight over it: use one",
+          "type": "array",
+          "items": {"type": "object"}
+        }},
+        "required": []
+      },
+      "name": "animate",
+      "description": "Make settings change with the movie's time, as a slider's Animate does: each track moves one setting through keys, on screen and in an export alike",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
         "properties": {
           "multiview": {"type": "boolean"},
           "auto_refresh": {"type": "boolean"},
           "show_corona": {"type": "boolean"},
+          "zoom": {"type": "number"},
+          "tracking": {"type": "boolean"},
+          "jhv_scale": {"type": "boolean"},
           "crop_rsun": {"description": "The Crop's outer radius in solar radii, or auto"},
           "surface_model": {"type": "string"},
-          "zoom": {"type": "number"},
           "differential_rotation": {"type": "boolean"},
           "projection": {"type": "string"},
           "warp_lambda": {"type": "number"},
           "render_3d": {"type": "boolean"},
-          "tracking": {"type": "boolean"},
           "annotation_mode": {"type": "string"}
         }
       },
@@ -3489,13 +3592,23 @@
           "speed_km_s": {"type": "number"},
           "position_angle_deg": {"type": "number"},
           "catalogued": {"type": "boolean"},
-          "onset": {"type": "string"}
+          "onset": {"type": "string"},
+          "measurement": {
+            "description": "With measure: what cmeMeasure answers",
+            "type": "object"
+          }
         }
       },
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
         "properties": {
+          "sigma": {
+            "maximum": 20,
+            "description": "How far above its normal brightness, in times its scatter, a height must be to count (default 3). Try another to see how much the answer leans on it",
+            "type": "number",
+            "minimum": 2
+          },
           "mode": {
             "description": "warp (default): animate the Box-Cox lambda so the corona rubber-bands around a stationary front; crop: hold lambda and widen the outer radius instead, like a zoom-out that follows the front; pin: move the view with the target at the zoom you have, with no warp. The frame and view stay as they are when the target is in the field and the projection is linear (Orthographic, HPC, or Helioradial at lambda 1); otherwise it jumps to the start, switches to Orthographic, or both, and centres the target. Zooming then goes about the target, and cameraPan moves where it is held",
             "type": "string",
@@ -3509,6 +3622,16 @@
             "description": "With position_angle_deg: track this front instead of a catalogued one",
             "type": "number",
             "exclusiveMinimum": 0
+          },
+          "half_width_deg": {
+            "maximum": 60,
+            "description": "How far each side of the position angle to look (default 7)",
+            "type": "number",
+            "minimum": 2
+          },
+          "measure": {
+            "description": "Take the onset, speed and angle as a first guess only: measure the front in the frames (as cmeMeasure) and follow that. Answers when it is done; where nothing is found the guess is still followed",
+            "type": "boolean"
           },
           "position_angle_deg": {
             "maximum": 360,
@@ -3529,6 +3652,102 @@
       },
       "name": "cmeTrack",
       "description": "Track a CME: jump to its onset, switch to Helioradial and animate the radial scaling so its front holds still on screen. Name a catalogued CME by its onset (cmeList), or give onset, speed_km_s and position_angle_deg for one the catalog missed",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "measured": {"type": "boolean"},
+          "speed_km_s": {
+            "description": "Of a straight line through the points",
+            "type": "number"
+          },
+          "notes": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "name": {"type": "string"},
+          "speed_error_km_s": {
+            "description": "The line fit's 1-sigma scatter alone",
+            "type": "number"
+          },
+          "points": {
+            "type": "array",
+            "items": {"type": "object"}
+          }
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "sigma": {
+            "maximum": 20,
+            "description": "How far above its normal brightness, in times its scatter, a height must be to count (default 3). Try another to see how much the answer leans on it",
+            "type": "number",
+            "minimum": 2
+          },
+          "speed_km_s": {
+            "description": "The guess for a CME the catalog missed, with position_angle_deg",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "half_width_deg": {
+            "maximum": 60,
+            "description": "How far each side of the position angle to look (default 7)",
+            "type": "number",
+            "minimum": 2
+          },
+          "position_angle_deg": {
+            "maximum": 360,
+            "description": "Counterclockwise from solar north; the front is measured along it",
+            "type": "number",
+            "minimum": 0
+          },
+          "front": {
+            "description": "Instead of onset: the name of a cmeFronts circle, whose path is the guess and is replaced by the measured one",
+            "type": "string"
+          },
+          "onset": {
+            "description": "The guess: UTC onset at 2.4 solar radii; alone, or with position_angle_deg, the cmeList CME nearest it, as cmeTrack",
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "name": "cmeMeasure",
+      "description": "Measure a CME's front in each frame of the visible coronagraph layers, from their FITS values, starting from a first guess; add it as a named circle (cmeFronts) with its measured plane-of-sky height plotted in the timelines. A frame where nothing stands out gives no point",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {"fronts": {
+          "type": "array",
+          "items": {"type": "object"}
+        }}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"fronts": {
+          "description": "Replaces the list; [] clears it, and leaving it out only reads it. Each: name, position_angle_deg (counterclockwise from solar north), and either onset (UTC) with speed_km_s, or heights, two or more of {time, rsun} in time order, straight between them and on at the last pair's speed. line_width (default 1) is the circle's line width as a multiple of the normal one, e.g. 2 or 1.5; selected draws it 4 times heavier still. color (#rrggbb, default purple) colours its circle, name and timeline curve. from and until (UTC) limit when it is shown, and label false leaves its name off the picture. first_guess {onset, speed_km_s}, which measuring a tracked CME sets, is plotted dotted, with the measured points alone beside it. selected (default false) plots its height against time in the timeline panel",
+          "type": "array",
+          "items": {"type": "object"}
+        }},
+        "required": []
+      },
+      "name": "cmeFronts",
+      "description": "Draw the tracking circle, with a name beside it, on any number of CMEs in the Helioradial views; the view goes on following only the one cmeTrack follows",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false

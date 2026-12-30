@@ -65,9 +65,13 @@ public class Platform {
         } else if (isLinux && "amd64".equals(jhvArch)) {
             return prefix + "linux-amd64/";
         }
-        if (isLinux && "aarch64".equals(jhvArch))
-            throw new IllegalStateException("HelioFITS Studio does not yet provide an ARM64 (aarch64) build for Linux; "
-                    + "only x86_64 Linux is supported. See https://gilly.space/heliofits-studio");
+        if (isLinux && "aarch64".equals(jhvArch)) {
+            // Only the ARM64 Linux package carries these (extra/linux-arm64); the cross-platform zip does not.
+            if (Platform.class.getResource(prefix + "linux-arm64/libJNISpice.so") != null)
+                return prefix + "linux-arm64/";
+            throw new IllegalStateException("This copy of HelioFITS Studio has no libraries for ARM64 (aarch64) Linux. "
+                    + "Use the package whose name ends in -linux-arm64.tar.gz. See https://gilly.space/heliofits-studio");
+        }
         throw new IllegalStateException("JHelioviewer does not provide native libraries for "
                 + System.getProperty("os.name") + " " + System.getProperty("os.arch"));
     }

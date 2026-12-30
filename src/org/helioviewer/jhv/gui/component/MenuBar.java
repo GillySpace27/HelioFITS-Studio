@@ -400,6 +400,9 @@ public final class MenuBar extends JMenuBar {
         viewMenu.add(hdrKnee);
 
         viewMenu.addSeparator();
+        JCheckBoxMenuItem simplified = new JCheckBoxMenuItem(catalogAction("simplifiedInterface"));
+        simplified.setName("simplifiedInterface");
+        viewMenu.add(simplified);
         viewMenu.add(themeMenu());
         viewMenu.add(catalogAction("displaySettings")); // beside Theme: how the app looks, in one place
         viewMenu.add(LayoutKeys.scaleMenu()); // Cmd+Shift+= - 0, live
@@ -513,6 +516,8 @@ public final class MenuBar extends JMenuBar {
             add(windowMenu);
         }
 
+        MenuModes.install(this); // the Beta menu stands here, and each menu's Advanced follows the interface mode
+
         JMenu helpMenu = new JMenu("Help");
         helpMenu.setMnemonic(KeyEvent.VK_H);
         helpMenu.setName("helpMenu"); // tour target
@@ -525,6 +530,9 @@ public final class MenuBar extends JMenuBar {
             catalogItem(toursMenu, org.helioviewer.jhv.gui.search.Tour.catalogId(tour));
         helpMenu.add(toursMenu);
         catalogItem(helpMenu, "openDemo");
+        JCheckBoxMenuItem beta = new JCheckBoxMenuItem(catalogAction("betaFeatures"));
+        beta.setName("betaFeatures");
+        helpMenu.add(beta);
         helpMenu.add(new Actions.ShowDialog("Interaction Guide...", new TextDialog("Interaction Guide", interactionHelp(), true)));
         helpMenu.add(new Actions.ShowDialog("Timeline Interaction...", new TextDialog("Timeline Interaction", timelineHelp(), true)));
 

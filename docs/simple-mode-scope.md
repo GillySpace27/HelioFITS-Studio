@@ -1,6 +1,9 @@
 # Simple and Advanced modes: scope
 
-Status: scope only, no code. Written 2026-11-19 against `origin/dev` at 57269998f. Every piece below
+Status: built differently, see [interface-modes.md](interface-modes.md) (2026-12-30), which filters what is drawn
+instead of storing a second layout. Kept as the reading behind it.
+
+It was a scope only, with no code. Written 2026-11-19 against `origin/dev` at 57269998f. Every piece below
 waits for Gilly's yes. "Read" below means the source was read for this note; nothing was run or
 launched.
 

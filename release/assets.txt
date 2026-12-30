@@ -13,3 +13,4 @@ HFStudio-Guide.pdf          local
 HFStudio-Guide.md           local
 fabric_suvi.json.gz         local
 HFStudio-{v}-parity.json    local
+HFStudio-{v}-linux-arm64.tar.gz ci

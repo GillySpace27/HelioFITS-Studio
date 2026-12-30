@@ -126,6 +126,8 @@ public final class PanelKeysCheck {
         bar.setCollapsed(false);
         for (String t : new String[]{"Alpha", "Beta", "Gamma"})
             bar.addSection(t, null, new JPanel(), () -> {});
+        java.awt.Color ownColour = PanelKeys.at(true, 2).toggleButton.getBackground(); // before anything blinks it
+        boolean ownOpaque = PanelKeys.at(true, 2).toggleButton.isOpaque();
         expect("places count the sections top to bottom",
                 "Alpha".equals(PanelKeys.at(true, 1).getTitle()) && "Beta".equals(PanelKeys.at(true, 2).getTitle())
                         && "Gamma".equals(PanelKeys.at(true, 3).getTitle()));
@@ -207,6 +209,15 @@ public final class PanelKeysCheck {
         for (String tt : new String[]{"Alpha", "Beta", "Gamma"})
             if (!bar.isUnfolded(tt))
                 PanelKeys.toggle(true, "Alpha".equals(tt) ? 1 : "Beta".equals(tt) ? 2 : 3);
+
+        // Opening a section blinks its header on the event thread; a paint inside a blink differs all over
+        javax.swing.SwingUtilities.invokeAndWait(() -> PanelKeys.at(true, 2).flash());
+        Thread.sleep(250); // inside the first blink
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            PanelKeys.at(true, 2).flash();
+            PanelKeys.at(true, 2).endFlash();
+        });
+        expect("a blink started inside another still ends in the header's own colours", ownColour.equals(btn.getBackground()) && ownOpaque == btn.isOpaque());
 
         // The sections were folded and opened since the first paint, and the Mac look and feel draws a
         // header by its state: the unlit picture to compare with is taken now, in the state the lit one is

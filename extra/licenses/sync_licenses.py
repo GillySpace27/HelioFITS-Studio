@@ -82,6 +82,9 @@ NATIVE_NOTICES = {
     "draco": ("Draco.txt",),
     "sqlitejdbc": ("SQLite.txt",),
 }
+# Put together on the spot by extra/linux-arm64/build_natives.py and never in git, so it is not part
+# of the inventory. Its notices: LinuxARM64-Notices.txt, and the rows of the same libraries here.
+UNINVENTORIED = {"jhv/jhv-natives-linux-arm64.jar"}
 EXTERNAL_JARS = {"formats/kdu_jni.jar": "Kakadu.txt"}
 EXTERNAL_BINARIES = {
     "ffmpeg": "FFmpeg-Notices.txt",
@@ -223,6 +226,8 @@ def prepare(root):
 
     for jar in sorted((root / "lib").rglob("*.jar")):
         relative = jar.relative_to(root / "lib").as_posix()
+        if relative in UNINVENTORIED:
+            continue
         location = jar.relative_to(root).as_posix()
         with zipfile.ZipFile(jar) as archive:
             texts, declarations, binaries = archive_evidence(archive, location)

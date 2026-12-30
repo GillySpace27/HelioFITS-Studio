@@ -5,12 +5,34 @@ import java.awt.Container;
 import java.awt.event.ActionEvent;
 
 import javax.swing.AbstractAction;
+import javax.swing.JComponent;
 
 public final class ComponentUtils {
+
+    private static final String HELD = "hfs.held";
+
+    /**
+     * Take a component off the screen, or give it back, on behalf of the interface mode (InterfaceMode).
+     * Held, it stays hidden when {@link #setVisible} opens the section around it.
+     */
+    public static void hold(JComponent c, boolean held) {
+        if (isHeld(c) == held)
+            return;
+        c.putClientProperty(HELD, held ? Boolean.TRUE : null);
+        c.setVisible(!held);
+        if (c.getParent() instanceof JComponent parent)
+            parent.revalidate();
+    }
+
+    public static boolean isHeld(Component c) {
+        return c instanceof JComponent jc && jc.getClientProperty(HELD) != null;
+    }
 
     public static void setVisible(Component container, boolean visible) {
         if (container instanceof Container cont) {
             for (Component component : cont.getComponents()) {
+                if (visible && isHeld(component))
+                    continue;
                 component.setVisible(visible);
                 if (component instanceof Container) {
                     setVisible(component, visible);

@@ -40,6 +40,16 @@ script never downloads FFmpeg source or build recipes and never compiles or
 executes anything. The source links record the FFmpeg revisions and published
 provider recipes, not a verification of every included library's source.
 
+ARM64 Linux is recorded in the same file but not updated by the script, because its
+JAR is put together at packaging time from the recorded address
+(`extra/linux-arm64/`). Point it at a BtbN build from the last day of a month: BtbN
+keeps those for two years and daily builds for 14 days only. After editing the entry,
+regenerate the notice alone, without updating anything else:
+
+```sh
+python3 -c "import sys; sys.path.insert(0, 'extra/ffmpeg'); import update_ffmpeg as u; open('resources/licenses/FFmpeg-Notices.txt', 'w', encoding='utf-8').write(u.notice_text(u.load_manifest(u.MANIFEST)))"
+```
+
 After updating, review the diff and run `ant jar` to package the generated notice.
 Test JHV's H.264, H.264 better, H.265, H.265 better, and PNG-series exports on the
 target systems. The updater's integrity checks do not replace runtime testing.

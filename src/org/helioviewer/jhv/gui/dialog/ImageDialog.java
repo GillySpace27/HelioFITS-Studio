@@ -64,6 +64,12 @@ public final class ImageDialog extends StandardDialog implements DataSources.Lis
         void loadDatasets(List<DataSourcesTree.SourceItem> items, long start, long end, int cadence);
     }
 
+    /** The tabs' titles, which other messages name when they send a person here. */
+    public static final String TAB_HV = "HV (JPEG 2000)";
+    public static final String TAB_VSO = "VSO (FITS)";
+    public static final String TAB_DIRECT = "Direct (FITS)";
+    public static final String TAB_LIBRARY = "Local FITS Library";
+
     private final Handler handler;
     private final DataSourcesTree sourcesTree;
     private final HTMLPane datasetExtent = new HTMLPane();
@@ -135,13 +141,13 @@ public final class ImageDialog extends StandardDialog implements DataSources.Lis
         hv.add(scrollPane, BorderLayout.CENTER);
         hv.add(datasetExtent, BorderLayout.SOUTH);
 
-        tabs.addTab("HV (JPEG 2000)", hv);
+        tabs.addTab(TAB_HV, hv);
         tabs.setToolTipTextAt(0, "Helioviewer's browse product: fast, streamed, and 8-bit. Every mission it carries, and the quantization is already baked in.");
-        tabs.addTab("VSO (FITS)", vsoTab);
+        tabs.addTab(TAB_VSO, vsoTab);
         tabs.setToolTipTextAt(1, "Calibrated FITS through the Virtual Solar Observatory, which federates most missions. Full bit depth, larger files, slower to load.");
-        tabs.addTab("Direct (FITS)", buildDirectTab());
+        tabs.addTab(TAB_DIRECT, buildDirectTab());
         tabs.setToolTipTextAt(2, "Straight from a mission's own archive, for the ones VSO serves badly or not at all.");
-        tabs.addTab("Local FITS Library", libraryTab);
+        tabs.addTab(TAB_LIBRARY, libraryTab);
         tabs.setToolTipTextAt(3, "FITS the HelioFITS Cache Manager has already downloaded to this computer. Nothing downloads.");
         tabs.addChangeListener(e -> {
             libraryTab.setFront(tabs.getSelectedComponent() == libraryTab);

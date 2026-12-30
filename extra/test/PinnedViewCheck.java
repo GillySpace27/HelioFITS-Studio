@@ -201,7 +201,7 @@ public final class PinnedViewCheck {
 
         // A front that has not left the Sun yet: jump to its onset.
         Player.setTime(new JHVTime(T0 + 5 * HOUR));
-        CMETracker.enter(CMETracker.front(500, T0 + 10 * HOUR), T0 + 10 * HOUR);
+        CMETracker.enter(CMETracker.constantSpeed(500, T0 + 10 * HOUR), T0 + 10 * HOUR);
         expect("a target not in the field yet is jumped to", Player.getTime().milli == T0 + 10 * HOUR);
 
         // hold_after: the view stops, the front runs on.
@@ -211,6 +211,16 @@ public final class PinnedViewCheck {
         double held = camera.getTranslationX();
         CMETracker.pin(view(MapMode.Orthographic, observer(T0 + 30 * HOUR)));
         expect("after hold_after the view stays put", Math.abs(camera.getTranslationX() - held) < 1e-9);
+
+        // Measuring the front hands the pin a better height: the view goes to that one, and back.
+        CMETracker.setHold(Double.POSITIVE_INFINITY);
+        CMETracker.pin(view(MapMode.Orthographic, observer(T0 + 20 * HOUR)));
+        CMETracker.follow(milli -> CMETracker.constantSpeed(500, T0 + 10 * HOUR).applyAsDouble(milli) + 2);
+        CMETracker.pin(view(MapMode.Orthographic, observer(T0 + 20 * HOUR)));
+        expect("a front measured 2 solar radii further out is the one held", Math.abs(Math.abs(camera.getTranslationX() - held) - 2) < 1e-9);
+        CMETracker.follow(CMETracker.constantSpeed(500, T0 + 10 * HOUR));
+        CMETracker.pin(view(MapMode.Orthographic, observer(T0 + 20 * HOUR)));
+        expect("and the catalogue's again when that is dropped", Math.abs(camera.getTranslationX() - held) < 1e-9);
         CMETracker.cancel();
         camera.setTranslation(0, 0);
         Display.setWarpOuterRadius(0);

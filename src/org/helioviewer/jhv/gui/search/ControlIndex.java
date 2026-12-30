@@ -13,6 +13,7 @@ import javax.swing.AbstractButton;
 import javax.swing.JLabel;
 
 import org.helioviewer.jhv.gui.ActionCatalog;
+import org.helioviewer.jhv.gui.InterfaceMode;
 import org.helioviewer.jhv.gui.registry.ControlRegistry;
 
 /**
@@ -58,11 +59,12 @@ public final class ControlIndex {
             if (e.kind() == ControlRegistry.Kind.COMMAND) {
                 if (e.id().equals(CommandPalette.ID) || e.command().needsArguments() || ActionCatalog.get(e.id()) == null)
                     continue; // the search does not offer itself, nor a command for programs (arguments, or no menu or button behind it)
-                items.add(new Item(true, e.id(), e.title(), menu(e.where(), e.title()), e.words(), null, e.shortcut()));
+                items.add(new Item(true, e.id(), e.title(), menu(e.where(), e.title()),
+                        e.id().equals("betaFeatures") ? e.words() + " " + InterfaceMode.hiddenBetaTitles() : e.words(), null, e.shortcut()));
             }
         }
         for (ControlRegistry.Entry e : ControlRegistry.all())
-            if (e.kind() == ControlRegistry.Kind.CONTROL)
+            if (e.kind() == ControlRegistry.Kind.CONTROL && !InterfaceMode.hiddenBeta(e.id()))
                 items.add(new Item(false, e.id(), e.title(), e.where(), e.words(), e.reveal(), ""));
         return items;
     }

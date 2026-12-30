@@ -89,7 +89,7 @@
       "id": "sequence",
       "title": "Filters",
       "where": "Toolbar",
-      "words": "RHEF Fourier noise gate filter"
+      "words": "RHEF MGN WOW filter"
     },
     {
       "id": "grid",
@@ -243,6 +243,40 @@
       "where": "Projection palette",
       "words": "helioradial 3D observer angle tilt spacecraft offset",
       "reveal": "showProjection"
+    },
+    {
+      "id": "projectionJhvScale",
+      "title": "JHelioviewer scale",
+      "where": "Projection palette",
+      "words": "true size disk limb field corner match compare helioradial",
+      "reveal": "showProjection"
+    },
+    {
+      "id": "interfaceMode",
+      "title": "Interface: Simplified or Advanced",
+      "where": "Footer",
+      "words": "mode beta hidden missing controls more less clutter basic expert"
+    },
+    {
+      "id": "filtersWholeMovie",
+      "title": "Whole-movie filters",
+      "where": "Filters palette",
+      "words": "Fourier noise gate radial angular velocity temporal statistic sequence",
+      "reveal": "showFilters"
+    },
+    {
+      "id": "layerPixels",
+      "title": "Pixels",
+      "where": "Image Layers, a layer's options",
+      "words": "block mean nearest sample footprint sampling factor resample anti-alias",
+      "reveal": "showImageLayers"
+    },
+    {
+      "id": "cmeMeasureFront",
+      "title": "Measure the front",
+      "where": "Track CME palette",
+      "words": "coronal mass ejection height time leading edge speed coronagraph measured",
+      "reveal": "showTrackCme"
     },
     {
       "id": "projectionReset",

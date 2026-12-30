@@ -34,6 +34,7 @@ import javax.swing.event.DocumentListener;
 import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.gui.ActionCatalog;
 import org.helioviewer.jhv.gui.DesktopIntegration;
+import org.helioviewer.jhv.gui.InterfaceMode;
 import org.helioviewer.jhv.gui.MainFrame;
 import org.helioviewer.jhv.gui.registry.ControlRegistry;
 import org.helioviewer.jhv.gui.registry.Dispatch;
@@ -207,7 +208,7 @@ public final class CommandPalette {
             if (value instanceof ControlIndex.Item it) {
                 ActionCatalog.Entry e = it.action() ? ActionCatalog.get(it.id()) : null;
                 boolean off = e != null && !e.action().isEnabled();
-                setText("<html><b>" + escape(it.title()) + "</b>&nbsp;&nbsp;<font size=-1>" + escape(it.where())
+                setText("<html><b>" + escape(it.title()) + "</b>&nbsp;&nbsp;<font size=-1>" + escape(it.where()) + InterfaceMode.tag(it.id())
                         + (it.action() ? "" : ", control") + (off ? ", unavailable now" : "")
                         + (it.shortcut().isEmpty() ? "" : "&nbsp;&nbsp;" + escape(it.shortcut())) + "</font></html>");
                 setEnabled(!off);

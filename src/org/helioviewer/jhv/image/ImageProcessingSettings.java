@@ -563,6 +563,15 @@ public final class ImageProcessingSettings {
         }
     }
 
+    /** Whether the clip and the scaling are the ones every FITS layer starts with. */
+    public boolean isUsualFITSRange() {
+        FITSParameters now = fitsParameters, usual = USUAL;
+        return now.clippingMode() == usual.clippingMode() && now.scalingMode() == usual.scalingMode()
+                && now.gamma() == usual.gamma() && now.beta() == usual.beta() && now.alpha() == usual.alpha();
+    }
+
+    private static final FITSParameters USUAL = new ImageProcessingSettings(() -> {}).fitsParameters();
+
     public ImageProcessingSettings(Runnable _onChange) {
         onChange = _onChange;
     }
