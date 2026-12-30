@@ -177,6 +177,8 @@ public final class CactusTrackPanel extends JPanel implements EventListener.Hand
         add(top, BorderLayout.PAGE_START);
         add(new PassWheelScrollPane(table, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED), BorderLayout.CENTER);
         JPanel bottom = new JPanel(new BorderLayout());
+        measure.setName("cmeMeasureFront");
+        org.helioviewer.jhv.gui.component.MoreSettings.beta(measure::isSelected, measure);
         bottom.add(measure, BorderLayout.PAGE_START);
         bottom.add(buttons, BorderLayout.CENTER);
         add(bottom, BorderLayout.PAGE_END);

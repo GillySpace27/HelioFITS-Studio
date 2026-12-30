@@ -19,6 +19,7 @@ import org.helioviewer.jhv.gui.CompletionNotifications;
 import org.helioviewer.jhv.gui.MainFrame;
 import org.helioviewer.jhv.gui.component.Buttons;
 import org.helioviewer.jhv.gui.component.CircularProgressUI;
+import org.helioviewer.jhv.gui.component.MoreSettings;
 import org.helioviewer.jhv.gui.dialog.MetaDataDialog;
 import org.helioviewer.jhv.io.DownloadLayer;
 import org.helioviewer.jhv.io.FitsRequest;
@@ -175,8 +176,10 @@ final class ImageLayerManagePanel extends JPanel {
         fitsButton.addActionListener(e -> org.helioviewer.jhv.gui.dialog.UseFitsDialog.start(layer, this, this::fitsStatus));
         icons.add(fitsButton);
         icons.add(makeSyncButton());
-        icons.add(makeSpacecraftButton());
-        icons.add(makeOutsideButton());
+        spacecraftButton = makeSpacecraftButton();
+        icons.add(spacecraftButton);
+        outsideButton = makeOutsideButton();
+        icons.add(outsideButton);
         icons.add(metaButton);
 
         readout.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0)); // let the readout breathe
@@ -193,6 +196,15 @@ final class ImageLayerManagePanel extends JPanel {
         // Usually refreshed through ImageLayer activation; initialize here too in case that activation already happened before panel creation.
         refresh(layer);
         updateReadout();
+    }
+
+    private final JToggleButton spacecraftButton;
+    private final JToggleButton outsideButton;
+
+    /** The two buttons the Simplified interface tucks away. */
+    void tuckAdvanced(MoreSettings more) {
+        more.add(() -> org.helioviewer.jhv.layers.ObserverModels.isShown(layer) || org.helioviewer.jhv.layers.ObserverModels.isOutside(),
+                spacecraftButton, outsideButton);
     }
 
     private JButton refreshButton;

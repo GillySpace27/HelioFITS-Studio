@@ -245,6 +245,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - View > Right Sidebar Panels > Right Sidebar Panel 9
   - Fold or show section 9 of the right sidebar, the one numbered 9; moving a section changes its number
   - `foldRightPanel9`
+* - View > Simplified Interface
+  - Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen
+  - `simplifiedInterface`
 * - View > Show or Hide Left Sidebar
   - Fold the left sidebar to its rail, or open it
   - `toggleLeftSidebar`
@@ -404,6 +407,12 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Open the Playback and Recording section, wherever it is docked
   -
   - `showPlayback`
+* - Open the Track CME section, wherever it is docked
+  -
+  - `showTrackCme`
+* - Open the Filters palette, wherever it is docked
+  -
+  - `showFilters`
 ```
 
 ## Help
@@ -469,6 +478,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Help > Tours > Rearranging the interface
   - Guided tour: Rearranging the interface
   - `tourRearrangingTheInterface`
+* - Help > Show Beta Features
+  - Show unfinished features, marked (beta), and a Beta menu before Help that lists them
+  - `betaFeatures`
 ```
 
 ## Managers

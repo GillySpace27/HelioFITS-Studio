@@ -65,7 +65,9 @@ From a script, `filterSet` takes `chain`, a list of `{filter, strength}`, and `l
 ## The Filters palette
 
 **Filters**, on the toolbar or in its More menu, opens a palette for one layer. RHEF comes first and works frame by frame.
-Below it, the Fourier filter and the noise gate work over the whole movie.
+Below it, **Whole movie (beta)** has the filters computed over every frame: radial and angular velocity (Fourier), the
+noise gate and the temporal statistic. They are a beta feature: turn on {menuselection}`Help --> Show Beta Features` to
+see them. A layer that already has one keeps showing it, and sessions and scripts use them either way.
 
 ## Colour table legend
 
@@ -89,6 +91,9 @@ The legend for a hand-drawn synoptic chart, its labels taken from the analyst's 
 ```
 
 ## Pixel sampling
+
+The **Pixels** row is a beta feature: turn on {menuselection}`Help --> Show Beta Features` to see it. Layers are drawn
+as described here either way, and a layer that is not at the default keeps showing its row.
 
 When a FITS layer has more pixels than the screen has room for, the **Pixels** row in the layer's
 Display section says how they are shown. **Block mean**, the default for a new layer, averages

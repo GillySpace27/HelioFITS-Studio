@@ -91,6 +91,12 @@ public class Settings {
      * makes a write from a process that never saw the file impossible.
      */
     private static boolean loaded;
+    private static final java.util.concurrent.atomic.AtomicBoolean fresh = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** Whether load() found no settings file: the first launch of a new installation. */
+    public static boolean isFresh() {
+        return fresh.get();
+    }
 
     public static void load() {
         if (Files.exists(userPath)) {
@@ -104,7 +110,7 @@ public class Settings {
             if (loaded)
                 keepDailyCopy();
         } else
-            loaded = true; // nothing there to lose
+            fresh.set(loaded = true); // nothing there to lose
 
         if (getProperty("path.local") == null)
             setProperty("path.local", Directories.DOWNLOADS.getPath());

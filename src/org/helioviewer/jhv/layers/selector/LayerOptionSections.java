@@ -19,6 +19,7 @@ import org.helioviewer.jhv.gui.Interfaces;
 import org.helioviewer.jhv.gui.UITimer;
 import org.helioviewer.jhv.gui.component.Buttons;
 import org.helioviewer.jhv.gui.component.CollapsiblePane;
+import org.helioviewer.jhv.gui.component.MoreSettings;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layer;
 import org.helioviewer.jhv.layers.Layers;
@@ -197,11 +198,11 @@ public final class LayerOptionSections implements Layers.Listener, Interfaces.La
             // fresh one is correct by construction.
             if (Layers.consumeFannedEdit(il))
                 cache.remove(il);
-            ImagePanels p = cache.computeIfAbsent(il, k -> new ImagePanels(
+            ImagePanels p = cache.computeIfAbsent(il, k -> tuckAdvanced(il, new ImagePanels(
                     new ImageLayerRenderingPanel(il, () -> rebuild(il)),
                     new ImageLayerGeometryPanel(il, () -> rebuild(il)),
                     new ImageLayerManagePanel(il),
-                    extent(il)));
+                    extent(il))));
             // A cached panel kept the folds it had when it was last shown; give it the ones the
             // last click left, so folding Intensity on one layer folds it on all of them.
             CollapsiblePane.followRemembered(p.rendering());
@@ -234,6 +235,15 @@ public final class LayerOptionSections implements Layers.Listener, Interfaces.La
         // actually has geometry options.
         geometryWrapper.setVisible(layer instanceof ImageLayer);
         revalidateAll();
+    }
+
+    /** What the Simplified interface folds into one "more settings" row, at the foot of the layer's options. */
+    private static ImagePanels tuckAdvanced(ImageLayer layer, ImagePanels p) {
+        MoreSettings more = new MoreSettings("layerOptions"); // one id for every layer: open on one, open on all
+        p.manage().tuckAdvanced(more);
+        p.rendering().tuckAdvanced(more, layer);
+        p.geometry().addMoreRow(more);
+        return p;
     }
 
     @Nullable

@@ -381,9 +381,36 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         return hidden;
     }
 
+    private java.util.Set<String> tuckedAway = java.util.Set.of(); // as last laid out
+
+    /** The tools Simplified keeps in More: its list, less any switch that is not at its usual setting. */
+    private static java.util.Set<String> tuckedAway() {
+        if (!org.helioviewer.jhv.gui.InterfaceMode.simplified())
+            return java.util.Set.of();
+        java.util.Set<String> ids = new java.util.HashSet<>(org.helioviewer.jhv.gui.InterfaceMode.tools());
+        if (ViewState.isTracking())
+            ids.remove("track");
+        if (ViewState.isDifferentialRotation())
+            ids.remove("diffRotation");
+        if (!ViewState.isShowCorona())
+            ids.remove("corona");
+        if (ViewState.isRefresh())
+            ids.remove("refresh");
+        return ids;
+    }
+
+    /** Lay the bar out again when the interface mode, or a tucked-away switch, has changed what belongs on it. */
+    static void syncInterfaceMode() {
+        if (current != null && !current.overflowOpen && !tuckedAway().equals(current.tuckedAway))
+            current.recreate();
+    }
+
     /** Add the chosen tools, in the chosen order. Everything else stays built and unparented. */
     private void layOutTools(Dimension dim) {
         java.util.List<String> ids = order(built.keySet());
+        tuckedAway = tuckedAway();
+        if (!tuckedAway.isEmpty())
+            ids = ToolbarOrder.simplified(ids, tuckedAway);
         for (String id : barIds(ids)) {
             if (SEPARATOR.equals(id)) {
                 addSeparator(dim);
@@ -400,6 +427,12 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
             if (tool != null)
                 parked.add(tool.comp());
         }
+    }
+
+    /** The ids of the tools in More whatever the window's width is. */
+    static java.util.List<String> parkedIds() {
+        return current == null ? java.util.List.of()
+                : current.built.values().stream().filter(t -> current.parked.contains(t.comp())).map(Tool::id).toList();
     }
 
     // --- overflow ----------------------------------------------------------------------------
