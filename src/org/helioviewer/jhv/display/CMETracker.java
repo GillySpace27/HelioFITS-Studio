@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleUnaryOperator;
 
+import javax.annotation.Nullable;
+
 import org.helioviewer.jhv.astronomy.Sun;
 import org.helioviewer.jhv.layers.ImageLayers;
 import org.helioviewer.jhv.movie.Player;
@@ -81,6 +83,7 @@ public final class CMETracker implements TimeListener.Change {
     // After this movie time the solve holds the view it had then, so the front runs on across a
     // still field and off the edge; the marker keeps following the front. Infinite: no hold.
     private double holdMilli = Double.POSITIVE_INFINITY; // on the singleton: per-track state, not a new mutable static
+    private CmeFronts.Guess guess; // the onset and speed being followed, or that a measurement of this front started from; null for a comet
     private static final EDTTimer smoother = new EDTTimer(16, CMETracker::step);
 
     // The knobs as they were before tracking took them, for cancel(). Retaken on engage unless the
@@ -95,6 +98,22 @@ public final class CMETracker implements TimeListener.Change {
     /** A CACTus front: constant speed out from ONSET_RSUN at the catalogued onset, on a fixed angle. */
     public static void track(double speedKmSec, long onsetMilli, double positionAngleDeg) {
         track(constantSpeed(speedKmSec, onsetMilli), milli -> positionAngleDeg);
+        instance.guess = new CmeFronts.Guess(onsetMilli, speedKmSec);
+    }
+
+    /** The onset and speed the tracked CME was given by, or null when nothing, or a comet, is tracked. */
+    @Nullable
+    public static CmeFronts.Guess guess() {
+        return tracking ? instance.guess : null;
+    }
+
+    /** Goes on tracking the same front by a better, or the first, knowledge of its height: the angle, the hold and the guess stay. */
+    public static void follow(DoubleUnaryOperator radius) {
+        if (!tracking)
+            return;
+        radiusOf = radius;
+        solveAndSet(animMilli);
+        DisplayController.display();
     }
 
     /** The height such a front has: solar radii for a time in milliseconds. */
@@ -104,6 +123,7 @@ public final class CMETracker implements TimeListener.Change {
 
     public static void track(DoubleUnaryOperator radius, DoubleUnaryOperator positionAngle) {
         radiusOf = radius;
+        instance.guess = null;
         instance.holdMilli = Double.POSITIVE_INFINITY; // a new track starts unheld; cmeTrack's hold_after sets it after
         angleOf = positionAngle;
         // Each knob on its own: a WARP track leaves lambda as it solved it, so a crop the user moved
