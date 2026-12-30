@@ -62,7 +62,7 @@ Menus, each item in **Advanced** at the foot of its own menu:
 | Layers | New Point Cloud Layer, Open Model Layer |
 | Movie | Save View to Study, Skip This Frame and Restore Skipped Frames (only with beta on) |
 | Managers | Study, Timeline, 3D Model, Task, Activity |
-| Help | Timeline Interaction, Show Log, Live Log, Report Clipped Controls, Report Controls Without Tooltips |
+| Help | Timeline Interaction, Show Log, Live Log (on a Mac it is in the Window menu and stays there), Report Clipped Controls, Report Controls Without Tooltips |
 
 Edit and Tools are as they were. Tools lists every toolbar button in any mode.
 
