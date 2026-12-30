@@ -130,11 +130,13 @@ public final class SWEKEventInformationDialog extends JDialog {
             CMETracker.stop();
             return;
         }
+        CactusTrackPanel.dropMeasurement(); // one under way for another CME must not take this one's view
         CMETracker.stop(); // switching modes mid-track: disengage before re-engaging on the other knob
         CMETracker.setMode(mode);
         ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
         SolarEvent.CMEParameters cme = event.getCMEParameters();
         CMETracker.track(cme.speedKmPerSecond(), event.start, cme.principalAngleDegree());
+        CactusTrackPanel.measureIfAsked();
     }
 
     private record DatabaseCallable(SolarEvent event) implements Callable<EventDatabase.EventDetails> {

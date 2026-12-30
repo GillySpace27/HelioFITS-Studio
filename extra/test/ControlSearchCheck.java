@@ -87,6 +87,7 @@ public final class ControlSearchCheck {
 
         // The real index. From here the catalog is built (a display is needed).
         org.helioviewer.jhv.app.Platform.init();
+        org.helioviewer.jhv.gui.InterfaceMode.setBeta(true); // the whole list: with beta off the search leaves beta controls out (InterfaceModeCheck)
         List<ControlIndex.Item> base = ControlIndex.base();
         Set<String> names = TourCheck.assignedNames();
         Set<String> catalog = new LinkedHashSet<>();
@@ -128,7 +129,7 @@ public final class ControlSearchCheck {
 
         // Queries a user types, against the real index.
         expect("'take the tour' finds Take the Tour first", top("take the tour", base).equals("takeTour"));
-        expect("'noise gate' finds the Filters control first", top("noise gate", base).equals("sequence"));
+        expect("'noise gate' finds the whole-movie filters first", top("noise gate", base).equals("filtersWholeMovie"));
         expect("'RHEF' finds the Filters control", ids(ControlIndex.search("RHEF", base)).contains("sequence"));
         expect("'knee' finds the HDR control", ids(ControlIndex.search("knee", base)).contains("colour"));
         expect("'dome' finds Project onto the sky", ids(ControlIndex.search("dome", base)).contains("projectionSky"));

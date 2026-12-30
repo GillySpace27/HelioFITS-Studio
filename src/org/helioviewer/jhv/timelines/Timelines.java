@@ -5,6 +5,7 @@ import java.util.List;
 
 import javax.swing.JComponent;
 
+import org.helioviewer.jhv.display.CmeFronts;
 import org.helioviewer.jhv.event.EventCache;
 import org.helioviewer.jhv.gui.component.Buttons;
 import org.helioviewer.jhv.gui.Interfaces;
@@ -33,6 +34,7 @@ public class Timelines implements Interfaces.MainContentPanelPlugin {
         layers.add(new RadioData(null));
         layers.add(new CoverageTimelineLayer()); // per-image-layer frame coverage track
         layers.add(new BodiesTimelineLayer()); // when the Moon and planets are in a field (docs/identify.md)
+        CmeFronts.onChange(CmeHeightTimelineLayer::sync); // comes and goes with the named CME fronts
     }
 
     public static org.helioviewer.jhv.timelines.gui.TimelinePanel getPanel() {

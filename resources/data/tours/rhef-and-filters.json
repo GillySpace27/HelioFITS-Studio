@@ -5,7 +5,7 @@
     {
       "target": "sequence",
       "title": "The Filters palette",
-      "body": "Filters opens a palette for one layer. RHEF, the radial histogram equalizing filter, comes first and works frame by frame. Below it, the Fourier filter and the noise gate work over the whole movie."
+      "body": "Filters opens a palette for one layer. RHEF, the radial histogram equalizing filter, comes first and works frame by frame. Filters over the whole movie, such as the noise gate, are a beta feature: Help > Show Beta Features puts them below it."
     },
     {
       "target": "imageLayersOptions",
@@ -21,7 +21,7 @@
     {
       "target": "searchControls",
       "title": "Find a filter by name",
-      "body": "Help > Search Controls finds any control by name. Try noise gate, or RHEF."
+      "body": "Help > Search Controls finds any control by name. Try RHEF, or warp."
     }
   ]
 }

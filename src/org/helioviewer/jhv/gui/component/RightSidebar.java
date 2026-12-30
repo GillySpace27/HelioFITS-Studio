@@ -144,6 +144,7 @@ public final class RightSidebar implements SectionHost {
 
         host.add(icons, BorderLayout.PAGE_START);
         host.add(scroller, BorderLayout.CENTER);
+        host.add(MorePanels.footer(pane), BorderLayout.PAGE_END); // what Simplified tucks away
         host.setFixedWidth(width);
 
         handle.setPreferredSize(new Dimension(HANDLE_WIDTH, 0));

@@ -245,6 +245,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - View > Right Sidebar Panels > Right Sidebar Panel 9
   - Fold or show section 9 of the right sidebar, the one numbered 9; moving a section changes its number
   - `foldRightPanel9`
+* - View > Simplified Interface
+  - Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen
+  - `simplifiedInterface`
 * - View > Show or Hide Left Sidebar
   - Fold the left sidebar to its rail, or open it
   - `toggleLeftSidebar`
@@ -293,7 +296,7 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
   -
   - `newAspiicsLayer`
 * - Layers > Send to Python
-  - Write the active layer's FITS files as double-precision science FITS plus a manifest and a sunpy snippet
+  - Write the active layer's FITS files as double-precision science FITS plus a manifest, and put code that opens every frame with sunpy on the clipboard
   - `sendToPython`
 * - Layers > Time-Height Map...
   - Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV
@@ -404,6 +407,12 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Open the Playback and Recording section, wherever it is docked
   -
   - `showPlayback`
+* - Open the Track CME section, wherever it is docked
+  -
+  - `showTrackCme`
+* - Open the Filters palette, wherever it is docked
+  -
+  - `showFilters`
 ```
 
 ## Help
@@ -469,6 +478,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Help > Tours > Rearranging the interface
   - Guided tour: Rearranging the interface
   - `tourRearrangingTheInterface`
+* - Help > Show Beta Features
+  - Show unfinished features, marked (beta), and a Beta menu before Help that lists them
+  - `betaFeatures`
 ```
 
 ## Managers
@@ -557,8 +569,11 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `filter`, `chain`, `layer_id`, `params`
   - `filterSet`
 * - Set the view: projection, zoom, Box-Cox lambda, tracking, corona
-  - Arguments: `multiview`, `auto_refresh`, `show_corona`, `crop_rsun`, `zoom`, `differential_rotation`, `projection`, `warp_lambda`, `render_3d`, `tracking`
+  - Arguments: `multiview`, `auto_refresh`, `show_corona`, `crop_rsun`, `zoom`, `differential_rotation`, `projection`, `warp_lambda`, `render_3d`, `tracking`, `jhv_scale`
   - `viewSet`
+* - Make settings change with the movie's time, as a slider's Animate does: each track moves one setting through keys, on screen and in an export alike
+  - Arguments: `tracks`
+  - `animate`
 * - The current view
   - No arguments
   - `viewGet`
@@ -587,8 +602,14 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `wait_s`
   - `cmeList`
 * - Track a CME: jump to its onset, switch to Helioradial and animate the radial scaling so its front holds still on screen. Name a catalogued CME by its onset (cmeList), or give onset, speed_km_s and position_angle_deg for one the catalog missed
-  - Arguments: `mode`, `speed_km_s`, `position_angle_deg`, `onset`, `hold_after`
+  - Arguments: `sigma`, `mode`, `speed_km_s`, `half_width_deg`, `measure`, `position_angle_deg`, `onset`, `hold_after`
   - `cmeTrack`
+* - Measure a CME's front in each frame of the visible coronagraph layers, from their FITS values, starting from a first guess; add it as a named circle (cmeFronts) with its measured plane-of-sky height plotted in the timelines. A frame where nothing stands out gives no point
+  - Arguments: `sigma`, `speed_km_s`, `half_width_deg`, `position_angle_deg`, `front`, `onset`
+  - `cmeMeasure`
+* - Draw the tracking circle, with a name beside it, on any number of CMEs in the Helioradial views; the view goes on following only the one cmeTrack follows
+  - Arguments: `fronts`
+  - `cmeFronts`
 * - The catalogued comets that cross the loaded field during the loaded movie's time range (JPL), as the Track Comet palette lists them
   - No arguments
   - `cometList`

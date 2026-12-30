@@ -53,10 +53,10 @@ These are the app's own tours, written out. To take one in the app, with each co
 
 ## RHEF and filters
 
-1. **The Filters palette.** Filters opens a palette for one layer. RHEF, the radial histogram equalizing filter, comes first and works frame by frame. Below it, the Fourier filter and the noise gate work over the whole movie.
+1. **The Filters palette.** Filters opens a palette for one layer. RHEF, the radial histogram equalizing filter, comes first and works frame by frame. Filters over the whole movie, such as the noise gate, are a beta feature: Help > Show Beta Features puts them below it.
 2. **RHEF in the layer options.** Select a layer in the list and open Intensity: its Filter row is the same RHEF switch, bound to the same setting. When the tour starts on an empty canvas it loads the bundled SDO/AIA 171 sample, so there is a layer to try. The Υ button beside the list stays greyed until RHEF is chosen. Then it opens Shadows (Υ low) and Highlights (Υ high), which soften RHEF output below and above the median, each on its own; a curve that shows their shape; a Look menu; and Hold to compare, which shows that one layer without RHEF while you hold it.
 3. **Reading an RHEF image.** RHEF output is a visualization, not a calibrated radiance. Measure on the original data, with the filter set to None. The method is described in Gilly & Cranmer 2025.
-4. **Find a filter by name.** Help > Search Controls finds any control by name. Try noise gate, or RHEF.
+4. **Find a filter by name.** Help > Search Controls finds any control by name. Try RHEF, or warp.
 
 ## Sharing your work
 
@@ -66,7 +66,7 @@ These are the app's own tours, written out. To take one in the app, with each co
 4. **Take the data too.** File > Export Session with Data saves the session plus a .data.zip of its local files, to open on another computer.
 5. **Copy Provenance.** File > Copy Provenance puts the program, its build and each layer's data source on the clipboard, for a caption or a methods section.
 6. **Copy Frame.** Edit > Copy Frame puts the canvas picture on the clipboard, as an 8-bit screenshot.
-7. **Send to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS, plus a manifest and a sunpy snippet.
+7. **Send to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS and puts code on the clipboard that opens every frame with sunpy. The user manual's page From Studio to Python goes on from there.
 8. **SAMP.** SAMP sends a message to other astronomy tools that speak SAMP, the Virtual Observatory's messaging protocol.
 
 ## The manager windows

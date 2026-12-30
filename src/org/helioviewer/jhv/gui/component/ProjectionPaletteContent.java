@@ -76,14 +76,19 @@ final class ProjectionPaletteContent {
             projectionItems.put(el, item);
         }
         content.add(new javax.swing.JSeparator());
-        content.add(createSurfaceModelPanel());
-        content.add(createSurfaceFromPanel());
+        // The settings the Simplified interface folds into the "more settings" row at the foot
+        MoreSettings more = new MoreSettings("projection");
+        content.add(advanced(more, () -> Display.getSurfaceModel() != SurfaceModel.PlaneOfSky, createSurfaceModelPanel()));
+        content.add(advanced(more, Display::isSurfaceFromImage, createSurfaceFromPanel()));
         content.add(createWarpLambdaPanel());
         content.add(createWarpCropPanel());
         content.add(createZoomPanel());
-        content.add(createDiskPanel());
+        content.add(advanced(more, () -> Display.getDiskScale() != Display.DEFAULT_DISK_SCALE, createDiskPanel()));
         content.add(createHelioradial3DPanel());
-        content.add(createSkyPanel()); // last, because it is applied last
+        more.add(() -> !Display.isHelioradialPerObserver() && perObserverBox.isEnabled(), perObserverBox); // greyed, it acts on nothing
+        MoreSettings.beta(Display::isJhvScale, jhvScaleBox);
+        content.add(advanced(more, () -> ViewState.getProjection() == MapMode.ObserverSky, createSkyPanel())); // last, because it is applied last
+        content.add(MoreSettings.wrap(more.row()));
         setSkyPanelEnabled(ViewState.getProjection() == MapMode.ObserverSky);
         surfaceModelToggle.setEnabled(ViewState.getProjection().usesSurfaceModel());
         showSliderRows();
@@ -91,6 +96,13 @@ final class ProjectionPaletteContent {
         CMETracker.addSolveListener(this::syncWarpSlidersFromTracker); // follow the tracked knob
 
         return content;
+    }
+
+    /** The row, wrapped: showSliderRows shows and hides some of them by projection, which is a separate question. */
+    private static JPanel advanced(MoreSettings more, java.util.function.BooleanSupplier inUse, JPanel row) {
+        JPanel wrapper = MoreSettings.wrap(row);
+        more.add(inUse, wrapper);
+        return wrapper;
     }
 
     /** The projection the radio buttons show: while the sky is on, the one under it. */
@@ -347,6 +359,16 @@ final class ProjectionPaletteContent {
             org.helioviewer.jhv.display.DisplayController.display();
         });
         refreshPerObserverBox();
+        jhvScaleBox = new javax.swing.JCheckBox("JHelioviewer scale", Display.isJhvScale());
+        jhvScaleBox.setName("projectionJhvScale");
+        jhvScaleBox.setToolTipText("Place every radius where JHelioviewer's warp projections do: the disk at its true size, 1 over the field radius, "
+                + "and the field out to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small. The Disk slider has nothing to act on while this is on. Leave Crop on auto to compare. (available in Helioradial projections)");
+        jhvScaleBox.addItemListener(e -> { // api: viewSet.jhv_scale
+            if (jhvScaleBox.isSelected() != Display.isJhvScale())
+                Display.setJhvScale(jhvScaleBox.isSelected());
+            showSliderRows(); // the Disk row goes and comes with it
+            Palette.repackAll();
+        });
 
         // Puts every control in this palette back to neutral in one press: warp off, crop wide
         // open, magnification 1x. "Warp off" is lambda = 1, NOT the app's start-up lambda of 0
@@ -361,16 +383,36 @@ final class ProjectionPaletteContent {
 
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-        JPanel boxes = new JPanel(new java.awt.GridLayout(2, 1));
+        JPanel boxes = new JPanel();
+        boxes.setLayout(new javax.swing.BoxLayout(boxes, javax.swing.BoxLayout.PAGE_AXIS)); // a hidden box leaves no gap
         boxes.setOpaque(false);
         boxes.add(helioradial3DBox);
         boxes.add(perObserverBox);
+        boxes.add(jhvScaleBox);
         panel.add(boxes, BorderLayout.LINE_START);
         panel.add(resetView, BorderLayout.LINE_END);
+        jhvScaleNote.setVisible(false); // syncJhvScale shows it
+        panel.add(jhvScaleNote, BorderLayout.PAGE_END);
         return panel;
     }
 
     private javax.swing.JCheckBox perObserverBox;
+    private javax.swing.JCheckBox jhvScaleBox;
+    private final JLabel jhvScaleNote = new JLabel("<html><body style='width:200px'>With a wide field such as PUNCH, the solar disk "
+            + "becomes very small on this scale, as it does in JHelioviewer.");
+
+    /** The setting can change from a script (viewSet.jhv_scale); the box follows it (ToolBar.paletteTick). */
+    void syncJhvScale() {
+        if (jhvScaleBox == null)
+            return;
+        jhvScaleBox.setSelected(Display.isJhvScale());
+        // The disk's share follows the layers, the field and the crop, none of which this palette hears about.
+        boolean tiny = ToolBar.projectionPaletteOpen() && ViewState.getProjection().usesWarpLambda() && Display.isJhvDiskTiny();
+        if (tiny != jhvScaleNote.isVisible()) {
+            jhvScaleNote.setVisible(tiny);
+            Palette.repackAll();
+        }
+    }
 
     private void refreshPerObserverBox() {
         if (perObserverBox == null)
@@ -388,6 +430,8 @@ final class ProjectionPaletteContent {
         Display.setDiskScale(Display.DEFAULT_DISK_SCALE); // the shipped default, not the raw anchor
         if (diskSlider != null)
             diskSlider.setValue(diskScaleToSlider(Display.DEFAULT_DISK_SCALE));
+        if (jhvScaleBox != null)
+            jhvScaleBox.setSelected(false);
 
         syncingFromTracker = true; // the widgets are following state here, not driving it
         try {
@@ -823,7 +867,9 @@ final class ProjectionPaletteContent {
     private void showSliderRows() {
         MapMode projection = ViewState.getProjection();
         showRow(warpLambdaSlider, projection.usesWarpLambda());
-        showRow(diskSlider, projection.usesWarpLambda());
+        showRow(diskSlider, projection.usesWarpLambda() && !Display.isJhvScale());
+        if (jhvScaleBox != null)
+            jhvScaleBox.setEnabled(projection.usesWarpLambda());
         showRow(warpCropSlider, projection.usesWarpCrop());
         showRow(skyFieldSlider, projection == MapMode.ObserverSky);
     }

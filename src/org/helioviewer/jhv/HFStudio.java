@@ -102,6 +102,7 @@ public class HFStudio {
 
         DataSources.initSources(); // sources must be initialized before settings
         Settings.load();
+        org.helioviewer.jhv.gui.InterfaceMode.start(Settings.isFresh());
         // System.setProperty("jsamp.nosystray", "true");
 
         // Prints the usage message
