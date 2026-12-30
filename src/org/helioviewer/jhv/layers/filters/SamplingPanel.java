@@ -27,7 +27,8 @@ public final class SamplingPanel implements FilterDetails {
     private static final String AUTO = "Auto";
 
     private final ImageLayer layer;
-    private final JLabel title = new JLabel("Pixels ", JLabel.RIGHT);
+    // On a second line: beside the name it widened the column and cut the row below it short
+    private final JLabel title = new JLabel("<html><div align=right>Pixels&nbsp;<br><font size=-2>(beta)</font>&nbsp;</div>", JLabel.RIGHT);
     private final JComboBox<ImageProcessingSettings.Sampling> mode = new JComboBox<>(ImageProcessingSettings.Sampling.values());
     private final JComboBox<String> factor = new JComboBox<>();
     private final JLabel now = new JLabel();
@@ -38,6 +39,7 @@ public final class SamplingPanel implements FilterDetails {
     public SamplingPanel(ImageLayer _layer) {
         layer = _layer;
         factor.addItem(AUTO);
+        mode.setName("layerPixels"); // the Beta menu points at it
         for (int f : BlockMean.FACTORS)
             factor.addItem(f + " x " + f);
         mode.setToolTipText("<html>Where the layer has more pixels than the screen: <b>Block mean</b> averages whole blocks of its own pixels"

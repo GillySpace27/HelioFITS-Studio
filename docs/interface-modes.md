@@ -47,7 +47,9 @@ installation starts in Simplified.
    launch. What a tour, a search or a toolbar button brings out goes again at the next launch or switch.
 5. **The layout is yours.** Simplified filters what is drawn and writes nothing over the stored toolbar,
    sidebars and folds, so Advanced comes back exactly as it was.
-6. **Beta is only for what has not been in a release**, so nobody loses a feature they had.
+6. **Beta is normally for what has not been in a release.** The whole-movie filters are one Gilly chose:
+   earlier versions had them, so the changelog says where they went, a layer that has one keeps showing it, and
+   searching for one finds Show Beta Features.
 
 ## What Simplified tucks away
 
@@ -74,14 +76,14 @@ Panels, behind **+ N more settings**:
 | Panel | Rows |
 |---|---|
 | Playback and Recording | Clock; Format, Pixels, keyframes and the Timelines strip; Bundle source data with export; Record live changes |
-| Image Layers, a layer's options | Spacecraft and Outside; Blend; Pixels; Channels; Fourier; FITS clipping and scaling |
+| Image Layers, a layer's options | Spacecraft and Outside; Blend; Pixels (only with beta on); Channels; Fourier (only with beta on); FITS clipping and scaling |
 | Projection | Surface; Surface from; Disk; Each image at its observer; Observer sky |
 
 ### Calls that could go either way
 
 - **Geometry (mask, sector, slit, alignment) stays.** Folded, it is one line, and its Alignment sliders
   would be the fourth click behind a "more settings" row.
-- **Pixels, FITS clipping and Channels go**, though they change what is drawn: they start right for almost
+- **FITS clipping and Channels go**, though they change what is drawn: they start right for almost
   everyone, and rule 3 keeps them in sight for the layer where they are not.
 - **Levels, contrast, sharpen, difference and the filter stay**: they are what the program is for.
 - **Track CME, Filters and Annotation stay; Compare, Pizza, Identify and Track comet go.** The second group is
@@ -92,16 +94,18 @@ Panels, behind **+ N more settings**:
 
 ## Beta features
 
-Proposed, for Gilly to decide:
+The first two are decided, the others are proposed:
 
 | Feature | Where | Why it is on the list |
 |---|---|---|
+| Whole-movie filters | Filters, "Whole movie", and a layer's Fourier row | Slow on a large movie, and the velocity filters ring at sharp band edges (issue 14) |
+| Pixel sampling: block mean or nearest, block size, Footprint | A layer's Pixels row | Gilly's choice. The setting hides, not the drawing: layers are drawn by block mean with Footprint, as shipped |
 | Measure a CME's front | Track CME, "Measure the front" | New since 0.9.4, and still being corrected |
 | JHelioviewer scale | Projection | New since 0.9.4, and with a wide field the disk nearly vanishes |
 
 To put a feature in beta: give its control a name, list it in `resources/data/controls.json` with a `reveal`,
 add it to `beta` in `interface-mode.json`, and hold the control with
-`MoreSettings.beta(inUse, control)`. To release it: take out the two last lines.
+`MoreSettings.beta(inUse, control)`, or `betaPart` for a panel of controls. To release it: take out the two last lines.
 
 ## How this differs from what was asked
 

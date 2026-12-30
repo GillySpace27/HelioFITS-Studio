@@ -410,6 +410,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Open the Track CME section, wherever it is docked
   -
   - `showTrackCme`
+* - Open the Filters palette, wherever it is docked
+  -
+  - `showFilters`
 ```
 
 ## Help

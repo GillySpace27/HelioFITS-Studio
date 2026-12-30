@@ -34,6 +34,8 @@
     "projection": {"panel": "Projection", "rows": ["Surface", "Surface from", "Disk", "Each image at its observer", "Observer sky"]}
   },
   "beta": [
+    {"id": "filtersWholeMovie", "title": "Whole-movie filters", "panel": "Filters", "about": "Radial velocity, angular velocity (Fourier), noise gate and temporal statistic: filters computed over every frame of a layer. Needs an image layer"},
+    {"id": "layerPixels", "title": "Pixel sampling", "panel": "Image Layers", "about": "How a layer with more pixels than the screen is drawn: block mean or nearest sample, the block size, and the Footprint filter. Needs an image layer"},
     {"id": "cmeMeasureFront", "title": "Measure a CME's front", "panel": "Track CME", "about": "Find the tracked CME's front in the coronagraph frames and follow that, with its height in the timelines"},
     {"id": "projectionJhvScale", "title": "JHelioviewer scale", "panel": "Projection", "about": "Place every radius in Helioradial where JHelioviewer's warp projections do"}
   ]

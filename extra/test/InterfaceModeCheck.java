@@ -240,7 +240,7 @@ public final class InterfaceModeCheck {
         panels();
         rows();
         inUse(bar, layer);
-        beta(bar);
+        beta(bar, layer);
 
         InterfaceMode.setSimplified(false);
         List<String> after = dump(bar);
@@ -442,29 +442,49 @@ public final class InterfaceModeCheck {
         Compare.setMode(Compare.Mode.Off);
     }
 
-    private static void beta(JMenuBar bar) {
+    private static boolean saysBeta(JComponent c) {
+        List<Component> near = new ArrayList<>(all(c));
+        near.add(c);
+        if (!(c instanceof AbstractButton) && c.getParent() != null)
+            near.addAll(List.of(c.getParent().getComponents())); // a row's label stands beside its control
+        return near.stream().anyMatch(k -> k instanceof AbstractButton b && String.valueOf(b.getText()).contains("(beta)")
+                || k instanceof javax.swing.JLabel l && String.valueOf(l.getText()).contains("(beta)"));
+    }
+
+    private static List<String> buttonTexts(Container root) {
+        return all(root).stream().filter(AbstractButton.class::isInstance).map(c -> String.valueOf(((AbstractButton) c).getText())).toList();
+    }
+
+    private static void beta(JMenuBar bar, ImageLayer layer) {
         JMenu beta = menu(bar, "Beta");
         int at = beta == null ? -1 : bar.getComponentIndex(beta);
         expect("the Beta menu stands right before Help", at >= 0 && bar.getComponent(at + 1) == menu(bar, "Help"));
         expect("and is not there until beta is on", beta != null && !beta.isVisible());
         org.helioviewer.jhv.event.info.CactusTrackPanel.palette(); // makes its panel
+        JPanel movie = SequencePaletteContent.wholeMovie(new org.helioviewer.jhv.layers.filters.SequencePanel(layer), layer); // the palette builds one per layer
+        InterfaceMode.setSimplified(false); // Advanced shows everything there is to show, so what is missing is beta's doing
         for (InterfaceMode.Beta b : InterfaceMode.betaFeatures()) {
             ControlRegistry.Entry entry = ControlRegistry.get(b.id());
             expect(b.title() + ": the search and the Beta menu know the way to it", entry != null && entry.reveal() != null);
-            AbstractButton control = MoreSettings.groups().stream().filter(g -> g.id() == null).flatMap(g -> g.components().stream())
-                    .filter(c -> b.id().equals(c.getName())).map(AbstractButton.class::cast).findFirst().orElse(null);
-            expect(b.title() + ": its control exists and says (beta)", control != null && control.getText().endsWith("(beta)"));
+            JComponent control = MoreSettings.named(b.id());
+            expect(b.title() + ": its control exists", control != null);
             if (control == null)
                 continue;
-            expect(b.title() + ": hidden with beta off, and left out of the search", !control.isVisible() && InterfaceMode.hiddenBeta(b.id()));
+            expect(b.title() + ": hidden with beta off in Advanced too, and left out of the search", !control.isVisible() && InterfaceMode.hiddenBeta(b.id()));
+            expect(b.title() + ": searching for it leads to the switch", InterfaceMode.hiddenBetaTitles().contains(b.title()));
             InterfaceMode.setBeta(true);
-            expect(b.title() + ": shown with beta on", control.isVisible() && !InterfaceMode.hiddenBeta(b.id()));
+            expect(b.title() + ": shown with beta on, and says (beta)", control.isVisible() && !InterfaceMode.hiddenBeta(b.id()) && saysBeta(control));
             expect(b.title() + ": listed in the Beta menu", beta != null && beta.isVisible() && item(beta, b.title() + "...") != null);
             InterfaceMode.setBeta(false);
             expect(b.title() + ": hidden again", !control.isVisible());
         }
-        AbstractButton scale = (AbstractButton) MoreSettings.groups().stream().filter(g -> g.id() == null).flatMap(g -> g.components().stream())
-                .filter(c -> "projectionJhvScale".equals(c.getName())).findFirst().orElseThrow();
+        layer.getProcessingSettings().setSampling(org.helioviewer.jhv.image.ImageProcessingSettings.Sampling.Nearest);
+        MoreSettings.watch();
+        expect("a layer drawn by nearest sample, as an old session is, shows its Pixels row with beta off", MoreSettings.named("layerPixels").isVisible());
+        layer.getProcessingSettings().setSampling(org.helioviewer.jhv.image.ImageProcessingSettings.Sampling.BlockMean);
+        InterfaceMode.setSimplified(true);
+        expect("the whole-movie section holds its filters", buttonTexts(movie).contains("Apply"));
+        AbstractButton scale = (AbstractButton) MoreSettings.named("projectionJhvScale");
         Dispatch.Result r = Dispatch.invoke("viewSet", new JSONObject().put("jhv_scale", true));
         MoreSettings.watch();
         expect("a script can use a beta feature with beta off, and its control then shows " + (r.ok() ? "" : r.message()), Display.isJhvScale() && scale.isVisible());

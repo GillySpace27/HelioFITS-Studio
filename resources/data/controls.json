@@ -89,7 +89,7 @@
       "id": "sequence",
       "title": "Filters",
       "where": "Toolbar",
-      "words": "RHEF Fourier noise gate filter"
+      "words": "RHEF MGN WOW filter"
     },
     {
       "id": "grid",
@@ -256,6 +256,20 @@
       "title": "Interface: Simplified or Advanced",
       "where": "Footer",
       "words": "mode beta hidden missing controls more less clutter basic expert"
+    },
+    {
+      "id": "filtersWholeMovie",
+      "title": "Whole-movie filters",
+      "where": "Filters palette",
+      "words": "Fourier noise gate radial angular velocity temporal statistic sequence",
+      "reveal": "showFilters"
+    },
+    {
+      "id": "layerPixels",
+      "title": "Pixels",
+      "where": "Image Layers, a layer's options",
+      "words": "block mean nearest sample footprint sampling factor resample anti-alias",
+      "reveal": "showImageLayers"
     },
     {
       "id": "cmeMeasureFront",

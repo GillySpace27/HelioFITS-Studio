@@ -305,6 +305,12 @@ public final class ActionCatalog {
                 org.helioviewer.jhv.gui.component.Palette.open("Track CME"); // wherever it is docked or floating
             }
         }, "", "Open the Track CME section, wherever it is docked");
+        put("showFilters", new AbstractAction("Show Filters") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.component.Palette.open("Filters"); // wherever it is docked or floating
+            }
+        }, "", "Open the Filters palette, wherever it is docked");
         // How much of the interface shows (InterfaceMode, docs/interface-modes.md): also the footer's chip
         put("simplifiedInterface", new ModeSwitch("Simplified Interface", InterfaceMode::simplified, InterfaceMode::setSimplified), "View/Simplified Interface",
                 "Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen");

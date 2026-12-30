@@ -2441,6 +2441,24 @@
         "type": "object",
         "properties": {}
       },
+      "name": "showFilters",
+      "description": "Open the Filters palette, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "simplifiedInterface",
       "description": "Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen",
       "annotations": {

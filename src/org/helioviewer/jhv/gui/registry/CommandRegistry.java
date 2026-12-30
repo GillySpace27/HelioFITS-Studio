@@ -93,7 +93,7 @@ public final class CommandRegistry {
             // The window's layout and interface scale (LayoutKeys)
             "toggleLeftSidebar", "toggleRightSidebar", "toggleTimeline", "interfaceScaleUp", "interfaceScaleDown", "interfaceScaleReset",
             // What the interface shows, never what it does (InterfaceMode)
-            "simplifiedInterface", "betaFeatures", "showTrackCme");
+            "simplifiedInterface", "betaFeatures", "showTrackCme", "showFilters");
 
     private static final Map<String, CommandSpec> specs = new LinkedHashMap<>(); // the map is the only state (guards.py ratchet)
 

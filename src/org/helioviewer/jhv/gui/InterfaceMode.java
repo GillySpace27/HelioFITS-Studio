@@ -206,6 +206,11 @@ public final class InterfaceMode {
         return !beta() && DATA.beta.stream().anyMatch(b -> b.id().equals(id));
     }
 
+    /** The names of the beta features that are off, for the search to lead to the switch that shows them. */
+    public static String hiddenBetaTitles() {
+        return beta() ? "" : String.join(" ", DATA.beta.stream().map(b -> b.title() + " " + b.about()).toList());
+    }
+
     /** What the search adds after a result's place: " > Advanced", ", beta" or nothing. */
     public static String tag(String id) {
         if (DATA.beta.stream().anyMatch(b -> b.id().equals(id)))

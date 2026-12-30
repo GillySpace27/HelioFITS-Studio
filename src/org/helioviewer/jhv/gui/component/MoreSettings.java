@@ -42,11 +42,17 @@ public final class MoreSettings {
     private static final class Part {
         final BooleanSupplier inUse;
         final List<JComponent> components;
+        final boolean beta; // an advanced row of a beta feature: also waits for Beta Features
         boolean used; // seen away from its usual value since the last switch
 
-        Part(BooleanSupplier _inUse, List<JComponent> _components) {
+        Part(BooleanSupplier _inUse, List<JComponent> _components, boolean _beta) {
             inUse = _inUse;
             components = _components;
+            beta = _beta;
+        }
+
+        boolean offered() {
+            return !beta || InterfaceMode.beta();
         }
     }
 
@@ -80,8 +86,13 @@ public final class MoreSettings {
     /** Track {@code c} as a beta feature's control: marked "(beta)", and on screen only with Beta Features on, or while in use. */
     public static void beta(BooleanSupplier inUse, AbstractButton c) {
         c.setText(c.getText() + " (beta)");
+        betaPart(inUse, c);
+    }
+
+    /** The same for a feature of several controls: {@code c} holds them all, under a heading that says "(beta)". */
+    public static void betaPart(BooleanSupplier inUse, JComponent c) {
         MoreSettings group = new MoreSettings(null);
-        group.parts.add(new Part(inUse, List.of(c)));
+        group.parts.add(new Part(inUse, List.of(c), false));
         track(group, c);
         group.apply();
     }
@@ -98,13 +109,22 @@ public final class MoreSettings {
      *              the picture looks as it does
      */
     public MoreSettings add(BooleanSupplier inUse, Component... components) {
+        return add(false, inUse, components);
+    }
+
+    /** An advanced setting that belongs to a beta feature: with beta off it is not there, in Advanced either, unless in use. */
+    public MoreSettings addBeta(BooleanSupplier inUse, Component... components) {
+        return add(true, inUse, components);
+    }
+
+    private MoreSettings add(boolean beta, BooleanSupplier inUse, Component... components) {
         List<JComponent> held = new ArrayList<>();
         for (Component c : components)
             if (c instanceof JComponent jc) {
                 jc.putClientProperty(GROUP, this);
                 held.add(jc);
             }
-        parts.add(new Part(inUse, held));
+        parts.add(new Part(inUse, held, beta));
         return this;
     }
 
@@ -131,9 +151,15 @@ public final class MoreSettings {
         return id;
     }
 
-    /** Everything the group holds, its row aside. */
+    /** Everything the group holds, its row aside, and beta rows only while they are offered. */
     List<JComponent> components() {
-        return parts.stream().flatMap(p -> p.components.stream()).toList();
+        return parts.stream().filter(Part::offered).flatMap(p -> p.components.stream()).toList();
+    }
+
+    /** The component named {@code name} in any group, offered or not. */
+    @Nullable
+    static JComponent named(String name) {
+        return groups().stream().flatMap(g -> g.parts.stream()).flatMap(p -> p.components.stream()).filter(c -> name.equals(c.getName())).findFirst().orElse(null);
     }
 
     private boolean isBeta() {
@@ -146,8 +172,8 @@ public final class MoreSettings {
         int hidden = 0;
         for (Part p : parts) {
             p.used |= p.inUse.getAsBoolean();
-            boolean show = open || p.used;
-            if (!show)
+            boolean show = (open && p.offered()) || p.used;
+            if (!show && p.offered())
                 hidden++;
             for (JComponent c : p.components)
                 ComponentUtils.hold(c, !show);

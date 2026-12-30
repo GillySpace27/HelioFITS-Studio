@@ -179,10 +179,10 @@ final class ImageLayerRenderingPanel extends JPanel {
         ImageDisplaySettings s = layer.getDisplaySettings();
         ImageProcessingSettings p = layer.getProcessingSettings();
         tuck(more, () -> s.getBlend() != DEFAULTS.getBlend(), blendPanel);
-        tuck(more, () -> p.sampling() != ImageProcessingSettings.Sampling.BlockMean || p.blockFactor() != ImageProcessingSettings.AUTO_FACTOR || !p.footprint(),
-                samplingPanel);
+        more.addBeta(() -> p.sampling() != ImageProcessingSettings.Sampling.BlockMean || p.blockFactor() != ImageProcessingSettings.AUTO_FACTOR || !p.footprint(),
+                samplingPanel.getFirst(), samplingPanel.getSecond(), samplingPanel.getThird());
         tuck(more, () -> !s.getRed() || !s.getGreen() || !s.getBlue(), channelMixerPanel);
-        tuck(more, () -> layer.getSequence() != null, sequencePanel);
+        more.addBeta(() -> layer.getSequence() != null, sequencePanel.getFirst(), sequencePanel.getSecond(), sequencePanel.getThird());
         more.add(() -> layer.getView().hasFITS() && !p.isUsualFITSRange(), fitsRow);
     }
 
