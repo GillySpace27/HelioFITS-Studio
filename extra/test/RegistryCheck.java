@@ -132,6 +132,9 @@ public final class RegistryCheck {
         data.put("layerOpenFiles", CommandSpec.Effect.WRITE);
         data.put("cmeList", CommandSpec.Effect.READ);
         data.put("cmeTrack", CommandSpec.Effect.WRITE);
+        data.put("cmeFronts", CommandSpec.Effect.WRITE);
+        data.put("cmeMeasure", CommandSpec.Effect.WRITE);
+        data.put("animate", CommandSpec.Effect.WRITE);
         data.put("cometList", CommandSpec.Effect.READ);
         data.put("cometTrack", CommandSpec.Effect.WRITE);
         data.put("trackStop", CommandSpec.Effect.WRITE);
@@ -233,6 +236,25 @@ public final class RegistryCheck {
         Dispatch.invoke("viewSet", o("{\"projection\":\"" + before + "\"}"));
         expect("dispatch: viewSet refuses an unknown projection", "invalid-arguments".equals(Dispatch.invoke("viewSet", o("{\"projection\":\"mercator\"}")).error()));
         expect("dispatch: viewSet refuses a lambda outside [-1, 1]", "invalid-arguments".equals(Dispatch.invoke("viewSet", o("{\"warp_lambda\":2}")).error()));
+        Dispatch.Result lanes = Dispatch.invoke("animate", o("{\"tracks\":[{\"param\":\"display.warpOuterRadius\",\"keys\":[{\"time\":\"2025-09-21T20:00\",\"value\":4},"
+                + "{\"time\":\"2025-09-21T22:00\",\"value\":10,\"interp\":\"hold\"}]}]}"));
+        org.helioviewer.jhv.automation.Automation.apply(new org.helioviewer.jhv.time.JHVTime("2025-09-21T21:00").milli);
+        expect("dispatch: animate moves the crop with time, 7 half way from 4 to 10: " + lanes.message() + " " + Dispatch.invoke("viewGet", null).value(),
+                lanes.ok() && Math.abs(Dispatch.invoke("viewGet", null).value().optDouble("crop_rsun") - 7) < 1e-9);
+        String kept = Dispatch.invoke("animate", o("{}")).value().toString();
+        for (String bad : new String[]{"{\"param\":\"nope\",\"keys\":[{\"time\":\"2025-09-21T20:00\",\"value\":4}]}", "{\"param\":\"display.warpOuterRadius\",\"keys\":[]}",
+                "{\"param\":\"display.warpOuterRadius\",\"keys\":[{\"time\":\"2025-09-21T20:00\",\"value\":0.5}]}", "{\"param\":\"display.warpLambda\",\"keys\":[{\"time\":\"soon\",\"value\":0}]}",
+                "{\"param\":\"display.warpLambda\",\"keys\":[{\"time\":\"2025-09-21T20:00\",\"value\":0,\"interp\":\"bezier\"}]}"}) {
+            Dispatch.Result refused = Dispatch.invoke("animate", o("{\"tracks\":[" + bad + "]}"));
+            expect("dispatch: animate refuses it and keeps the tracks: " + refused.message(),
+                    "invalid-arguments".equals(refused.error()) && kept.equals(Dispatch.invoke("animate", o("{}")).value().toString()));
+        }
+        expect("dispatch: animate with [] clears them", Dispatch.invoke("animate", o("{\"tracks\":[]}")).value().getJSONArray("tracks").isEmpty());
+        Dispatch.invoke("viewSet", o("{\"crop_rsun\":\"auto\"}"));
+        for (String bad : new String[]{"{}", "{\"front\":\"nobody\"}", "{\"front\":\"a\",\"onset\":\"2025-09-21T20:00\"}", "{\"onset\":\"2025-09-21T20:00\",\"speed_km_s\":500}"}) {
+            Dispatch.Result refused = Dispatch.invoke("cmeMeasure", o(bad));
+            expect("dispatch: cmeMeasure with " + bad + " is refused in words: " + refused.message(), "invalid-arguments".equals(refused.error()));
+        }
         Dispatch.Result still = Dispatch.invoke("exportStill", o("{\"path\":\"nowhere.png\"}"));
         expect("dispatch: exportStill with nothing loaded fails in words, not a throw: " + still.message(), "failed".equals(still.error()) && still.message().contains("no image layer"));
         expect("dispatch: previewRender refuses a tiny size", "invalid-arguments".equals(Dispatch.invoke("previewRender", o("{\"long_side\":2}")).error()));

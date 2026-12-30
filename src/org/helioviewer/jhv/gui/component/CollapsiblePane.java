@@ -356,8 +356,12 @@ public class CollapsiblePane extends JComponent implements ActionListener {
      * short enough to be over before it becomes something happening AT you. The band's own colour
      * is put back at the end rather than assumed, because a theme switch may have changed it while
      * the timer was running.
+     *
+     * <p>One blink at a time: a section folded and opened again inside a second starts a new one, and
+     * reading the colours to put back in the middle of the first would keep the highlight for good.
      */
     public void flash() {
+        endFlash();
         // The whole band, which means the button too. The header panel's own background shows
         // only where nothing is drawn over it, and that is the strip the docking icons sit in:
         // the accessory is non-opaque, the toggle button paints its own fill across everything
@@ -375,17 +379,31 @@ public class CollapsiblePane extends JComponent implements ActionListener {
             toggleButton.setOpaque(on || wasOpaque);
             toggleButton.setBackground(on ? hit : wasButton);
             header.repaint();
-            if (--left[0] <= 0) {
-                timer.stop();
-                header.setBackground(wasHeader);
-                toggleButton.setOpaque(wasOpaque);
-                toggleButton.setBackground(wasButton);
-                header.repaint();
-            }
+            if (--left[0] <= 0)
+                endFlash();
         });
+        endFlash = () -> {
+            timer.stop();
+            header.setBackground(wasHeader);
+            toggleButton.setOpaque(wasOpaque);
+            toggleButton.setBackground(wasButton);
+            header.repaint();
+        };
         timer.setRepeats(true);
         timer.start();
     }
+
+    /** Stop a blink that is running and put the header's own colours back. */
+    void endFlash() {
+        Runnable end = endFlash;
+        endFlash = null;
+        if (end != null)
+            end.run();
+    }
+
+    /** Ends the blink that is running, null when there is none. */
+    @Nullable
+    private Runnable endFlash;
 
     public boolean isExpanded() {
         return toggleButton.isSelected();

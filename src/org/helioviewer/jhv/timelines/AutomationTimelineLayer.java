@@ -121,7 +121,9 @@ public final class AutomationTimelineLayer extends TimelineLayer {
         }
 
         g.setColor(KEY);
-        for (Track.Key k : track.getKeys()) {
+        List<Track.Key> keys = track.getKeys();
+        boolean apart = keys.size() < 2 || x.toPixel(keys.getLast().time()) - x.toPixel(keys.getFirst().time()) >= 8 * (keys.size() - 1);
+        for (Track.Key k : apart ? keys : List.<Track.Key>of()) { // packed closer, as a script's are, the squares would bury the curve
             int kx = x.toPixel(k.time());
             if (kx < graphArea.x - 4 || kx > right + 4)
                 continue;
@@ -136,8 +138,8 @@ public final class AutomationTimelineLayer extends TimelineLayer {
         boolean labels = baseline + 9 <= yBot;
         g.setColor(CURVE);
         if (labels)
-            g.drawString(getName(), graphArea.x + 2, baseline);
-        // The lane's own range, in place of a y-axis. Both ends are static, which is the point:
+            g.drawString(getName() + "  " + format(lo) + " to " + format(hi), graphArea.x + 2, baseline);
+        // The name and the lane's own range, in place of a y-axis. Both ends are static, which is the point:
         // this layer draws into the plot's CACHED image, which is rebuilt only when something
         // sets DrawController's redraw flag. A time change does not -- the movie line is
         // composited over the cached image afterwards -- so a live "value at the playhead"
@@ -147,11 +149,6 @@ public final class AutomationTimelineLayer extends TimelineLayer {
         // including a radio spectrogram, on every frame. The movie line crossing the curve is
         // the live readout; the number belongs in the selected-row options panel, which Swing
         // repaints on its own.
-        g.setColor(BASE);
-        if (labels) {
-            g.drawString(format(hi), graphArea.x + 2, baseline + 9);
-            g.drawString(format(lo), graphArea.x + 2, yBot - 1);
-        }
 
         g.setClip(savedClip);
         g.setStroke(savedStroke);
@@ -626,6 +623,20 @@ public final class AutomationTimelineLayer extends TimelineLayer {
     public static void writeKeyAndRedraw(String paramKey) {
         if (Automation.writeKey(paramKey, Player.getTime().milli))
             DrawController.drawRequest(); // the plot is a cached image; a new key dirties nothing on its own
+    }
+
+    /** Replaces every track and its lane, as the animate command does. */
+    public static void replaceAll(List<Track> tracks) {
+        for (AutomationTimelineLayer lane : lanes())
+            Timelines.getLayers().remove(lane);
+        Automation.clear();
+        for (Track track : tracks) {
+            Automation.put(track);
+            if (PluginManager.isActive(EVEPlugin.class))
+                Timelines.getLayers().add(new AutomationTimelineLayer(track));
+        }
+        DrawController.drawRequest();
+        DisplayController.display();
     }
 
     /** Stops animating it: the track and its lane both go, and the parameter stays where it is. */

@@ -96,7 +96,8 @@ public final class ReleaseFeed {
         return switch (os) {
             case MAC -> arm ? List.of(top + ".dmg") : List.of(top + "-intel.dmg", top + ".zip");
             case WINDOWS -> List.of(top + "-windows.zip", top + ".zip");
-            case LINUX -> List.of(top + "-linux.tar.gz", top + ".zip");
+            // The cross-platform zip has no libraries for ARM64 Linux, so it is never offered there.
+            case LINUX -> arm ? List.of(top + "-linux-arm64.tar.gz") : List.of(top + "-linux.tar.gz", top + ".zip");
             case OTHER -> List.of(top + ".zip");
         };
     }

@@ -44,6 +44,17 @@
       "archive_sha256": "232c44b96c3e553c5e57311fad22eb5f8feaee7246ebc68310c9ea53bcca4a52",
       "member": "ffmpeg-n9.0.1-11-ge47273f4d9-win64-gpl-9.0/bin/ffmpeg.exe",
       "binary_sha256": "ca0b5de80e63e70dae9679fed716815d92d9ab52b3ba4e20295cadc00e35d90c"
+    },
+    "linux-arm64": {
+      "provider": "BtbN",
+      "version": "n9.0.1-11-ge47273f4d9-20260831",
+      "source_revision": "e47273f4d9227152dcbf543cebaf9e2430ddbcc4",
+      "recipes_url": "https://github.com/BtbN/FFmpeg-Builds/tree/8267213e26c1031621e6e1210fe3aa4867214f6a",
+      "build_info_url": "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-08-31-13-27",
+      "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-31-13-27/ffmpeg-n9.0.1-11-ge47273f4d9-linuxarm64-gpl-9.0.tar.xz",
+      "archive_sha256": "e2dd447c8a47849c5812d87e54a47b20ae0f3603d38989440f4a5fe1af8755b1",
+      "member": "ffmpeg-n9.0.1-11-ge47273f4d9-linuxarm64-gpl-9.0/bin/ffmpeg",
+      "binary_sha256": "b29645560116ab4934c077ac1d2daf570078a0edd034c0b89654151463e200cf"
     }
   }
 }

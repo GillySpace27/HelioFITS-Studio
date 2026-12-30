@@ -7,6 +7,7 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 
 ### New
 - Layers > Array for Python writes every image layer that is on as one array on one sky grid, a FITS file per frame, with matplotlib code on the clipboard: layers x rows x columns, or one flat array. The grid is the plane of the sky in solar radii, so images from Earth and from L1 line up. Raw counts are divided by the exposure time (this can be turned off); other units stay as they are. The original frames are written beside it. Scripts have it as `skyArray`. [docs: manual/from-studio-to-python.md]
+- Linux: a package for ARM64 (aarch64) machines, HFStudio-<version>-linux-arm64.tar.gz, with its own Java like the others. It is checked on an ARM machine without a graphics card and has not been used on a desktop yet. [docs: README.md]
 - The user manual has a page for going on in Python, From Studio to Python: which layers can be sent, what is in the files, how they differ from the picture, and `pyheliofits`, the package on PyPI that drives Studio from a script. The README and the Send to Python help point to it. [docs: manual/from-studio-to-python.md]
 - Send to Python on a LASCO layer shown without its background also writes the background taken off each frame, in DN per second, to a `backgrounds` folder. The exported frames are unchanged and still have it; the code on the clipboard makes both, under two names, and the message says the files will not look like the picture. [docs: manual/from-studio-to-python.md]
 
@@ -15,8 +16,11 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 - Send to Python on a JPEG 2000 layer says what to do instead: press the layer's FITS button, or load the data from VSO (FITS), Direct (FITS) or Local FITS Library. [docs: manual/from-studio-to-python.md]
 
 ### Fixed
+- A sidebar section folded and opened again within a second no longer keeps the blink's highlight on its header. [docs: none]
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer. [docs: none]
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror. [docs: none]
+- VSO layers: when the archive answers with an error, Studio says so instead of "No data in range". When there really are no files, the message names the camera, the channel and the dates it asked for. [docs: none]
+- Identify, comets in the movie's field: JPL is no longer asked over and over while a movie loads. The search waits until the movie has a time range, and after a failure it waits before asking about another one. [docs: none]
 
 ## HelioFITS Studio 0.9.4 (pre-release, 2026-11-26)
 

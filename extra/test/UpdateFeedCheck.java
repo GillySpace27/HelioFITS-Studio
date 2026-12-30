@@ -96,6 +96,21 @@ public final class UpdateFeedCheck {
                 linux != null && linux.asset().name().equals("HFStudio-0.8.10-linux.tar.gz"));
         expect("an uppercase digest reads as lowercase", linux != null && ("0123456789abcdef".repeat(4)).equals(linux.asset().sha256()));
 
+        // ARM64 Linux: only its own package, never the x86_64 one or the zip, neither of which can start there.
+        expect("ARM64 Linux is offered nothing while no release has its package",
+                ReleaseFeed.newest(feed, ReleaseFeed.Os.LINUX, true) == null);
+        JSONArray withArm = new JSONArray().put(new JSONObject().put("tag_name", "v0.9.5").put("draft", false).put("body", "")
+                .put("assets", new JSONArray()
+                        .put(new JSONObject().put("name", "HFStudio-0.9.5.zip").put("size", 5).put("browser_download_url", "https://example.invalid/z"))
+                        .put(new JSONObject().put("name", "HFStudio-0.9.5-linux.tar.gz").put("size", 6).put("browser_download_url", "https://example.invalid/x"))
+                        .put(new JSONObject().put("name", "HFStudio-0.9.5-linux-arm64.tar.gz").put("size", 7).put("browser_download_url", "https://example.invalid/a"))));
+        ReleaseFeed.Release arm = ReleaseFeed.newest(withArm, ReleaseFeed.Os.LINUX, true);
+        expect("then it takes the ARM64 package, got " + versionOf(arm),
+                arm != null && arm.asset().name().equals("HFStudio-0.9.5-linux-arm64.tar.gz"));
+        ReleaseFeed.Release x86 = ReleaseFeed.newest(withArm, ReleaseFeed.Os.LINUX, false);
+        expect("and x86_64 Linux still takes its own, got " + versionOf(x86),
+                x86 != null && x86.asset().name().equals("HFStudio-0.9.5-linux.tar.gz"));
+
         ReleaseFeed.Release windows = ReleaseFeed.newest(feed, ReleaseFeed.Os.WINDOWS, false);
         expect("Windows falls back to 0.8.10's cross-platform zip, got " + versionOf(windows),
                 windows != null && windows.asset().name().equals("HFStudio-0.8.10.zip"));

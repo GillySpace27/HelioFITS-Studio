@@ -7,11 +7,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
+import javax.annotation.Nullable;
 import javax.swing.ImageIcon;
 
 import org.helioviewer.jhv.astronomy.Sun;
 import org.helioviewer.jhv.base.Colors;
 import org.helioviewer.jhv.display.CMETracker;
+import org.helioviewer.jhv.display.CmeFronts;
+import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.MapScale;
 import org.helioviewer.jhv.display.MapView;
@@ -39,6 +42,7 @@ import org.helioviewer.jhv.opengl.GLSLLine;
 import org.helioviewer.jhv.opengl.GLSLTexture;
 import org.helioviewer.jhv.opengl.GLText;
 import org.helioviewer.jhv.opengl.GLTexture;
+import org.helioviewer.jhv.opengl.text.SdfTextRenderer;
 import org.helioviewer.jhv.time.TimeListener;
 
 import org.json.JSONObject;
@@ -56,6 +60,9 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     private static final long CACTUS_MAX_TRAVEL_MS = 14L * 24 * 3600 * 1000; // lookback for propagated fronts (covers slow CMEs)
 
     private static final byte[] TRACK_RETICLE = Colors.bytes(170, 60, 230); // ring and dot on the tracked CME's front
+    private static final float[] FRONT_LABEL = {0.8f, 0.55f, 1, 1}; // a named front's label: the ring's purple, light enough to read
+    private static final double FRONT_RING = 0.028; // its radius on screen, in units of the disk's height
+    private static final double FRONT_TEXT = 14;
 
     private static final double EXTEND_DIST_MIN = 2;
     private static final double EXTEND_DIST_MAX = 200;
@@ -79,6 +86,8 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     private final BufVertex bufEvent = new BufVertex();
     private final GLSLLine lineThick = new GLSLLine(true);
     private final BufVertex bufThick = new BufVertex();
+    private final GLSLLine lineRing = new GLSLLine(true); // one front's circle at a time, each at its own width
+    private final BufVertex bufRing = new BufVertex();
 
     private final GLSLTexture glslTexture = new GLSLTexture();
     private final BufCoord texBuf = new BufCoord(4 * 8);
@@ -352,26 +361,95 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     // and rides the extrapolated front outward; once the front reaches the pinned screen radius the
     // reticle holds still there while the corona streams past, which is what tracking means.
     private void drawTrackerMarkers(MapView mv, Viewport vp, MapScale scale) {
-        double paDeg = CMETracker.positionAngleDeg();
-        double r = CMETracker.markerRadius();
-        Vec3 front = mv.isHelioradial() // Sun-centered disk, or the unwrap: x = angle, y = warped radius in [-0.5, 0.5]
-                ? PolarBasis.vec3(ringRho(scale, r), Math.toRadians(paDeg))
-                : new Vec3((scale.toUnitX(paDeg) - 0.5) * vp.aspect, scale.toUnitY(r) - 0.5, 0);
-        ringInto(front, 0.028, TRACK_RETICLE);
-        ringInto(front, 0.007, TRACK_RETICLE);
+        Vec3 front = markerPoint(mv, vp, scale, CMETracker.markerRadius(), CMETracker.positionAngleDeg());
+        ringInto(bufEvent, front, FRONT_RING, TRACK_RETICLE);
+        ringInto(bufEvent, front, 0.007, TRACK_RETICLE);
     }
 
-    private void ringInto(Vec3 center, double radius, byte[] color) {
+    private static Vec3 markerPoint(MapView mv, Viewport vp, MapScale scale, double r, double paDeg) {
+        return mv.isHelioradial() // Sun-centered disk, or the unwrap: x = angle, y = warped radius in [-0.5, 0.5]
+                ? PolarBasis.vec3(ringRho(scale, r), Math.toRadians(paDeg))
+                : new Vec3((scale.toUnitX(paDeg) - 0.5) * vp.aspect, scale.toUnitY(r) - 0.5, 0);
+    }
+
+    /** Where a named front's circle is, waiting on the limb before it rises as the tracked one does; null past the field's edge. */
+    @Nullable
+    static Vec3 frontPoint(MapView mv, Viewport vp, MapScale scale, CmeFronts.Front front, long time) {
+        if (!front.shownAt(time))
+            return null;
+        double r = Math.max(front.height(CMETracker.markerTime(time)), 1);
+        return scale.toUnitY(r) > 1 ? null : markerPoint(mv, vp, scale, r, front.angleDeg());
+    }
+
+    /** The named front whose circle holds canvas point (x, y), the nearest if they overlap, or null. */
+    @Nullable
+    static String frontAt(MapView mv, Viewport vp, int x, int y, long time) {
+        if (!mv.isHelioradial() && !mv.isHelioradialUnrolled())
+            return null;
+        Vec2 m = mv.mouseToScreen(vp, x, y);
+        MapScale scale = mv.scale(vp);
+        String hit = null;
+        double best = FRONT_RING;
+        for (CmeFronts.Front f : CmeFronts.get()) {
+            Vec3 p = frontPoint(mv, vp, scale, f, time);
+            double d = p == null ? Double.MAX_VALUE : Math.hypot(p.x - m.x, p.y - m.y);
+            if (d <= best) {
+                best = d;
+                hit = f.name();
+            }
+        }
+        return hit;
+    }
+
+    // The named fronts: the tracked one's ring without its inner dot, heavier when selected, and the name beside it.
+    private void drawFronts(MapView mv, Viewport vp, MapScale scale, long time) {
+        for (CmeFronts.Front f : CmeFronts.get()) {
+            Vec3 p = frontPoint(mv, vp, scale, f, time);
+            if (p == null)
+                continue;
+            double width = f.lineWidth() * (CmeFronts.isSelected(f.name()) ? LINEWIDTH_HIGHLIGHT : LINEWIDTH);
+            if (f.color() != null) { // a dark edge: a chosen colour can be close to a layer's own
+                ringInto(bufRing, p, FRONT_RING, Colors.bytes(0, 0, 0));
+                lineRing.uploadAndClear(bufRing);
+                lineRing.renderLine(vp, 2 * width);
+            }
+            ringInto(bufRing, p, FRONT_RING, f.color() == null ? TRACK_RETICLE : Colors.bytes(f.color()));
+            lineRing.uploadAndClear(bufRing);
+            lineRing.renderLine(vp, width);
+        }
+        SdfTextRenderer text = GLText.renderer();
+        double height = FRONT_TEXT * Display.pixelScale[1] * Display.captureScale * Math.min(mv.cameraWidth(vp), 1) / vp.height;
+        double edge = height / FRONT_TEXT; // a dark outline, so a name reads on a bright corona too
+        text.begin3DRendering();
+        text.setColor(GLText.SHADOW_COLOR);
+        for (int i = 0; i < 4; i++)
+            drawNames(text, mv, vp, scale, time, height, i < 2 ? edge : -edge, i % 2 == 0 ? edge : -edge, false);
+        drawNames(text, mv, vp, scale, time, height, 0, 0, true);
+        text.end3DRendering();
+    }
+
+    private void drawNames(SdfTextRenderer text, MapView mv, Viewport vp, MapScale scale, long time, double height, double dx, double dy, boolean colored) {
+        for (CmeFronts.Front f : CmeFronts.get()) {
+            Vec3 p = f.label() ? frontPoint(mv, vp, scale, f, time) : null;
+            if (p == null)
+                continue;
+            if (colored)
+                text.setColor(f.color() == null ? FRONT_LABEL : Colors.floats(f.color(), 1));
+            text.draw(f.name(), (float) (p.x + 1.3 * FRONT_RING + dx), (float) (p.y - height / 3 + dy), 0, (float) (height / text.getFontSize()));
+        }
+    }
+
+    private static void ringInto(BufVertex vexBuf, Vec3 center, double radius, byte[] color) {
         int n = 48;
         for (int i = 0; i <= n; i++) {
             double a = 2 * Math.PI * i / n;
             Vec3 p = new Vec3(center.x + radius * Math.cos(a), center.y + radius * Math.sin(a), 0);
             if (i == 0)
-                bufEvent.startLine(p, color);
+                vexBuf.startLine(p, color);
             else
-                bufEvent.putVertex(p, color);
+                vexBuf.putVertex(p, color);
         }
-        bufEvent.endLine();
+        vexBuf.endLine();
     }
 
     private void drawCactusArcScale(Viewport vp, RelatedEvents relatedEvents, SolarEvent evt, long timestamp, MapScale scale) {
@@ -545,7 +623,8 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
         boolean radial = mv.isHelioradialUnrolled() || mv.isHelioradial();
         List<ActiveEvent> prop = radial ? propagatingCactus(currentTime) : List.of(); // empty unless extend toggle on
         boolean markers = radial && CMETracker.isTracking();
-        if (evs.isEmpty() && prop.isEmpty() && !markers)
+        boolean fronts = radial && !CmeFronts.get().isEmpty();
+        if (evs.isEmpty() && prop.isEmpty() && !markers && !fronts)
             return;
 
         MapScale scale = mv.scale(vp);
@@ -571,6 +650,8 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
         }
         if (markers)
             drawTrackerMarkers(mv, vp, scale);
+        if (fronts)
+            drawFronts(mv, vp, scale, currentTime);
 
         renderEvents(vp);
         List<ActiveEvent> iconEvents = concat(evs, prop);
@@ -620,6 +701,7 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     public void init() {
         lineEvent.init();
         lineThick.init();
+        lineRing.init();
         glslTexture.init();
     }
 
@@ -627,6 +709,7 @@ public final class SWEKLayer extends AbstractLayer implements EventListener.Hand
     public void dispose() {
         lineEvent.dispose();
         lineThick.dispose();
+        lineRing.dispose();
         glslTexture.dispose();
         iconCacheId.values().forEach(GLTexture::delete);
         iconCacheId.clear();

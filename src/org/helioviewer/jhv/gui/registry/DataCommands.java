@@ -19,6 +19,8 @@ import javax.swing.Timer;
 
 import org.helioviewer.jhv.app.Commands;
 import org.helioviewer.jhv.app.state.ViewState;
+import org.helioviewer.jhv.automation.Automation;
+import org.helioviewer.jhv.automation.Track;
 import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.MapMode;
@@ -38,6 +40,7 @@ import org.helioviewer.jhv.movie.ProcessingRecord;
 import org.helioviewer.jhv.thread.Task;
 import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeUtils;
+import org.helioviewer.jhv.timelines.AutomationTimelineLayer;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.view.uri.DecodeDump;
 
@@ -208,6 +211,15 @@ final class DataCommands {
                     }
                     return new JSONObject();
                 }, () -> true));
+        CommandRegistry.add(new CommandSpec("animate",
+                "Make settings change with the movie's time, as a slider's Animate does: each track moves one setting through keys, on screen and in an export alike", Effect.WRITE,
+                object("{\"tracks\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"Replaces every track; [] clears them, and leaving it out only reads them. "
+                        + "Each: param, and keys, a list of {time (UTC), value, interp (linear by default, smooth or hold: how it reaches the next key)}; the first and last values hold beyond the keys. "
+                        + "param is display.warpOuterRadius (the Crop, solar radii), display.warpLambda, display.diskScale, hdr.gain, hdr.knee, hdr.inRange or pizza.turn, "
+                        + "or with layer_id one of opacity, blend, sharpen, enhanced, upsilonLow, upsilonHigh, brightOffset, brightScale. "
+                        + "A crop being animated and cmeTrack in crop mode fight over it: use one\"}}"),
+                out("{\"tracks\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
+                DataCommands::animate, () -> true));
         CommandRegistry.add(new CommandSpec("viewGet", "The current view", Effect.READ, CommandRegistry.object("{}"),
                 out("{\"projection\":{\"type\":\"string\"},\"warp_lambda\":{\"type\":\"number\"},\"zoom\":{\"type\":\"number\"},"
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
@@ -719,7 +731,7 @@ final class DataCommands {
     }
 
     private static JSONObject record(ViewState.RecordingMode mode, int longSide, @Nullable Path target, @Nullable Boolean bundleData) {
-        return record(mode, longSide, target, bundleData, null, false);
+        return record(mode, longSide, target, bundleData, null);
     }
 
     /** The answer of an exportMovie that records until stopped: recordStop hands it back. */
@@ -742,7 +754,7 @@ final class DataCommands {
         JSONObject answer;
         try {
             answer = record(untilStopped ? ViewState.RecordingMode.FREE : ViewState.RecordingMode.LOOP, args.optInt("long_side", 0),
-                    Path.of(args.getString("path")), bundleData(args), aspect, swing || untilStopped);
+                    Path.of(args.getString("path")), bundleData(args), aspect);
         } catch (RuntimeException e) {
             restore.run();
             throw e;
@@ -771,7 +783,7 @@ final class DataCommands {
     }
 
     private static JSONObject record(ViewState.RecordingMode mode, int longSide, @Nullable Path target, @Nullable Boolean bundleData,
-                                     @Nullable ViewState.RecordingAspect aspect, boolean countCaptured) {
+                                     @Nullable ViewState.RecordingAspect aspect) {
         ImageLayer active = Layers.getActiveImageLayer();
         if (active == null || !active.hasPixels())
             throw new IllegalStateException("nothing to render: no image layer with frames");
@@ -805,13 +817,8 @@ final class DataCommands {
                         Files.move(archive, org.helioviewer.jhv.movie.ExportBundle.archivePath(out), StandardCopyOption.REPLACE_EXISTING);
                 }
                 JSONObject result = new JSONObject().put("path", out.toString());
-                if (countCaptured)
-                    result.put("frames", ExportMovie.framesCaptured());
-                else if (mode != ViewState.RecordingMode.SHOT) {
-                    ImageLayer layer = Layers.getActiveImageLayer();
-                    if (layer != null && layer.hasPixels())
-                        result.put("frames", layer.getView().getMaximumFrameNumber() + 1);
-                }
+                if (mode != ViewState.RecordingMode.SHOT)
+                    result.put("frames", ExportMovie.framesCaptured()); // the trimmed range, not the whole layer
                 done.complete(result);
             } catch (IOException | RuntimeException e) {
                 done.completeExceptionally(new IllegalStateException("could not place the export: " + e.getMessage()));
@@ -819,6 +826,60 @@ final class DataCommands {
         });
         ExportMovie.startSized(context, mode, longSide, bundleData, aspect);
         return new Dispatch.Deferred(done);
+    }
+
+    private static JSONObject animate(JSONObject args) {
+        if (args.has("tracks")) {
+            JSONArray ja = args.getJSONArray("tracks");
+            List<Track> tracks = new ArrayList<>(); // all of them read before anything changes
+            for (int i = 0; i < ja.length(); i++) {
+                Track track = track(ja.getJSONObject(i));
+                if (tracks.stream().anyMatch(t -> t.paramKey.equals(track.paramKey)))
+                    throw new IllegalArgumentException("two tracks move " + track.paramKey);
+                tracks.add(track);
+            }
+            AutomationTimelineLayer.replaceAll(tracks);
+        }
+        JSONArray out = new JSONArray();
+        for (Track track : Automation.getTracks()) {
+            JSONArray keys = new JSONArray();
+            for (Track.Key k : track.getKeys())
+                keys.put(new JSONObject().put("time", TimeUtils.format(k.time())).put("value", k.value()).put("interp", lower(k.interp().name())));
+            out.put(new JSONObject().put("param", track.paramKey).put("label", Automation.labelFor(track.paramKey)).put("keys", keys));
+        }
+        return new JSONObject().put("tracks", out);
+    }
+
+    private static Track track(JSONObject jo) {
+        String param = jo.getString("param");
+        if (jo.has("layer_id"))
+            param = "layer:" + layer(jo).getId() + '/' + param;
+        if (Automation.resolve(param) == null)
+            throw new IllegalArgumentException("nothing to animate is called '" + param + "'");
+        JSONArray keys = jo.getJSONArray("keys");
+        if (keys.isEmpty())
+            throw new IllegalArgumentException(param + ": give at least one key");
+        Track track = new Track(param);
+        for (int i = 0; i < keys.length(); i++) {
+            JSONObject k = keys.getJSONObject(i);
+            double value = k.getDouble("value");
+            if (param.equals("display.warpOuterRadius"))
+                cropRsun(value);
+            else if (param.equals("display.warpLambda") && !(Math.abs(value) <= 1))
+                throw new IllegalArgumentException(param + " runs from -1 to 1, not " + value);
+            Track.Interp interp;
+            try {
+                interp = Track.Interp.valueOf(k.optString("interp", "linear").toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("interp is linear, smooth or hold, not '" + k.optString("interp") + "'", e);
+            }
+            try {
+                track.put(new Track.Key(new org.helioviewer.jhv.time.JHVTime(k.getString("time")).milli, value, interp));
+            } catch (java.time.DateTimeException e) {
+                throw new IllegalArgumentException("'" + k.getString("time") + "' is not a UTC time such as 2025-09-21T20:00:00", e);
+            }
+        }
+        return track;
     }
 
     // small helpers -------------------------------------------------------------------------------
