@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -66,7 +67,7 @@ public final class StereoBackground {
             return size() > MAX_CACHED;
         }
     };
-    private static long failedAt;
+    private static final AtomicLong failedAt = new AtomicLong();
 
     /** Whether NRL publishes backgrounds for this layer, by the name Studio gives it. */
     public static boolean publishedFor(String layerName) {
@@ -81,7 +82,7 @@ public final class StereoBackground {
         if (!"DN".equalsIgnoreCase(text(h, "BUNIT")))
             throw new LascoBackground.Refused("NRL's STEREO backgrounds fit raw frames in DN; this one is in " + text(h, "BUNIT"));
         double exposure = Math.abs(h.getDoubleValue("EXPTIME", 0));
-        long milli = date(h);
+        long milli = LocalBackground.date(h);
         if (!(exposure > 0) || milli == 0)
             throw new LascoBackground.Refused("The frame's header has no exposure time or no date");
         double onboard = onboardFactor(text(h, "IP_00_19"), h.getBooleanValue("DIV2CORR", false), h.getDoubleValue("IPSUM", 1));
@@ -114,9 +115,7 @@ public final class StereoBackground {
             throw e;
         } catch (IOException | RuntimeException e) {
             Log.warn("STEREO background unavailable for " + detector + " " + TimeUtils.format(milli), e);
-            synchronized (images) {
-                failedAt = System.currentTimeMillis();
-            }
+            failedAt.set(System.currentTimeMillis());
             throw new LascoBackground.Unavailable("STEREO background unavailable", e);
         }
         float[] a = raw(before, h, exposure, onboard, width, height);
@@ -280,20 +279,8 @@ public final class StereoBackground {
     }
 
     private static void requireNetwork() {
-        synchronized (images) {
-            if (System.currentTimeMillis() - failedAt < RETRY_AFTER)
-                throw new LascoBackground.Unavailable("STEREO background fetch is waiting after a failure", null);
-        }
-    }
-
-    /** DATE-AVG, which the backgrounds are matched by, else the start of the exposure. */
-    private static long date(Header h) {
-        String middle = text(h, "DATE-AVG");
-        try {
-            return middle.isEmpty() ? LocalBackground.date(h) : TimeUtils.parse(middle);
-        } catch (RuntimeException e) {
-            return LocalBackground.date(h);
-        }
+        if (System.currentTimeMillis() - failedAt.get() < RETRY_AFTER)
+            throw new LascoBackground.Unavailable("STEREO background fetch is waiting after a failure", null);
     }
 
     private static String text(Header h, String key) {
@@ -308,8 +295,8 @@ public final class StereoBackground {
         }
         synchronized (images) {
             images.clear();
-            failedAt = 0;
         }
+        failedAt.set(0);
         BASE.set(baseUrl == null ? "https://secchi.nrl.navy.mil/postflight/" : baseUrl);
     }
 

@@ -139,6 +139,10 @@ public final class StereoBackgroundCheck {
             expect("reducing averages", java.util.Arrays.equals(StereoBackground.resize(ramp, 4, 4, 2, 2), new float[]{.5f, 2.5f, .5f, 2.5f}));
             expect("enlarging keeps pixel centres in place", StereoBackground.resize(ramp, 4, 4, 8, 8)[3] == 1.25f);
 
+            float[] tall = {0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3};
+            expect("both hold down the columns too", java.util.Arrays.equals(StereoBackground.resize(tall, 4, 4, 2, 2), new float[]{.5f, .5f, 2.5f, 2.5f})
+                    && StereoBackground.resize(tall, 4, 4, 8, 8)[3 * 8] == 1.25f);
+
             StereoBackground.resetForCheck(base + "down/");
             status = 503;
             Header again = frame("COR1", "2025-09-17T12:00:00.000", 0, "NORMAL", 1.4036, 1344.42, 3, COR1_IP);

@@ -218,7 +218,7 @@ public final class FITSImage {
         float[] out = new float[count];
         for (int i = 0; i < count; i++) {
             double raw = rawAt(pixels, i);
-            if (Double.isNaN(raw) || (hasBlank && raw == blank)) {
+            if (Double.isNaN(raw) || (hasBlank && raw == blank) || Float.isNaN(background[i])) {
                 out[i] = BAD_PIXEL;
                 continue;
             }

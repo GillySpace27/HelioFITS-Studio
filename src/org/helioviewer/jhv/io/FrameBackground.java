@@ -192,7 +192,10 @@ public final class FrameBackground {
                 return null;
             kernel = outer[i];
         }
-        return LascoBackground.flatten(kernel, pixels, bzero, bscale, 0, 1);
+        float[] flat = LascoBackground.flatten(kernel, pixels, bzero, bscale, 0, 1);
+        if (flat != null)
+            LascoBackground.blankToNaN(kernel, image.getHeader(), flat);
+        return flat;
     }
 
     private static String text(Header h, String key) {

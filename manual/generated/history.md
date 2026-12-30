@@ -11,6 +11,7 @@
 - Send to Python on a LASCO layer shown without its background also writes the background taken off each frame, in DN per second, to a `backgrounds` folder. The exported frames are unchanged and still have it; the code on the clipboard makes both, under two names, and the message says the files will not look like the picture.
 
 - Background, "Build from this movie...": choose how the background is isolated: a percentile, the minimum, the k-th lowest, the median, a mean with outliers dropped, the stretch where each pixel changed least, or principal components. It now works on LASCO as well. Scripts can do the same with `layerBackground`.
+- A background pair of your own is blended by the time Studio shows each frame at: DATE-AVG when the file has one, else DATE-OBS. Integer pixels the file marks as missing (BLANK) no longer count as values in a background.
 - Raw STEREO COR1 and COR2 layers can take off NRL's monthly background images, scaled to each frame: Background, Source, "Downloaded: monthly".
 
 ### Changes

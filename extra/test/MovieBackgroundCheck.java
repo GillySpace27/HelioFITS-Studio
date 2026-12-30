@@ -175,6 +175,48 @@ public final class MovieBackgroundCheck {
         expect("frames of different exposure are said to be", String.valueOf(MovieBackground.readManifest(MovieBackground.build(mixed, whole,
                 new File(dir, "mixed"), n -> {}).getPath()).note()).contains("exposures of 10"));
 
+        // a set is whole or absent, and never replaced
+        long made = ls.lastModified();
+        ls.setLastModified(made - 5000);
+        int[] steps = {0};
+        expect("asking again returns the finished set untouched", MovieBackground.build(lasco, new MovieBackground.Recipe(low, 0, 0, 0,
+                MovieBackground.Scope.WHOLE_VIDEO), new File(dir, "lasco"), n -> steps[0]++).lastModified() == ls.lastModified() && ls.lastModified() < made && steps[0] == 0);
+        String stopped = "";
+        try {
+            MovieBackground.build(sources, new MovieBackground.Recipe(BackgroundMethod.PCA, 1, 0, 0, MovieBackground.Scope.WHOLE_VIDEO), new File(dir, "stopped"), n -> {
+                if (n > N) // the mean is written, the component is not
+                    throw new java.util.concurrent.CancellationException("stop");
+            });
+        } catch (java.util.concurrent.CancellationException e) {
+            stopped = e.getMessage();
+        }
+        expect("a stopped build leaves nothing behind", stopped.equals("stop") && dir.list((d, n) -> n.startsWith("stopped")).length == 0);
+        String full = "";
+        try {
+            MovieBackground.requireSpace(500, 2048 * 2048, 9_000_000_000L);
+        } catch (java.io.IOException e) {
+            full = e.getMessage();
+        }
+        expect("a set that would fill the disk is refused: " + full, full.contains("8.4 GB"));
+        MovieBackground.requireSpace(500, 2048 * 2048, 20_000_000_000L);
+        String weightsBroken = edited(dir, p, "weights"), milliBroken = edited(dir, p, "milli");
+        expect("a PCA manifest with a short row of weights is refused", refused(() -> MovieBackground.readManifest(weightsBroken)));
+        expect("and one out of time order", refused(() -> MovieBackground.readManifest(milliBroken)));
+
+        // missing pixels and times
+        ImageHDU shorts = (ImageHDU) Fits.makeHDU(new short[][]{{5, -999}, {7, 8}});
+        shorts.getHeader().addValue("BLANK", -999, "");
+        shorts.getHeader().addValue("DATE-OBS", "2026-01-01T00:00:00", "");
+        shorts.getHeader().addValue("DATE-AVG", "2026-01-01T00:00:18.5", "");
+        File blank = new File(dir, "blank.fits");
+        try (Fits fits = new Fits(); FitsOutputStream out = new FitsOutputStream(Files.newOutputStream(blank.toPath()))) {
+            fits.addHDU(shorts);
+            fits.write(out);
+        }
+        FrameBackground.Loaded bl = FrameBackground.read(blank);
+        expect("a BLANK pixel is missing, its neighbours are not", Float.isNaN(bl.values()[1]) && bl.values()[0] == 5 && bl.values()[2] == 7);
+        expect("a frame's time is DATE-AVG, as on the timeline", bl.milli() == org.helioviewer.jhv.time.TimeUtils.parse("2026-01-01T00:00:18.5"));
+
         // the manifest and the file cards say how it was made
         JSONObject recipe = new JSONObject(Files.readString(built.toPath())).getJSONObject("recipe");
         expect("manifest records scope, stride and window", recipe.getString("scope").equals("STRIDE") && recipe.getLong("stride_ms") == 4 * MIN
@@ -190,6 +232,15 @@ public final class MovieBackgroundCheck {
 
         System.out.println(failures == 0 ? "MovieBackgroundCheck: PASS" : "MovieBackgroundCheck: " + failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);
+    }
+
+    /** A copy of a manifest whose first weight row is empty, or whose first time is the latest. */
+    private static String edited(File dir, File manifest, String what) throws Exception {
+        org.json.JSONObject json = new org.json.JSONObject(Files.readString(manifest.toPath()));
+        json.getJSONArray(what).put(0, what.equals("weights") ? new org.json.JSONArray() : (Object) Long.MAX_VALUE);
+        File out = new File(dir, what + ".json");
+        Files.writeString(out.toPath(), json.toString());
+        return out.getPath();
     }
 
     private static float method(BackgroundMethod m, double value, float[] samples) {

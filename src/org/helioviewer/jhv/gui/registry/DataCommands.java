@@ -603,7 +603,10 @@ final class DataCommands {
                     Math.round(args.optDouble("window_hours", 36) * hour), Math.round(args.optDouble("stride_hours", 1) * hour),
                     MovieBackground.Scope.valueOf(args.optString("scope", "stride").toUpperCase(java.util.Locale.ROOT)), BackgroundPanel.channel(layer));
             CompletableFuture<JSONObject> done = new CompletableFuture<>();
-            whenLoaded(layer, done, () -> BackgroundPanel.build(layer, recipe, n -> {},
+            whenLoaded(layer, done, () -> BackgroundPanel.build(layer, recipe, n -> {
+                        if (done.isCancelled()) // timed out
+                            throw new java.util.concurrent.CancellationException("nobody is waiting for this background");
+                    },
                     manifest -> whenLoaded(layer, done, () -> done.complete(answer.put("manifest", manifest.getPath()))), done::completeExceptionally));
             return new Dispatch.Deferred(done);
         }
@@ -614,6 +617,8 @@ final class DataCommands {
             case "movie" -> LascoBackground.Mode.MOVIE_SERIES;
             default -> LascoBackground.Mode.ARCHIVE;
         };
+        if (source.equals("archive") && !BackgroundPanel.hasArchive(layer) || source.equals("nearest") && !BackgroundPanel.hasBackground(layer))
+            throw new IllegalArgumentException("no archive publishes a background for " + layer.getName() + "; use movie, file or pair");
         BackgroundPanel.setChoice(layer, new LascoBackground.Choice(mode, files.optString(0), files.optString(1)));
         return answer;
     }

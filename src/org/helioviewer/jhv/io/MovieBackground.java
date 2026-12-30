@@ -103,7 +103,9 @@ public final class MovieBackground {
     public static final String FORMAT = "hfbackground-1";
     /** A set with weights; a Studio that knows only the first format refuses it instead of misreading it. */
     static final String FORMAT_PCA = "hfbackground-2";
+    private static final String MANIFEST = "background.json";
     private static final long STRIP_BYTES = 256L << 20;
+    private static final long SPACE_LEFT = 1L << 30;
 
     /** The centre times for a series sorted by time: {@code milli} of each frame, thinned or collapsed by scope. */
     public static long[] centres(long[] milli, Recipe recipe) {
@@ -137,28 +139,80 @@ public final class MovieBackground {
     }
 
     /**
-     * Builds the set into {@code dir} (created) and returns its manifest. Each file is
-     * written whole or not at all; the manifest is written last, so a stopped build leaves nothing
-     * the app would pick up.
+     * Builds the set {@code dir} names and returns its manifest. A complete set already there is
+     * returned as it is, so a dir must be named by what goes into it. A set is built in a folder of its
+     * own beside {@code dir} and renamed when whole; a build that fails leaves nothing behind.
      *
-     * @param progress told how many centres are done
+     * @param progress told how many steps are done; what it throws stops the build
      * @throws IOException when a frame cannot be read or a file written
      */
     public static File build(List<Source> sources, Recipe asked, File dir, IntConsumer progress) throws IOException {
         if (sources.isEmpty())
             throw new IOException("No frames to build a background from");
+        if (complete(dir))
+            return new File(dir, MANIFEST);
+        File own = new File(dir.getPath() + '_' + java.util.UUID.randomUUID());
+        Files.createDirectories(own.toPath());
+        boolean built = false;
+        try {
+            File manifest = buildInto(own, sources, asked, progress);
+            built = true;
+            if (own.renameTo(dir))
+                return new File(dir, MANIFEST);
+            if (!complete(dir))
+                return manifest; // something else has the name: the set is good where it is
+            built = false; // the same set was finished meanwhile
+            return new File(dir, MANIFEST);
+        } finally {
+            if (!built)
+                discard(own);
+        }
+    }
+
+    private static boolean complete(File dir) {
+        if (!new File(dir, MANIFEST).isFile())
+            return false;
+        try {
+            Series s = readManifest(new File(dir, MANIFEST).getPath());
+            return Arrays.stream(s.names()).allMatch(name -> new File(dir, name).isFile());
+        } catch (LascoBackground.Refused e) {
+            return false;
+        }
+    }
+
+    /** Removes the folder of a build that did not finish. */
+    private static void discard(File own) throws IOException {
+        File[] files = own.listFiles();
+        if (files != null)
+            for (File f : files)
+                Files.deleteIfExists(f.toPath());
+        Files.deleteIfExists(own.toPath());
+    }
+
+    /** Refuses a set that would leave less than {@link #SPACE_LEFT} on the disk; 0 usable means the system does not say. */
+    static void requireSpace(long images, long pixels, long usable) throws IOException {
+        long bytes = images * pixels * Float.BYTES;
+        if (usable > 0 && usable - bytes < SPACE_LEFT)
+            throw new IOException(String.format(Locale.US, "This background set needs %.1f GB and the disk has %.1f GB free; use fewer hours between backgrounds"
+                    + " or one for the whole movie", bytes / 1e9, usable / 1e9));
+    }
+
+    private static File buildInto(File dir, List<Source> sources, Recipe asked, IntConsumer progress) throws IOException {
         Recipe recipe = inFrameUnits(asked, sources.get(0).file());
         List<Source> sorted = new ArrayList<>(sources.size());
         String note = survey(sources, recipe.channel(), sorted);
         sorted.sort((a, b) -> Long.compare(a.milli(), b.milli()));
         long[] milli = sorted.stream().mapToLong(Source::milli).toArray();
-        Files.createDirectories(dir.toPath());
 
         FrameBackground.Loaded first = FrameBackground.read(sorted.get(0).file(), recipe.channel());
         int width = first.width(), height = first.height();
-        if (recipe.method() == BackgroundMethod.PCA)
+        long pixels = (long) width * height;
+        if (recipe.method() == BackgroundMethod.PCA) {
+            requireSpace(1 + (int) recipe.value(), pixels, dir.getUsableSpace());
             return pca(sorted, milli, recipe, first, note, dir, progress);
+        }
         long[] centres = centres(milli, recipe);
+        requireSpace(centres.length, pixels, dir.getUsableSpace());
         JSONArray entries = new JSONArray();
         for (int c = 0; c < centres.length; c++) {
             int[] w = window(milli, centres[c], recipe);
@@ -192,8 +246,8 @@ public final class MovieBackground {
         manifest.put("recipe", recipe.toJson());
         if (note != null)
             manifest.put("note", note);
-        File file = new File(dir, "background.json");
-        File partial = new File(dir, "background.json.part");
+        File file = new File(dir, MANIFEST);
+        File partial = new File(dir, MANIFEST + ".part");
         Files.writeString(partial.toPath(), manifest.toString(2), StandardCharsets.UTF_8);
         Files.move(partial.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return file;
@@ -242,7 +296,8 @@ public final class MovieBackground {
     /**
      * The mean image and the strongest components. The weights are the leading eigenvectors of the
      * frames' covariance (frames x frames, small) over a sample of the pixels; the component images
-     * then come from all pixels in one more pass, a frame at a time.
+     * then come from all pixels, one component at a time, so memory does not grow with their number; each
+     * is another pass over the frames.
      */
     private static File pca(List<Source> sources, long[] milli, Recipe recipe, FrameBackground.Loaded first, @Nullable String note, File dir,
                             IntConsumer progress) throws IOException {
@@ -260,32 +315,33 @@ public final class MovieBackground {
         }
         double[][] weights = leading(sample, components);
 
-        double[] sum = new double[pixels];
+        double[] mean = new double[pixels];
         int[] valid = new int[pixels];
-        double[][] image = new double[components][pixels], seen = new double[components][pixels];
-        for (int t = 0; t < n; t++) {
-            float[] v = frame(sources.get(t), first, recipe.channel());
-            double[] w = weights[t];
-            ParallelRange.run(pixels, (lo, hi) -> {
-                for (int i = lo; i < hi; i++) {
-                    if (Float.isNaN(v[i]))
-                        continue;
-                    sum[i] += v[i];
-                    valid[i]++;
-                    for (int k = 0; k < w.length; k++) {
-                        image[k][i] += w[k] * v[i];
-                        seen[k][i] += w[k];
-                    }
-                }
-            });
-            progress.accept(t + 1);
-        }
         JSONArray entries = new JSONArray();
-        for (int k = -1; k < components; k++) {
+        for (int k = -1; k < components; k++) { // the mean, then each component
+            int component = k;
+            double[] sum = k < 0 ? mean : new double[pixels];
+            for (int t = 0; t < n; t++) {
+                float[] v = frame(sources.get(t), first, recipe.channel());
+                double w = k < 0 ? 1 : weights[t][k];
+                ParallelRange.run(pixels, (lo, hi) -> {
+                    for (int i = lo; i < hi; i++) {
+                        if (Float.isNaN(v[i])) // a missing sample counts as the mean, so it pulls no component
+                            continue;
+                        if (component < 0) {
+                            sum[i] += v[i];
+                            valid[i]++;
+                        } else
+                            sum[i] += w * (v[i] - mean[i]);
+                    }
+                });
+                progress.accept((k + 1) * n + t + 1);
+            }
             float[] flat = new float[pixels];
-            for (int i = 0; i < pixels; i++) { // a missing sample counts as the mean, so it pulls no component
-                double mean = valid[i] == 0 ? Double.NaN : sum[i] / valid[i];
-                flat[i] = (float) (k < 0 ? mean : image[k][i] - mean * seen[k][i]);
+            for (int i = 0; i < pixels; i++) {
+                if (k < 0)
+                    mean[i] = valid[i] == 0 ? Double.NaN : sum[i] / valid[i];
+                flat[i] = (float) sum[i];
             }
             String name = k < 0 ? "bg_mean.fits" : "bg_component" + (k + 1) + ".fits";
             write(new File(dir, name), flat, first.width(), first.height(), milli[0] + (milli[n - 1] - milli[0]) / 2, n, recipe, first.bunit());
@@ -459,8 +515,13 @@ public final class MovieBackground {
                 milli[i] = weighted ? times.getLong(i) : entries.getJSONObject(i).getLong("milli");
             double[][] weights = weighted ? new double[milli.length][n - 1] : null;
             for (int i = 0; weighted && i < milli.length; i++)
-                for (int k = 0; k < n - 1; k++)
+                if (rows.getJSONArray(i).length() != n - 1)
+                    throw new LascoBackground.Refused(manifest.getName() + " does not have a weight for each component");
+                else for (int k = 0; k < n - 1; k++)
                     weights[i][k] = rows.getJSONArray(i).getDouble(k);
+            for (int i = 1; i < milli.length; i++)
+                if (milli[i] < milli[i - 1])
+                    throw new LascoBackground.Refused(manifest.getName() + " is not in time order");
             String note = json.optString("note", "");
             return new Series(milli, names, manifest.getAbsoluteFile().getParentFile(), weights, note.isEmpty() ? null : note);
         } catch (IOException | JSONException e) {

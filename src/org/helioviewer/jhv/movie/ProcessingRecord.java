@@ -259,6 +259,8 @@ public final class ProcessingRecord {
         if (creditKey != null)
             jo.put("credit_key", creditKey);
         View.ImageData data = layer.getImageData();
+        if (data != null && !data.imageBuffer().isBackgroundSubtracted() && !data.imageBuffer().isProvisional())
+            jo.put("background_refused", true); // or none asked for; a failed fetch (provisional) is not a refusal
         ImageBuffer.PhysicalScale scale = data == null ? null : data.imageBuffer().physicalScale();
         if (scale != null)
             jo.put("clip", new JSONArray().put(scale.min()).put(scale.max())).put("clip_from", "decoded frame");
@@ -588,7 +590,7 @@ public final class ProcessingRecord {
         return step("instrument_correction", "decode", params).put("automatic", false).put("implementation", "hfstudio-java")
                 .put("caveat", (lasco ? "Subtracted from (BZERO + raw x BSCALE - OFFSET) / EXPTIME;" : "Subtracted from BZERO + raw x BSCALE in the frame's own units, with no exposure normalization;")
                         + " a pair is blended by"
-                        + " DATE-OBS and a set by the two centres around the frame's time (principal components: the mean plus components, weighted at the frame's time). The background files are pinned by hash and are not inside this record.");
+                        + " date and a set by the two centres around the frame's time (principal components: the mean plus components, weighted at the frame's time). The background files are pinned by hash and are not inside this record.");
     }
 
     private static String fileSha256(File file) throws IOException {
@@ -825,7 +827,7 @@ public final class ProcessingRecord {
                         .put("automatic", true).put("implementation", "hfstudio-java")
                         .put("caveat", "Applied by the decoder to frames whose header is SOHO LASCO (FITSImage.subtractBackground); a frame whose"
                                 + " background could not be fetched is shown uncorrected. Result in DN per second."));
-            if (own != null)
+            if (own != null && (live == null || !live.optBoolean("background_refused"))) // refused: the frames are as served
                 steps.put(own);
             if (data.has("lascoPointing"))
                 steps.put(step("pointing", "decode", new JSONObject().put("lascoPointing", "lent from a header probe")

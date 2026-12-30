@@ -526,6 +526,21 @@ public final class LascoBackground {
         return data;
     }
 
+    /** The integer BLANK of the header is a missing pixel, not a value: NaN in {@code out}, which is {@link #flatten} of the same rows. */
+    static void blankToNaN(Object kernel, Header h, float[] out) {
+        if (!h.containsKey("BLANK") || !(kernel instanceof Object[] rows))
+            return;
+        long blank = h.getLongValue("BLANK");
+        int at = 0;
+        for (Object row : rows) {
+            int n = java.lang.reflect.Array.getLength(row);
+            for (int i = 0; i < n; i++)
+                if (row instanceof short[] s && s[i] == blank || row instanceof int[] v && v[i] == blank)
+                    out[at + i] = Float.NaN;
+            at += n;
+        }
+    }
+
     /** Rows in FITS order, matching the frame array the caller will subtract this from: (BZERO + raw * BSCALE - offset) / exposure. */
     @Nullable
     static float[] flatten(Object kernel, int pixels, double bzero, double bscale, double offset, double exposure) {

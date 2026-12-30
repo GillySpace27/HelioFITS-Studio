@@ -14,7 +14,7 @@ radiance.
 | Temporal statistic filter | Filters, Sequence, "Temporal statistic" | Replace each frame by, or subtract from it, the per-pixel statistic over a window of frames (a count or hours). Presets: 2 of 7; minus 5% over 36 h. Held in memory, so a long window needs the next row. |
 | Derived opB plane | Plane chooser | sqrt(Polar_pB^2 + Polar_pBp^2), planes found by OBSLAYR name. |
 | Background file or pair | Background, Source | A FITS file, or two dated files blended in time, taken off in the frame's own values. |
-| Background from this movie | Background, "Build from this movie..." | Builds a set of backgrounds from the layer's own frames by a chosen method, strip by strip so memory stays bounded. Any FITS layer, LASCO included. |
+| Background from this movie | Background, "Build from this movie..." | Builds a set of backgrounds from the layer's own frames by a chosen method, strip by strip so memory stays bounded. A build that would leave less than 1 GB free on the disk is refused, a build that fails leaves no files, and if the layer changes while it runs the layer is left as it is. Any FITS layer, LASCO included. |
 | Downloaded background | Background, Source | NRL's monthly images: LASCO C2 and C3 (interpolated or nearest), and raw STEREO COR1 and COR2 ("Downloaded: monthly"). |
 
 ## Build from this movie

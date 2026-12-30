@@ -99,7 +99,7 @@ public final class BackgroundPanel {
         mode.setToolTipText("<html>Auto, interpolated: NRL's two monthly images around each frame, blended in time; found and fetched for you.<br>"
                 + "Auto, nearest: the one NRL monthly image closest in time.<br>"
                 + "Local file: one FITS file of your own, for every frame.<br>"
-                + "Local pair: two dated FITS files of your own, blended by where the frame falls between their DATE-OBS.<br>"
+                + "Local pair: two dated FITS files of your own, blended by where the frame falls between their dates (DATE-AVG, else DATE-OBS).<br>"
                 + "Downloaded: NRL's monthly images for STEREO COR1 and COR2, scaled to each raw frame's exposure and bias.<br>"
                 + "Built from this movie: made from this layer's own frames by a method you pick.<br>"
                 + "For LASCO, a local file is put in DN/s as the frame is, (BZERO + raw x BSCALE - OFFSET) / EXPTIME, and must be the frame's size.");
@@ -172,7 +172,13 @@ public final class BackgroundPanel {
         });
     }
 
-    private static boolean hasBackground(ImageLayer il) {
+    /** Whether an archive publishes a background for this layer: LASCO, and STEREO COR1 and COR2. */
+    public static boolean hasArchive(ImageLayer il) {
+        return hasBackground(il) || StereoBackground.publishedFor(il.getMetaData().getDisplayName());
+    }
+
+    /** Whether the frame on screen is one LASCO's published backgrounds fit. */
+    public static boolean hasBackground(ImageLayer il) {
         View.ImageData data = il.getImageData();
         return data != null && data.imageBuffer().background() != null;
     }
@@ -318,8 +324,17 @@ public final class BackgroundPanel {
             failed.accept(new IllegalStateException("the layer must have finished loading, with at least two frames that are FITS files on this computer"));
             return;
         }
-        File dir = new File(new File(Directories.FILECACHE.getFile(), "Backgrounds"), String.format("movie_%08x%08x", sources.hashCode(), recipe.toString().hashCode()));
+        StringBuilder inputs = new StringBuilder(recipe.toString()); // the set is named by what goes into it, so asking again finds it
+        for (MovieBackground.Source s : sources)
+            inputs.append('\n').append(s).append(' ').append(s.file().length()).append(' ').append(s.file().lastModified());
+        File dir = new File(new File(Directories.FILECACHE.getFile(), "Backgrounds"),
+                "movie_" + java.util.UUID.nameUUIDFromBytes(inputs.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        var asked = layer.getProcessingSettings().fitsParameters();
         Task.submitBackground(() -> MovieBackground.build(sources, recipe, dir, progress), manifest -> {
+            if (!asked.equals(layer.getProcessingSettings().fitsParameters()) || !sources.equals(movieFrames(layer))) {
+                failed.accept(new IllegalStateException("The layer changed while its background was being built, so it was left as it is. The background is in " + manifest));
+                return;
+            }
             apply(layer, true, new LascoBackground.Choice(LascoBackground.Mode.MOVIE_SERIES, manifest.getPath(), "")); // this layer's frames, so this layer alone
             built.accept(manifest);
         }, failed::accept);
