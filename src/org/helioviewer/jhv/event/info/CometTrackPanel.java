@@ -19,12 +19,10 @@ import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
-import org.helioviewer.jhv.app.state.ViewState;
 import org.helioviewer.jhv.astronomy.Comets;
 import org.helioviewer.jhv.display.CMETracker;
 import org.helioviewer.jhv.identify.CometMarks;
 import org.helioviewer.jhv.identify.Drawn;
-import org.helioviewer.jhv.display.MapMode;
 import org.helioviewer.jhv.gui.component.Buttons;
 import org.helioviewer.jhv.gui.component.PassWheelScrollPane;
 import org.helioviewer.jhv.gui.component.Palette;
@@ -35,7 +33,6 @@ import org.helioviewer.jhv.layers.Layer;
 import org.helioviewer.jhv.layers.Layers;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.thread.Task;
-import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeListener;
 import org.helioviewer.jhv.time.TimeUtils;
 
@@ -133,6 +130,10 @@ public final class CometTrackPanel extends JPanel implements TimeListener.Range 
         trackCropButton.setToolTipText("Animate the outer radial crop instead, holding λ: the field of view opens and closes to follow the comet");
         trackCropButton.addActionListener(e -> trackSelected(CMETracker.Mode.CROP));
 
+        JButton trackPinButton = new JButton("Track (Pin)");
+        trackPinButton.setToolTipText("Move the view with this comet instead, at a fixed zoom with no warp: frame it first and it stays there, or it is centred");
+        trackPinButton.addActionListener(e -> trackSelected(CMETracker.Mode.PIN)); // api: cometTrack.mode
+
         JToggleButton showButton = new JToggleButton("Show in 3D scene");
         showButton.setName("cometShowInScene");
         showButton.setToolTipText("On: the comet is a layer of the scene, with a ring in each image that shows it, where that image's spacecraft saw it at that image's time. Off: the layer stays in the 3D Scene list, switched off, so its settings are kept.");
@@ -160,12 +161,12 @@ public final class CometTrackPanel extends JPanel implements TimeListener.Range 
         });
 
         JButton cancelButton = new JButton("Cancel");
-        cancelButton.setToolTipText("Stop tracking and put the warp (λ) and crop back as they were before it started");
+        cancelButton.setToolTipText("Stop tracking and put the warp (λ), the crop and a pinned view back as they were before it started");
         cancelButton.addActionListener(e -> CMETracker.cancel());
         cancelButton.setEnabled(CMETracker.isTracking());
         CMETracker.addChangeListener(() -> cancelButton.setEnabled(CMETracker.isTracking())); // the panel lives for the app
 
-        JPanel buttons = buttonRow(showButton, refreshButton, trackWarpButton, trackCropButton);
+        JPanel buttons = buttonRow(showButton, refreshButton, trackWarpButton, trackCropButton, trackPinButton);
         // Beside the status, as in the CME panel: the button row already fills a narrow sidebar.
         JPanel top = new JPanel(new BorderLayout());
         top.add(status, BorderLayout.CENTER);
@@ -337,8 +338,7 @@ public final class CometTrackPanel extends JPanel implements TimeListener.Range 
         double fov = ImageLayers.getLargestRadialSize();
         CMETracker.stop();                            // as the CME panel: disengage before setTime, whose listeners
         CMETracker.setMode(mode);                     // fire synchronously, and pick the knob before engaging
-        Player.setTime(new JHVTime(track.entry(fov > 1 ? fov : 30)));
-        ViewState.setProjection(MapMode.Helioradial); // no-op if already there; fits on entry
+        CMETracker.enter(track::radius, track.entry(fov > 1 ? fov : 30));
         CMETracker.track(track::radius, track::positionAngle);
         tracked.set(new Tracked(comet, track));
         Drawn.register(IDENTIFY);
