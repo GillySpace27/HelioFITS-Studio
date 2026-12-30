@@ -257,6 +257,142 @@ public final class SkyArrayCheck {
         expect("(and with the wrong observer distance it does not)", Math.hypot(c[0] - x0, c[1] - y0) / grid.pixel() > 1);
     }
 
+    /** Output pixels much coarser than the source, and masks that cross them. */
+    private static void coarse() throws Exception {
+        double d = AU / Sun.RadiusMeter;
+        Shot fine = new Shot(1280, 960, Math.toDegrees(0.0025 / d) * 3600, 640.5, 480.5, 0, 0, 0, AU);
+        java.util.Random random = new java.util.Random(11);
+        File f = write("fine.fits", fine, (x, y) -> random.nextInt(100) == 0 ? 1000 : 0); // rare bright pixels: a sampler that passes any over is wrong
+        float[] in = flat(f);
+        Geometry g = geometry(f, 1280, 960);
+        for (int across : new int[]{80, 160, 320}) {
+            Grid grid = new Grid(1280 / across, 960 / across, -1.6, -1.2, 0.0025 * across);
+            float[] got = SkyArray.resample(in, g, Mask.NONE, grid);
+            double worst = 0;
+            for (int j = 0; j < grid.height(); j++)
+                for (int i = 0; i < grid.width(); i++) {
+                    double sum = 0;
+                    for (int q = 0; q < across; q++)
+                        for (int p = 0; p < across; p++)
+                            sum += in[(j * across + q) * 1280 + i * across + p];
+                    worst = Math.max(worst, Math.abs(sum / across / across - got[j * grid.width() + i]));
+                }
+            expect(across + " source pixels to one: the mean of every one of them (worst " + worst + ")", worst < 1e-3);
+        }
+        float[] whole = SkyArray.resample(in, g, Mask.NONE, new Grid(1, 1, -50, -50, 100));
+        expect("a pixel the whole image cannot half cover is NaN", Float.isNaN(whole[0]));
+
+        // Hidden pixels hold 1000 and shown ones 1, with a gap of a few source pixels between the step and the mask.
+        File step = write("step.fits", fine, (x, y) -> Math.hypot(x, y) < 0.79 ? 1000 : 1);
+        float[] held = SkyArray.resample(flat(step), g, new Mask(0.8, 100, 0, 0, -1, 0, 0), new Grid(32, 24, -1.6, -1.2, 0.1));
+        int shown = 0, wrong = 0;
+        for (float v : held)
+            if (!Float.isNaN(v)) {
+                shown++;
+                wrong += v == 1 ? 0 : 1;
+            }
+        expect("nothing from behind a mask is averaged into the pixels it crosses (" + wrong + " of " + shown + " wrong)", shown > 400 && wrong == 0);
+        expect("and pixels wholly behind it are NaN", Float.isNaN(held[12 * 32 + 16]));
+    }
+
+    /** One request for these layers, without the options a case does not need. */
+    private static SkyArray.Request request(Grid grid, int reference, List<Long> times, boolean originals, Layer... layers) {
+        return new SkyArray.Request(grid, List.of(layers), reference, times, false, true, originals, List.of());
+    }
+
+    private static boolean refused(Runnable r) {
+        try {
+            r.run();
+            return false;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
+    }
+
+    /** What goes wrong on the way: spacecraft that move away, one name for two files, files that cannot be read, a stopped export. */
+    private static void trouble() throws Exception {
+        Shot earth = new Shot(64, 64, 120, 32.5, 32.5, 0, 0, 0, AU);
+        Grid grid = Grid.of(-3, 3, -3, 3, 60);
+        String first = "2026-03-01T00:00:00", second = "2026-03-02T00:00:00";
+        List<Long> times = List.of(Instant.parse(first + "Z").toEpochMilli(), Instant.parse(second + "Z").toEpochMilli());
+        File e1 = write("e1.fits", earth, (x, y) -> 1, "DATE-OBS", first), e2 = write("e2.fits", earth, (x, y) -> 2, "DATE-OBS", second);
+        File s1 = write("s1.fits", earth, (x, y) -> 3, "DATE-OBS", first, "HGLN_OBS", 1.), s2 = write("s2.fits", earth, (x, y) -> 4, "DATE-OBS", second, "HGLN_OBS", 5.);
+        Layer still = layer("Earth", Mask.NONE, e1, e2), leaving = layer("Leaving", Mask.NONE, s1, s2);
+        JSONObject m = export("leaving", request(grid, 0, times, false, still, leaving), null);
+        float[][][] a = cube("leaving", "frame-0001.fits"), b = cube("leaving", "frame-0002.fits");
+        expect("a layer 1 degree away is there, and at 5 degrees it is not: " + m.getJSONArray("warnings"), a[1][30][30] == 3 && Float.isNaN(b[1][30][30]) && b[0][30][30] == 2
+                && m.getJSONArray("warnings").toString().contains("Leaving: no data in 1 of 2 frames"));
+
+        Path other = Files.createDirectories(dir.resolve("other"));
+        File twin = other.resolve("e1.fits").toFile();
+        Files.copy(e2.toPath(), twin.toPath());
+        Layer twins = new Layer(new FitsExport.Layer("twins", "Twins"), DECODE, Mask.NONE, List.of(new Frame(times.getFirst(), e1), new Frame(times.getLast(), twin)));
+        m = export("twins", request(grid, 0, times, true, twins), null);
+        double[] kept = new double[2];
+        for (int i = 0; i < 2; i++)
+            try (Fits in = new Fits(OUT.resolve("twins").resolve(m.getJSONArray("originals").getString(i)).resolve("e1_phys.fits").toFile())) {
+                kept[i] = ((double[][]) in.getHDU(0).getKernel())[5][5];
+            }
+        expect("two originals of one name are both kept: " + m.getJSONArray("originals"), kept[0] == 1 && kept[1] == 2);
+
+        File broken = dir.resolve("broken2.fits").toFile();
+        Files.writeString(broken.toPath(), "not a FITS file");
+        Layer half = new Layer(new FitsExport.Layer("half", "Half"), DECODE, Mask.NONE, List.of(new Frame(times.getFirst(), e1), new Frame(times.getLast(), broken)));
+        m = export("half", request(grid, 0, times, true, half), null);
+        expect("an unreadable frame is a gap with the originals on too", m.getJSONArray("frames").length() == 2 && Files.isRegularFile(OUT.resolve("half/originals/1-Half/e1_phys.fits"))
+                && m.getJSONArray("warnings").length() == 1);
+
+        Layer none = new Layer(new FitsExport.Layer("none", "None"), DECODE, Mask.NONE, List.of(new Frame(times.getFirst(), broken)));
+        String said = "";
+        try {
+            SkyArray.write(request(grid, 0, times, true, none), OUT.resolve("none"), SESSION, n -> {}, () -> false);
+        } catch (java.io.IOException e) {
+            said = e.getMessage();
+        }
+        expect("nothing readable at all is an error, not an array of NaN: " + said, said.contains("broken2.fits") && !Files.exists(OUT.resolve("none")));
+
+        Path stopped = Files.createDirectories(OUT.resolve("stopped"));
+        Files.writeString(stopped.resolve("mine.txt"), "not the export's");
+        int[] asked = {0};
+        said = "";
+        try {
+            SkyArray.write(request(grid, 0, times, true, still), stopped, SESSION, n -> {}, () -> ++asked[0] > 2); // after both arrays, before the originals
+        } catch (java.io.IOException e) {
+            said = e.getMessage();
+        }
+        try (var left = Files.list(stopped)) {
+            expect("a stopped export takes its own files away and nothing else", said.equals("cancelled") && left.map(q -> q.getFileName().toString()).toList().equals(List.of("mine.txt")));
+        }
+
+        expect("a request needs layers, times, frames and a layer that sets the times", refused(() -> request(grid, 0, times, false)) && refused(() -> request(grid, 0, List.of(), false, still))
+                && refused(() -> request(grid, 1, times, false, still)) && refused(() -> request(grid, 0, times, false, new Layer(still.id(), DECODE, Mask.NONE, List.of()))));
+        long most = SkyArray.memory(Grid.of(-1, 1, -1, 1, 8192), 4, false);
+        expect("four layers at the largest size are counted as 2.4 GB of planes: " + most, most == 9L * 4 * 8192 * 8192);
+
+        File sector = write("sector.fits", earth, (x, y) -> 1, "HV_SECT0", 0., "HV_SECT1", 270.);
+        export("sector", request(grid, 0, times.subList(0, 1), false, layer("Sector", Mask.NONE, sector)), null);
+        float[][] v = cube("sector", "frame-0001.fits")[0];
+        expect("the sector a file hides is NaN: from 270 to 360 degrees, lower right", Float.isNaN(v[15][45]) && v[45][45] == 1 && v[45][15] == 1 && v[15][15] == 1);
+
+        // Pixels of 100 solar radii, half as wide as the way to the Sun: an increment of atan(pixel / distance) would be 0.3 pixels off at the edge.
+        Grid huge = new Grid(8, 6, -400, -300, 100);
+        export("huge", new SkyArray.Request(huge, List.of(layer("Vast", Mask.NONE, write("vast.fits", new Shot(200, 200, 2000, 100.5, 100.5, 0, 0, 0, AU), (x, y) -> 1))), 0,
+                times.subList(0, 1), true, true, false, List.of()), null);
+        Geometry own = geometry(OUT.resolve("huge/frame-0001.fits").toFile(), 8, 6);
+        double off = 0;
+        for (int j = 0; j < 6; j++)
+            for (int i = 0; i < 8; i++) {
+                double[] at = new double[2];
+                own.pixel(huge.xMin() + (i + 0.5) * huge.pixel(), huge.yMin() + (j + 0.5) * huge.pixel(), at, 0);
+                off = Math.max(off, Math.hypot(at[0] - i, at[1] - j));
+            }
+        expect("the header puts every pixel of a very wide grid where the grid does (worst " + off + " pixels)", off < 1e-6);
+
+        String[] rates = {"DN/s", "DN/sec", "DN / s", "DN s-1", "DN s^-1", "DN sec-1", "counts sec^-1", "ct second**-1", "counts per sec"}, raw = {"DN", "counts", "ct", "DN/pixel"};
+        expect("a unit already per second is not divided again, and raw counts are", Arrays.stream(rates).noneMatch(org.helioviewer.jhv.movie.TimeHeight.ValueNotes::rawCounts)
+                && Arrays.stream(raw).allMatch(org.helioviewer.jhv.movie.TimeHeight.ValueNotes::rawCounts));
+    }
+
     private static void masks() {
         Mask ring = new Mask(2, 6, 0, 0, -1, 0, 0);
         expect("radii: hidden inside the inner and outside the outer", !ring.shows(1.9, 0) && ring.shows(0, -2.1) && !ring.shows(5, 5));
@@ -381,9 +517,11 @@ public final class SkyArrayCheck {
         deleteTree(OUT);
         try {
             geometryAndSampling();
+            coarse();
             masks();
             field();
             files();
+            trouble();
             realFiles();
         } finally {
             deleteTree(dir);

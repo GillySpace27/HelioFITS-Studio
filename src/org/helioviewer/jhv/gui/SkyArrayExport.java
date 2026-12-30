@@ -14,8 +14,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import org.helioviewer.jhv.astronomy.Position;
-import org.helioviewer.jhv.astronomy.Sun;
 import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.display.MapMode;
 import org.helioviewer.jhv.display.MapView;
@@ -46,12 +44,8 @@ public final class SkyArrayExport {
     /** Longest side, in pixels. */
     public static final int MIN_SIDE = 16, MAX_SIDE = 8192, DEFAULT_SIDE = 2048;
 
-    /**
-     * Images from places further apart than this, in degrees about the Sun, do not share a plane of the
-     * sky. A judgement: Earth, Earth orbit and L1 are well inside it, the STEREO and Solar Orbiter
-     * vantage points usually well outside.
-     */
-    static final double MAX_VANTAGE_DEG = 2;
+    /** The largest field, solar radii. */
+    public static final int MAX_RADIUS = 10_000;
 
     public enum Field {VIEW, ALL, RADIUS}
 
@@ -60,8 +54,8 @@ public final class SkyArrayExport {
         public Options {
             if (longSide < MIN_SIDE || longSide > MAX_SIDE)
                 throw new IllegalArgumentException("the longer side is from " + MIN_SIDE + " to " + MAX_SIDE + " pixels, not " + longSide);
-            if (field == Field.RADIUS && !(radius > 0 && radius < 1e4))
-                throw new IllegalArgumentException("the field's radius is a number of solar radii above 0");
+            if (field == Field.RADIUS && !(radius > 0 && radius <= MAX_RADIUS))
+                throw new IllegalArgumentException("the field's radius is above 0 and at most " + MAX_RADIUS + " solar radii");
         }
     }
 
@@ -86,6 +80,8 @@ public final class SkyArrayExport {
         ImageLayer active = Layers.getActiveImageLayer();
         if (active == null || !active.hasPixels())
             throw new IllegalStateException("Select an image layer first.");
+        if (!active.isEnabled())
+            throw new IllegalStateException("The selected layer is switched off. Switch it on, or select one that is on.");
         List<String> leftOut = new ArrayList<>();
         SkyArray.Layer first = layer(active, leftOut);
         if (first == null)
@@ -97,7 +93,7 @@ public final class SkyArrayExport {
         List<SkyArray.Layer> layers = new ArrayList<>();
         int reference = 0;
         for (ImageLayer layer : Layers.getImageLayers()) {
-            if (layer != active && !layer.isEnabled())
+            if (!layer.isEnabled())
                 continue;
             String name = layer.getName();
             if (!layer.hasPixels()) {
@@ -108,9 +104,8 @@ public final class SkyArrayExport {
                 leftOut.add(name + " is left out: it is a map of the solar surface, not an image of the sky");
                 continue;
             }
-            Position a = active.getMetaData().getViewpoint(), b = layer.getMetaData().getViewpoint();
-            double apart = apart(a, Sun.getEarth(a.time), b, Sun.getEarth(b.time));
-            if (apart > MAX_VANTAGE_DEG) {
+            double apart = SkyArray.apart(active.getMetaData().getViewpoint(), layer.getMetaData().getViewpoint());
+            if (apart > SkyArray.MAX_VANTAGE_DEG) {
                 leftOut.add(String.format(Locale.ROOT, "%s is left out: it was seen from %.0f degrees away from the selected layer, so the two do not line up on one plane of the sky",
                         name, apart));
                 continue;
@@ -151,7 +146,8 @@ public final class SkyArrayExport {
                 continue;
             List<File> file;
             try {
-                file = FitsExport.fitsFiles(List.of(URI.create(key)), NetFileCache::cachedFile);
+                // A computed view (a velocity filter, the noise gate) puts its recipe after a bar; the array is of the frames under it.
+                file = FitsExport.fitsFiles(List.of(URI.create(key.split("\\|")[0])), NetFileCache::cachedFile);
             } catch (IllegalArgumentException e) { // not a file's address
                 continue;
             }
@@ -171,17 +167,6 @@ public final class SkyArrayExport {
 
     private static boolean surfaceMap(MetaData m) {
         return m instanceof FitsMetaData f && f.getWcsHeader().projection.isSurfaceMap();
-    }
-
-    /**
-     * The angle at Sun centre between two observers, degrees, each taken from Earth's place at its own time:
-     * a Position's longitude is Carrington's, which turns 13 degrees a day, so two frames from Earth hours
-     * apart would otherwise count as two places.
-     */
-    static double apart(Position a, Position earthA, Position b, Position earthB) {
-        double lonA = a.lon - earthA.lon, latA = a.lat - earthA.lat, lonB = b.lon - earthB.lon, latB = b.lat - earthB.lat;
-        double cos = Math.sin(latA) * Math.sin(latB) + Math.cos(latA) * Math.cos(latB) * Math.cos(lonA - lonB);
-        return Math.toDegrees(Math.acos(Math.clamp(cos, -1, 1)));
     }
 
     private static SkyArray.Grid grid(Options o) {

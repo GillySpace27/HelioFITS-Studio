@@ -260,7 +260,7 @@ final class DataCommands {
                 object("{\"layers\":{\"type\":\"string\",\"enum\":[\"separate\",\"flat\"],\"description\":\"separate (default): layers x rows x columns; flat: rows x columns, the topmost layer with data in each pixel\"},"
                         + "\"frames\":{\"type\":\"string\",\"enum\":[\"current\",\"movie\"],\"description\":\"The frame on screen (default) or every frame of the selected layer\"},"
                         + "\"field\":{\"type\":\"string\",\"enum\":[\"view\",\"all\",\"radius\"],\"description\":\"What the view shows (default), the widest layer, or a square of radius_rsun about the Sun\"},"
-                        + "\"radius_rsun\":{\"type\":\"number\",\"description\":\"Half the side of the field, solar radii; giving it means field radius\"},"
+                        + "\"radius_rsun\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"maximum\":10000,\"description\":\"Half the side of the field, solar radii; giving it means field radius, which needs it\"},"
                         + "\"long_side\":{\"type\":\"integer\",\"minimum\":16,\"maximum\":8192,\"description\":\"Pixels along the longer side; default 2048\"},"
                         + "\"count_rate\":{\"type\":\"boolean\",\"description\":\"Divide raw counts by the exposure time (default true); other units are left as they are\"},"
                         + "\"originals\":{\"type\":\"boolean\",\"description\":\"Also write the original frames, not resampled (default true)\"}}"),
@@ -564,7 +564,8 @@ final class DataCommands {
             throw new IllegalStateException("cannot make a folder in Exports: " + e.getMessage());
         }
         CompletableFuture<JSONObject> done = new CompletableFuture<>();
-        Task.submitBackground(() -> org.helioviewer.jhv.io.SkyArray.write(request, folder, org.helioviewer.jhv.movie.Provenance.session(), n -> {}, () -> false), m -> {
+        long giveUp = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(Dispatch.DEFERRED_TIMEOUT_S); // the caller has had its answer by then
+        Task.submitBackground(() -> org.helioviewer.jhv.io.SkyArray.write(request, folder, org.helioviewer.jhv.movie.Provenance.session(), n -> {}, () -> System.nanoTime() - giveUp > 0), m -> {
             JSONArray files = new JSONArray(), units = new JSONArray(), frames = m.getJSONArray("frames");
             for (int i = 0; i < frames.length(); i++)
                 files.put(folder.resolve(frames.getJSONObject(i).getString("file")).toString());

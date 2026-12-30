@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -15,9 +17,11 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
 
+import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.astronomy.Position;
 import org.helioviewer.jhv.astronomy.Sun;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
@@ -59,11 +63,21 @@ import nom.tam.fits.ImageHDU;
  */
 public final class SkyArray {
 
-    /** The most samples per output pixel along one axis; a coarser grid than this skips source pixels. */
-    private static final int MAX_SAMPLES = 256;
+    /** Up to this many samples along one axis of an output pixel, there are several to a source pixel; past it still one at least, so none is passed over. */
+    private static final int FINE_SAMPLES = 256;
 
     /** An output pixel is data when at least this part of it is. */
     private static final double MIN_COVER = 0.5;
+
+    /** Rows resampled together: only their corners are held, not the whole grid's. */
+    private static final int BAND = 8;
+
+    /**
+     * Images from places further apart than this, in degrees about the Sun, do not share a plane of the
+     * sky. A judgement: Earth, Earth orbit and L1 are well inside it, the STEREO and Solar Orbiter
+     * vantage points usually well outside.
+     */
+    public static final double MAX_VANTAGE_DEG = 2;
 
     /** The grid: width x height square pixels of {@code pixel} solar radii, the first one's outer corner at (xMin, yMin). */
     public record Grid(int width, int height, double xMin, double yMin, double pixel) {
@@ -87,16 +101,25 @@ public final class SkyArray {
     /**
      * Where a layer is drawn, in solar radii and radians: between {@code inner} and {@code outer}, inside
      * the square of half-side {@code cutOff} turned by (cutOffX, cutOffY) when that is not negative
-     * (LASCO C2), and not in the sector of half-width {@code sectorHalf} about {@code sector} when that is above 0.
+     * (LASCO C2), and not in the sector of half-width {@code sectorHalf} about {@code sector} when that is above 0,
+     * nor in the one the file itself hides.
      */
-    public record Mask(double inner, double outer, double cutOffX, double cutOffY, double cutOff, double sector, double sectorHalf) {
+    public record Mask(double inner, double outer, double cutOffX, double cutOffY, double cutOff, double sector, double sectorHalf,
+                       double fileSector, double fileSectorHalf) {
+
+        /** Without a sector from the file. */
+        public Mask(double inner, double outer, double cutOffX, double cutOffY, double cutOff, double sector, double sectorHalf) {
+            this(inner, outer, cutOffX, cutOffY, cutOff, sector, sectorHalf, 0, 0);
+        }
 
         public static final Mask NONE = new Mask(0, Double.POSITIVE_INFINITY, 0, 0, -1, 0, 0);
 
         /** The file's own radii, tightened by the layer's sliders, as GLSLImage.applyFilters combines them. */
         static Mask of(FitsMetaData m, Mask user) {
+            double from = m.getSector0(), to = m.getSector1(); // the file shows from..to and hides the rest, as GLSLImage reads it
+            double half = from == to ? 0 : Math.PI + (from - to) / 2;
             return new Mask(Math.max(m.getInnerRadius(), user.inner), Math.min(m.getOuterRadius(), user.outer),
-                    m.getCutOffX(), m.getCutOffY(), m.getCutOffValue(), user.sector, user.sectorHalf);
+                    m.getCutOffX(), m.getCutOffY(), m.getCutOffValue(), user.sector, user.sectorHalf, half == 0 ? 0 : to + half, half);
         }
 
         /** clipPlanarMasks of imageCommon.frag. */
@@ -106,7 +129,14 @@ public final class SkyArray {
                 return false;
             if (cutOff >= 0 && (Math.abs(x * cutOffX + y * cutOffY) > cutOff || Math.abs(-x * cutOffY + y * cutOffX) > cutOff))
                 return false;
-            return !(sectorHalf > 0) || Math.abs(Math.IEEEremainder(Math.atan2(y, x) - sector, 2 * Math.PI)) >= sectorHalf;
+            if (!(sectorHalf > 0) && !(fileSectorHalf > 0))
+                return true;
+            double angle = Math.atan2(y, x);
+            return outside(angle, sector, sectorHalf) && outside(angle, fileSector, fileSectorHalf);
+        }
+
+        private static boolean outside(double angle, double centre, double half) {
+            return !(half > 0) || Math.abs(Math.IEEEremainder(angle - centre, 2 * Math.PI)) >= half;
         }
 
         JSONObject toJson() {
@@ -115,6 +145,8 @@ public final class SkyArray {
                 o.put("square_half_side_rsun", cutOff);
             if (sectorHalf > 0)
                 o.put("hidden_sector_centre_deg", Math.toDegrees(sector)).put("hidden_sector_width_deg", 2 * Math.toDegrees(sectorHalf));
+            if (fileSectorHalf > 0)
+                o.put("file_hidden_sector_centre_deg", Math.toDegrees(fileSector)).put("file_hidden_sector_width_deg", 2 * Math.toDegrees(fileSectorHalf));
             return o;
         }
     }
@@ -142,41 +174,52 @@ public final class SkyArray {
         int w = grid.width, h = grid.height;
         float[] out = new float[w * h];
         // The source position is exact at every corner of every output pixel and linear between them.
-        double[][] corners = new double[h + 1][];
-        IntStream.rangeClosed(0, h).parallel().forEach(j -> {
-            double[] row = new double[2 * (w + 1)];
-            for (int i = 0; i <= w; i++)
-                g.pixel(grid.xMin + i * grid.pixel, grid.yMin + j * grid.pixel, row, 2 * i);
-            corners[j] = row;
-        });
-        IntStream.range(0, h).parallel().forEach(j -> {
-            double[] lo = corners[j], hi = corners[j + 1];
-            for (int i = 0; i < w; i++) {
-                int at = j * w + i;
-                if (!mask.shows(grid.xMin + (i + 0.5) * grid.pixel, grid.yMin + (j + 0.5) * grid.pixel)) {
-                    out[at] = Float.NaN;
-                    continue;
-                }
-                out[at] = sample(data, g.width, g.height, lo[2 * i], lo[2 * i + 1], lo[2 * i + 2], lo[2 * i + 3],
-                        hi[2 * i], hi[2 * i + 1], hi[2 * i + 2], hi[2 * i + 3]);
+        IntStream.range(0, (h + BAND - 1) / BAND).parallel().forEach(band -> {
+            double[] lo = corners(g, grid, band * BAND);
+            for (int j = band * BAND; j < Math.min(h, (band + 1) * BAND); j++) {
+                double[] hi = corners(g, grid, j + 1);
+                for (int i = 0; i < w; i++)
+                    out[j * w + i] = sample(data, g.width, g.height, mask, grid.xMin + i * grid.pixel, grid.yMin + j * grid.pixel, grid.pixel,
+                            lo[2 * i], lo[2 * i + 1], lo[2 * i + 2], lo[2 * i + 3], hi[2 * i], hi[2 * i + 1], hi[2 * i + 2], hi[2 * i + 3]);
+                lo = hi;
             }
         });
         return out;
     }
 
-    /** The value of an output pixel whose corners fall at these source positions: a, b along the bottom, c, d along the top. */
-    private static float sample(float[] data, int sw, int sh, double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy) {
+    /** The source positions of the pixel corners along the lower edge of row j. */
+    private static double[] corners(Geometry g, Grid grid, int j) {
+        double[] row = new double[2 * (grid.width + 1)];
+        for (int i = 0; i <= grid.width; i++)
+            g.pixel(grid.xMin + i * grid.pixel, grid.yMin + j * grid.pixel, row, 2 * i);
+        return row;
+    }
+
+    /** Samples along one axis of an output pixel {@code size} source pixels across: a whole number to each source pixel when the ratio is whole. */
+    static int samples(double size) {
+        int each = Math.clamp((long) (FINE_SAMPLES / size), 1, 4);
+        return (int) Math.min(1 << 15, Math.ceil(each * size - 1e-6)); // the small slack is for rounding in a ratio that is whole
+    }
+
+    /**
+     * The value of the output pixel with its lower left corner at (x, y) solar radii, whose corners fall at these source
+     * positions: a, b along the bottom, c, d along the top. A masked place counts as no data, for each sample of a mean
+     * and for the pixel's centre when it is interpolated.
+     */
+    private static float sample(float[] data, int sw, int sh, Mask mask, double x, double y, double pixel, double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy) {
         double size = Math.max(Math.max(Math.hypot(bx - ax, by - ay), Math.hypot(cx - ax, cy - ay)), Math.max(Math.hypot(dx - cx, dy - cy), Math.hypot(dx - bx, dy - by)));
         if (!Double.isFinite(size))
             return Float.NaN;
         if (size <= 1 + 1e-9)
-            return bilinear(data, sw, sh, (ax + bx + cx + dx) / 4, (ay + by + cy + dy) / 4);
+            return !mask.shows(x + 0.5 * pixel, y + 0.5 * pixel) ? Float.NaN : bilinear(data, sw, sh, (ax + bx + cx + dx) / 4, (ay + by + cy + dy) / 4);
         if (Math.max(Math.max(ax, bx), Math.max(cx, dx)) < -0.5 || Math.min(Math.min(ax, bx), Math.min(cx, dx)) > sw - 0.5
                 || Math.max(Math.max(ay, by), Math.max(cy, dy)) < -0.5 || Math.min(Math.min(ay, by), Math.min(cy, dy)) > sh - 0.5)
             return Float.NaN; // wholly off the image: most of the grid, for a small image in a wide field
-        // Four samples per source pixel along each axis at least, each taking the pixel it falls in: the mean of what
-        // is underneath, exactly so when the ratio is whole (hence the small slack before rounding up).
-        int n = (int) Math.min(MAX_SAMPLES, Math.ceil(4 * size - 1e-6));
+        double area = Math.abs((dx - ax) * (cy - by) - (cx - bx) * (dy - ay)) / 2;
+        if (area * MIN_COVER > (double) sw * sh)
+            return Float.NaN; // so coarse that the whole image cannot cover enough of it
+        // Each sample takes the pixel it falls in: the mean of what is underneath.
+        int n = samples(size);
         double sum = 0;
         int count = 0;
         for (int q = 0; q < n; q++) {
@@ -185,7 +228,7 @@ public final class SkyArray {
             for (int p = 0; p < n; p++) {
                 double u = (p + 0.5) / n;
                 long col = Math.round(x0 + u * (x1 - x0)), row = Math.round(y0 + u * (y1 - y0));
-                if (col < 0 || row < 0 || col >= sw || row >= sh)
+                if (col < 0 || row < 0 || col >= sw || row >= sh || !mask.shows(x + u * pixel, y + v * pixel))
                     continue;
                 float s = data[(int) (row * sw + col)];
                 if (Float.isFinite(s)) {
@@ -194,7 +237,7 @@ public final class SkyArray {
                 }
             }
         }
-        return count >= MIN_COVER * n * n ? (float) (sum / count) : Float.NaN;
+        return count >= MIN_COVER * n * (double) n ? (float) (sum / count) : Float.NaN;
     }
 
     /** Between the four nearest pixel centres; NaN off the image or when one that counts is not data. */
@@ -247,17 +290,101 @@ public final class SkyArray {
      * @param leftOut   layers of the scene that are not in the array, and why
      */
     public record Request(Grid grid, List<Layer> layers, int reference, List<Long> times, boolean flat, boolean perSecond, boolean originals,
-                          List<String> leftOut) {}
+                          List<String> leftOut) {
+        public Request {
+            if (layers.isEmpty() || times.isEmpty())
+                throw new IllegalArgumentException("an array needs a layer and a time");
+            if (reference < 0 || reference >= layers.size())
+                throw new IllegalArgumentException("layer " + reference + " of " + layers.size() + " cannot set the times");
+            if (layers.stream().anyMatch(l -> l.frames.isEmpty()))
+                throw new IllegalArgumentException("a layer has no frames");
+        }
+    }
 
-    /** Writes the export into {@code outDir} and returns its manifest. {@code progress} hears 1..n as each movie frame starts. */
+    /**
+     * The angle at Sun centre between two observers, degrees, each taken from Earth's place at its own time:
+     * a Position's longitude is Carrington's, which turns 13 degrees a day, so two frames from Earth hours
+     * apart would otherwise count as two places.
+     */
+    public static double apart(Position a, Position earthA, Position b, Position earthB) {
+        double lonA = a.lon - earthA.lon, latA = a.lat - earthA.lat, lonB = b.lon - earthB.lon, latB = b.lat - earthB.lat;
+        double cos = Math.sin(latA) * Math.sin(latB) + Math.cos(latA) * Math.cos(latB) * Math.cos(lonA - lonB);
+        return Math.toDegrees(Math.acos(Math.clamp(cos, -1, 1)));
+    }
+
+    public static double apart(Position a, Position b) {
+        return apart(a, Sun.getEarth(a.time), b, Sun.getEarth(b.time));
+    }
+
+    /** Bytes held at once for these arrays: every layer's plane, one being replaced, and the frame as it is written. The source images come on top. */
+    static long memory(Grid grid, int layers, boolean flat) {
+        return (long) (4. * grid.width * grid.height * (layers + 1 + (flat ? 1.5 : layers)));
+    }
+
+    private static void checkMemory(Request r) throws IOException {
+        long needed = memory(r.grid, r.layers.size(), r.flat);
+        Runtime rt = Runtime.getRuntime();
+        if (needed > 0.8 * (rt.maxMemory() - rt.totalMemory() + rt.freeMemory()))
+            System.gc(); // what is free counts what nobody has collected yet as taken
+        long free = rt.maxMemory() - rt.totalMemory() + rt.freeMemory();
+        if (needed > 0.8 * free)
+            throw new IOException(String.format(Locale.ROOT, "%d x %d pixels of %d layer%s need about %.1f GB of memory, and Studio has %.1f GB free. Choose a smaller longer side, or fewer layers",
+                    r.grid.width, r.grid.height, r.layers.size(), r.layers.size() == 1 ? "" : "s", needed / 1e9, free / 1e9));
+    }
+
+    /**
+     * Writes the export into {@code outDir} and returns its manifest. {@code progress} hears 1..n as each movie frame starts.
+     * When it fails or is cancelled, the files it had written are taken away again: what is in Exports is finished.
+     */
     public static JSONObject write(Request r, Path outDir, JSONObject session, IntConsumer progress, BooleanSupplier cancelled) throws IOException {
-        Files.createDirectories(outDir);
+        List<Path> written = new ArrayList<>();
+        boolean done = false;
+        try {
+            Files.createDirectories(outDir);
+            checkMemory(r);
+            JSONObject manifest = write(r, outDir, session, progress, cancelled, written);
+            done = true;
+            return manifest;
+        } finally {
+            if (!done)
+                undo(outDir, written);
+        }
+    }
+
+    /** Removes these files, newest first, and then the folders under {@code outDir}, itself included, that are left empty. */
+    private static void undo(Path outDir, List<Path> written) {
+        for (Path p : written.reversed())
+            try {
+                Files.deleteIfExists(p);
+            } catch (IOException e) {
+                Log.warn("Array for Python: left behind " + p, e);
+            }
+        try (Stream<Path> walk = Files.walk(outDir)) {
+            for (Path p : walk.filter(Files::isDirectory).sorted(Comparator.reverseOrder()).toList())
+                if (isEmpty(p))
+                    Files.delete(p);
+        } catch (IOException e) {
+            Log.warn("Array for Python: left behind " + outDir, e);
+        }
+    }
+
+    private static boolean isEmpty(Path folder) throws IOException {
+        try (Stream<Path> in = Files.list(folder)) {
+            return in.findAny().isEmpty();
+        }
+    }
+
+    private static JSONObject write(Request r, Path outDir, JSONObject session, IntConsumer progress, BooleanSupplier cancelled, List<Path> written) throws IOException {
         Grid grid = r.grid;
         int n = r.layers.size();
         JSONArray warnings = new JSONArray(r.leftOut);
         JSONArray frames = new JSONArray();
         Set<String> units = new LinkedHashSet<>();
         Placed[] placed = new Placed[n]; // a slow layer's frame serves several movie frames
+        Set<File> unread = new LinkedHashSet<>();
+        int[] away = new int[n];
+        String why = null;
+        boolean any = false;
         for (int f = 0; f < r.times.size(); f++) {
             if (cancelled.getAsBoolean())
                 throw new IOException("cancelled");
@@ -269,19 +396,42 @@ public final class SkyArray {
                 Frame frame = layer.nearest(milli);
                 if (placed[k] == null || !placed[k].file.equals(frame.file)) {
                     placed[k] = place(layer, frame.file, grid, r.perSecond);
-                    if (placed[k].missing != null)
+                    if (placed[k].missing != null && unread.add(frame.file)) {
                         warnings.put(frame.file.getName() + ": no data in the array (" + placed[k].missing + ")");
+                        why = why == null ? frame.file.getName() + ": " + placed[k].missing : why;
+                    }
                 }
-                units.add(placed[k].unit);
-                entries.put(new JSONObject(placed[k].entry.toMap()).put("offset_seconds", (frame.milli - milli) / 1000.));
+            }
+            // A spacecraft can move away during a movie, so this is asked of every frame and not only when the layers are chosen.
+            Position from = observer(r, placed);
+            Placed[] shown = placed.clone();
+            for (int k = 0; k < n; k++) {
+                Position at = placed[k].observer;
+                double apart = at == null || from == null || at == from ? 0 : apart(from, at);
+                if (apart > MAX_VANTAGE_DEG) {
+                    away[k]++;
+                    shown[k] = blank(placed[k].file, r.layers.get(k), grid, String.format(Locale.ROOT, "seen from %.1f degrees away from the selected layer", apart), at);
+                }
+                any |= shown[k].missing == null;
+                units.add(shown[k].unit);
+                entries.put(new JSONObject(shown[k].entry.toMap()).put("offset_seconds", (r.layers.get(k).nearest(milli).milli - milli) / 1000.));
             }
             String name = String.format(Locale.ROOT, "frame-%04d.fits", f + 1);
-            writeFrame(outDir.resolve(name), r, placed, milli, session);
+            written.add(outDir.resolve(name));
+            written.add(outDir.resolve(layerMap(name)));
+            writeFrame(outDir.resolve(name), r, shown, milli, session);
             JSONObject entry = new JSONObject().put("file", name).put("time", Instant.ofEpochMilli(milli).toString()).put("layers", entries);
             if (r.flat)
                 entry.put("layer_map", layerMap(name));
             frames.put(entry);
         }
+        if (!any) // an export of nothing but NaN would pass for one that worked
+            throw new IOException("none of the frames could be read (" + why + ")");
+        for (int k = 0; k < n; k++)
+            if (away[k] > 0)
+                warnings.put(String.format(Locale.ROOT, "%s: no data in %d of %d frames, where it was seen from more than %.0f degrees away from the selected layer",
+                        r.layers.get(k).id.name(), away[k], r.times.size(), MAX_VANTAGE_DEG));
+        units.remove("");
         if (r.flat && units.size() > 1)
             warnings.put("the flat array mixes layers in different units (" + String.join(", ", units) + "); the -layer file beside each array says which layer each pixel is from");
 
@@ -301,7 +451,8 @@ public final class SkyArray {
                 .put("note", "Physical values resampled to one grid: the plane of the sky in solar radii, north up, first row at the bottom. NaN is no data."
                         + " No colour table, range, filter or RHEF. Measure brightness on the original frames.");
         if (r.originals)
-            manifest.put("originals", writeOriginals(r, outDir, session, cancelled));
+            manifest.put("originals", writeOriginals(r, unread, outDir, session, cancelled, written));
+        written.add(outDir.resolve("manifest.json"));
         Files.writeString(outDir.resolve("manifest.json"), manifest.toString(2), StandardCharsets.UTF_8);
         org.helioviewer.jhv.activity.Activity.event(org.helioviewer.jhv.activity.Activity.Kind.DISK, "export", "wrote an array for Python to " + outDir);
         return manifest;
@@ -329,11 +480,15 @@ public final class SkyArray {
                 entry.put("exptime", v.header().getDoubleValue("EXPTIME"));
             return new Placed(file, data, v.unit(), meta.getViewpoint(), entry, null);
         } catch (IOException | RuntimeException e) { // FitsException is a RuntimeException here; one unreadable frame is a gap in the movie, not the end of the export
-            float[] none = new float[grid.width * grid.height];
-            Arrays.fill(none, Float.NaN);
-            String why = String.valueOf(e.getMessage());
-            return new Placed(file, none, "", null, entry.put("unit", "").put("covered", 0).put("missing", why), why);
+            return blank(file, layer, grid, String.valueOf(e.getMessage()), null);
         }
+    }
+
+    private static Placed blank(File file, Layer layer, Grid grid, String why, @Nullable Position observer) {
+        float[] none = new float[grid.width * grid.height];
+        Arrays.fill(none, Float.NaN);
+        return new Placed(file, none, "", observer, new JSONObject().put("layer", layer.id.name()).put("source", file.getName())
+                .put("unit", "").put("covered", 0).put("missing", why), why);
     }
 
     private static void writeFrame(Path out, Request r, Placed[] placed, long milli, JSONObject session) throws IOException {
@@ -464,17 +619,34 @@ public final class SkyArray {
         return Instant.ofEpochMilli(milli).toString().replace("Z", "");
     }
 
-    /** Each layer's frames that the array was made from, as Send to Python writes them, in originals/n-layer; the folders by layer. */
-    private static JSONArray writeOriginals(Request r, Path outDir, JSONObject session, BooleanSupplier cancelled) throws IOException {
+    /**
+     * Each layer's frames that the array was made from, as Send to Python writes them, in originals/n-layer; the folders by
+     * layer. Files of one name from different places go to further folders, n-layer-2 and on, so that none replaces another.
+     */
+    private static JSONArray writeOriginals(Request r, Set<File> unread, Path outDir, JSONObject session, BooleanSupplier cancelled, List<Path> written) throws IOException {
         JSONArray out = new JSONArray();
         for (int k = 0; k < r.layers.size(); k++) {
-            if (cancelled.getAsBoolean())
-                throw new IOException("cancelled");
             Layer layer = r.layers.get(k);
-            List<File> used = new ArrayList<>(r.times.stream().map(t -> layer.nearest(t).file).distinct().toList());
-            String folder = "originals/" + (k + 1) + "-" + layer.id.name().replaceAll("[^A-Za-z0-9+-]+", "_");
-            FitsExport.export(used, outDir.resolve(folder), session, i -> {}, layer.id, ProcessingRecord.identities());
-            out.put(folder);
+            List<File> left = new ArrayList<>(r.times.stream().map(t -> layer.nearest(t).file).distinct().filter(f -> !unread.contains(f)).toList());
+            String name = "originals/" + (k + 1) + "-" + layer.id.name().replaceAll("[^A-Za-z0-9+-]+", "_");
+            for (int part = 1; !left.isEmpty(); part++) {
+                if (cancelled.getAsBoolean())
+                    throw new IOException("cancelled");
+                Set<String> names = new HashSet<>();
+                List<File> now = left.stream().filter(f -> names.add(FitsExport.outputName(f).toLowerCase(Locale.ROOT))).toList();
+                left.removeAll(now);
+                String folder = part == 1 ? name : name + "-" + part;
+                Path to = outDir.resolve(folder);
+                try {
+                    FitsExport.export(now, to, session, i -> {}, layer.id, ProcessingRecord.identities());
+                } finally {
+                    if (Files.isDirectory(to))
+                        try (Stream<Path> made = Files.list(to)) {
+                            written.addAll(made.toList());
+                        }
+                }
+                out.put(folder);
+            }
         }
         return out;
     }

@@ -3291,8 +3291,10 @@
             "type": "boolean"
           },
           "radius_rsun": {
-            "description": "Half the side of the field, solar radii; giving it means field radius",
-            "type": "number"
+            "maximum": 10000,
+            "description": "Half the side of the field, solar radii; giving it means field radius, which needs it",
+            "type": "number",
+            "exclusiveMinimum": 0
           }
         },
         "required": []

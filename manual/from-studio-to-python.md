@@ -45,7 +45,8 @@ You choose:
   layer gives its nearest frame. The manifest has each one's own time and how far off it is.
 - **Field**: what the view shows, the widest layer, or a square about the Sun. In Helioradial, what the view
   shows means the Crop; in the other projections it means the widest layer.
-- **Longer side**: the size in pixels.
+- **Longer side**: the size in pixels, up to 8192. An array too large for the memory Studio has is refused before
+  anything is written.
 - **Count rate**: on by default. A file in raw counts is divided by its exposure time, so frames of different
   exposure can be compared. Files that are already per second, or in brightness units like PUNCH's, are left
   alone, and so are files that do not name their unit. Only LASCO's camera bias is taken off first.
@@ -68,7 +69,9 @@ frames.
 
 Left out, with the reason in the message and in the manifest: a layer with no FITS files, a map of the solar
 surface, and a layer seen from more than 2 degrees away around the Sun from the selected one, such as STEREO
-beside AIA. Those do not share a plane of the sky.
+beside AIA. Those do not share a plane of the sky. In a movie a spacecraft can pass that limit part of the way;
+its layer is then `NaN` in the frames beyond it. The selected layer has to be switched on. A layer with a
+velocity filter or the noise gate gives the frames under the filter.
 
 A script gets the same with one call:
 

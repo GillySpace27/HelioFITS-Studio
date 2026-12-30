@@ -123,7 +123,8 @@ public final class SkyArrayWindow {
                     mb < 10 ? String.format(Locale.ROOT, "%.1f", mb) : String.valueOf(Math.round(mb)), r.originals() ? " plus the originals" : ""));
             status.setToolTipText(r.leftOut().isEmpty() ? null : "<html>" + String.join("<br>", r.leftOut()) + "</html>");
         } catch (IllegalStateException | IllegalArgumentException e) {
-            status.setText("Select a FITS image layer first");
+            status.setText("Select a FITS image layer that is on");
+            status.setToolTipText(e.getMessage());
         }
     }
 

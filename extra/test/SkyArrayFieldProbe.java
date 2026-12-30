@@ -15,14 +15,14 @@ public final class SkyArrayFieldProbe {
     /** Two observers {@code deg} apart at one time. */
     public static double apart(double deg) {
         Position earth = new Position(new JHVTime(0), 215, 0.3, 0.1);
-        return SkyArrayExport.apart(earth, earth, new Position(new JHVTime(0), 200, 0.3 + Math.toRadians(deg), 0.1), earth);
+        return org.helioviewer.jhv.io.SkyArray.apart(earth, earth, new Position(new JHVTime(0), 200, 0.3 + Math.toRadians(deg), 0.1), earth);
     }
 
     /** Earth now and Earth {@code hours} later. */
     public static double earthLater(double hours) {
         JHVTime t = new JHVTime("2026-03-01T00:00:00"), later = new JHVTime(t.milli + (long) (hours * 3600_000));
         Position a = Sun.getEarth(t), b = Sun.getEarth(later);
-        return SkyArrayExport.apart(a, a, b, b);
+        return org.helioviewer.jhv.io.SkyArray.apart(a, a, b, b);
     }
 
     public static java.nio.file.Path folder(java.nio.file.Path parent, String name) throws java.io.IOException {
