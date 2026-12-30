@@ -83,6 +83,11 @@ public final class EventTimelineLayer extends TimelineLayer implements EventList
     }
 
     @Override
+    public boolean stackable() {
+        return true;
+    }
+
+    @Override
     public void draw(Graphics2D g, Rectangle graphArea, TimeAxis xAxis, Point mousePosition) {
         if (!enabled)
             return;

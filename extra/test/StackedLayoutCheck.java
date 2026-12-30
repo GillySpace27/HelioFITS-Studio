@@ -43,11 +43,64 @@ public final class StackedLayoutCheck {
         @Override public void serialize(JSONObject jo) {}
     }
 
+    // A layer without a y axis (coverage, events, intervals): a panel only when it says stackable
+    private static final class RowLayer extends TimelineLayer {
+        private final boolean stackable;
+
+        RowLayer(boolean _stackable) { stackable = _stackable; }
+
+        @Override public boolean stackable() { return stackable; }
+        @Override public void remove() {}
+        @Override public String getName() { return "row"; }
+        @Override public Color getDataColor() { return null; }
+        @Override public boolean isDownloading() { return false; }
+        @Override public boolean hasData() { return false; }
+        @Override public JPanel getOptionsPanel() { return null; }
+        @Override public boolean isDeletable() { return true; }
+        @Override public void draw(Graphics2D g, Rectangle graphArea, TimeAxis timeAxis, Point mousePosition) {}
+        @Override public YAxis getYAxis() { return null; }
+        @Override public void fetchData(TimeAxis selectedAxis) {}
+        @Override public void serialize(JSONObject jo) {}
+    }
+
+    private static void rowLayerChecks() {
+        GraphGeometry g = new GraphGeometry();
+        g.setSize(800, 600);
+        g.setStacked(true);
+        Layer a = new Layer(), c = new Layer();
+        RowLayer row = new RowLayer(true), plain = new RowLayer(false);
+        g.layout(List.of(a, row, plain, c));
+        Rectangle strip = g.rowStrip(row);
+        expect("a stackable row layer gets a panel in stacked mode", strip != null);
+        expect("a layer that does not ask gets none", g.rowStrip(plain) == null);
+        expect("three panels in all: time series, row, time series", g.stripAreas().size() == 3);
+        int ha = g.getLayerLayouts().get(0).area().height;
+        expect("every active layer gets the same share by default", strip != null && Math.abs(strip.height - ha) <= 3
+                && Math.abs(g.getLayerLayouts().get(1).area().height - ha) <= 3);
+        expect("the row panel sits between the two series panels", strip != null
+                && g.getLayerLayouts().get(0).area().y < strip.y && strip.y < g.getLayerLayouts().get(1).area().y);
+
+        int gap = g.stripAreas().get(0).y + g.stripAreas().get(0).height + 2;
+        int sep = g.separatorAt(new Point(g.area().x + 5, gap));
+        expect("the gap above the row panel can be grabbed", sep == 0);
+        g.resizeStrips(sep, 20);
+        g.layout(List.of(a, row, plain, c));
+        expect("dragging it resizes the row panel", g.rowStrip(row).height < strip.height);
+        g.equalizeStrips();
+        g.layout(List.of(a, row, plain, c));
+        expect("equalize resets it too", Math.abs(g.rowStrip(row).height - ha) <= 3);
+
+        g.setStacked(false);
+        g.layout(List.of(a, row, plain, c));
+        expect("overlaid mode gives it no panel", g.rowStrip(row) == null);
+    }
+
     private static int h(GraphGeometry g, int i) {
         return g.getLayerLayouts().get(i).area().height;
     }
 
     public static void main(String[] args) {
+        rowLayerChecks();
         GraphGeometry g = new GraphGeometry();
         g.setSize(800, 600);
         g.setStacked(true);
