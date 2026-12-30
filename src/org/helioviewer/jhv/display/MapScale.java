@@ -21,6 +21,15 @@ public interface MapScale {
     }
 
     /**
+     * {@link #warpLimb} as the warp shaders take it. 0 has them work out 1 / outerRadius
+     * themselves, in single precision, which is what JHelioviewer's shader does: the double
+     * rounded to a float can differ from that in its last bit.
+     */
+    default float shaderLimb() {
+        return (float) warpLimb();
+    }
+
+    /**
      * The radial extent this scale normalizes over, in solar radii.
      *
      * <p>Everything that warps must agree on this number: the imagery mesh takes it from the
@@ -138,19 +147,27 @@ public interface MapScale {
         // Captured at construction, not read per call: one scale is one mapping, and a scale
         // that consulted the live exponent could answer two different things within a frame.
         private final double lambda;
+        private final boolean trueLimb; // the limb is 1 / radialSize by choice (Display.isJhvScale)
 
         BoxCoxRadialScale(double _radialSize, double _lambda) {
-            this(_radialSize, _lambda, autoLimb(_radialSize, _lambda));
+            this(_radialSize, _lambda, autoLimb(_radialSize, _lambda), Display.isJhvScale());
         }
 
         // An explicit limb: a cropped view keeps the limb of the field it was cut from.
         BoxCoxRadialScale(double _radialSize, double _lambda, double _limb) {
+            this(_radialSize, _lambda, _limb, false);
+        }
+
+        private BoxCoxRadialScale(double _radialSize, double _lambda, double _limb, boolean _trueLimb) {
             radialSize = _radialSize;
             lambda = _lambda;
             limb = _limb;
+            trueLimb = _trueLimb;
         }
 
         private static double autoLimb(double _radialSize, double _lambda) {
+            if (Display.isJhvScale())
+                return 1 / _radialSize; // JHelioviewer's anchor, whatever the exponent
             // The limb's screen position. This restores the original origin-anchored warp: the
             // full radial axis is normalized by warp(R), so the limb sits at
             // warp(1)/warp(R) = 1/(1 + boxcox(R, lambda)) and the disk's share GROWS as lambda
@@ -179,6 +196,11 @@ public interface MapScale {
         @Override
         public double warpLimb() {
             return limb;
+        }
+
+        @Override
+        public float shaderLimb() {
+            return trueLimb ? 0 : (float) limb;
         }
 
         @Override

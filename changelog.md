@@ -6,6 +6,7 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 ## HelioFITS Studio 0.9.5 (unreleased)
 
 ### New
+- Helioradial: a JHelioviewer scale switch in the Projection palette (viewSet's jhv_scale) draws the disk at its true size and runs the field to the corner of the widest layer, so each radius sits where JHelioviewer's warp projections put it. With a wide field such as PUNCH the disk becomes very small, and the palette says so. Off as shipped. [docs: docs/commands.md]
 - Linux: a package for ARM64 (aarch64) machines, HFStudio-<version>-linux-arm64.tar.gz, with its own Java like the others. It is checked on an ARM machine without a graphics card and has not been used on a desktop yet. [docs: README.md]
 - The user manual has a page for going on in Python, From Studio to Python: which layers can be sent, what is in the files, how they differ from the picture, and `pyheliofits`, the package on PyPI that drives Studio from a script. The README and the Send to Python help point to it. [docs: manual/from-studio-to-python.md]
 - Send to Python on a LASCO layer shown without its background also writes the background taken off each frame, in DN per second, to a `backgrounds` folder. The exported frames are unchanged and still have it; the code on the clipboard makes both, under two names, and the message says the files will not look like the picture. [docs: manual/from-studio-to-python.md]

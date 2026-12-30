@@ -43,7 +43,7 @@ public final class GLSLWarp {
      * different radius from the picture.
      */
     public static void enable(MapScale scale) {
-        upload((float) scale.warpLambda(), (float) scale.warpLimb(), (float) scale.warpOuterRadius(), 1);
+        upload((float) scale.warpLambda(), scale.shaderLimb(), (float) scale.warpOuterRadius(), 1);
     }
 
     /** Pass overlay geometry through untouched. */
