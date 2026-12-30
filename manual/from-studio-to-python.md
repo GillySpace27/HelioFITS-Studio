@@ -53,7 +53,8 @@ You choose:
 - **Original frames**: on by default. The frames the array was made from are written too, as
   {menuselection}`Layers --> Send to Python` writes them.
 
-The grid is the plane of the sky through Sun centre, in solar radii, with solar north up. Each image is
+The grid is the plane of the sky through Sun centre, in solar radii, with solar north up. It is the same for every
+frame of a movie, so with Track (Pin) on, the field is the one on screen when you export and does not follow. Each image is
 placed by its own header and its own distance from the Sun, as in Studio's Helioradial and HPC views, so the
 limb lines up between an image from L1 and one from Earth. The file's header describes the same grid in
 helioprojective coordinates, from the selected layer's observer, and sunpy opens a flat array as a map.
