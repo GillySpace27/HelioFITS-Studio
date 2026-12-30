@@ -1,6 +1,7 @@
 package org.helioviewer.jhv.view.uri;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.Buffer;
 import java.util.Arrays;
 import java.util.List;
@@ -83,7 +84,7 @@ public final class FITSImage {
         return readData(file, plane, subtractBackground, background, "");
     }
 
-    static FITSData readData(File file, int plane, boolean subtractBackground, LascoBackground.Choice background, String derived) throws Exception {
+    static FITSData readData(File file, int plane, boolean subtractBackground, LascoBackground.Choice background, String derived) throws IOException {
         org.helioviewer.jhv.activity.Activity.event(org.helioviewer.jhv.activity.Activity.Kind.DISK, "fits", "read " + file.getName() + " plane " + plane);
         try (Fits f = new Fits(file)) {
             BasicHDU<?> hdu = findHDU(f);
@@ -98,7 +99,7 @@ public final class FITSImage {
             double bzero = header.getDoubleValue(Standard.BZERO, 0);
             double bscale = header.getDoubleValue(Standard.BSCALE, 1);
             if (!(pixels instanceof byte[]) && (!Double.isFinite(bzero) || !Double.isFinite(bscale)))
-                throw new Exception("Invalid FITS BZERO/BSCALE");
+                throw new IOException("Invalid FITS BZERO/BSCALE");
 
             int[] polar = ImageProcessingSettings.OPB.equals(derived) ? polarPlanes(header) : null;
             if (polar != null) {
@@ -160,10 +161,10 @@ public final class FITSImage {
                 }
             }
 
-            // Any other FITS frame can have a background of the user's own file or dated pair taken off,
-            // in the frame's physical values. Only an explicit local choice does anything here: the
-            // default is the NRL choice, which means nothing for a frame that is not LASCO.
-            if (request == null && subtractBackground && !(pixels instanceof byte[]) && background.mode().local() && !background.fileA().isEmpty()) {
+            // Any other FITS frame can have a background of the user's own file or dated pair, one built
+            // from the movie, or its archive's taken off, in the frame's physical values. Only an explicit
+            // choice does anything here: the default is LASCO's, which means nothing for another frame.
+            if (request == null && subtractBackground && !(pixels instanceof byte[]) && (background.mode() == LascoBackground.Mode.ARCHIVE || background.mode().local() && !background.fileA().isEmpty())) {
                 try {
                     LascoBackground.Result result = FrameBackground.resolve(header, axes[1], axes[0], background);
                     pixels = subtractPlain(pixels, axes[0] * axes[1], hasBlank, blank, bzero, bscale, result.perSecond());
@@ -172,6 +173,8 @@ public final class FITSImage {
                     bscale = 1;
                     subtracted = true;
                     note = result.note();
+                } catch (LascoBackground.Unavailable e) {
+                    provisional = true; // as for LASCO above
                 } catch (LascoBackground.Refused e) {
                     note = e.getMessage(); // shown as served; the cache key changes with the choice
                 }
@@ -216,7 +219,7 @@ public final class FITSImage {
         float[] out = new float[count];
         for (int i = 0; i < count; i++) {
             double raw = rawAt(pixels, i);
-            if (Double.isNaN(raw) || (hasBlank && raw == blank)) {
+            if (Double.isNaN(raw) || (hasBlank && raw == blank) || Float.isNaN(background[i])) {
                 out[i] = BAD_PIXEL;
                 continue;
             }
@@ -270,7 +273,7 @@ public final class FITSImage {
         return planeNames.contains("Polar_pB") && planeNames.contains("Polar_pBp");
     }
 
-    private static BasicHDU<?> findHDU(Fits fits) throws Exception {
+    private static BasicHDU<?> findHDU(Fits fits) throws IOException {
         BasicHDU<?>[] hdus = fits.read();
         // this is cumbersome
         for (BasicHDU<?> hdu : hdus) {
@@ -283,10 +286,10 @@ public final class FITSImage {
                 return ihdu;
             }
         }
-        throw new Exception("No image found");
+        throw new IOException("No image found");
     }
 
-    private static Header imageHeader(BasicHDU<?> hdu) throws Exception {
+    private static Header imageHeader(BasicHDU<?> hdu) throws IOException {
         if (hdu instanceof CompressedImageHDU chdu) {
             return chdu.getImageHeader();
         } else {
@@ -301,12 +304,12 @@ public final class FITSImage {
      * PTM and CTM are 4096 x 4096 x 3, the B / pB / pBp triplet, and the refusal arrived two
      * milliseconds after the file was opened.
      */
-    private static int[] imageAxes(Header header) throws Exception {
+    private static int[] imageAxes(Header header) throws IOException {
         if (header.getIntValue("NAXIS", 0) < 2)
-            throw new Exception("Not a FITS image: fewer than two axes");
+            throw new IOException("Not a FITS image: fewer than two axes");
         int[] axes = {header.getIntValue("NAXIS2", 0), header.getIntValue("NAXIS1", 0)};
         if (axes[0] <= 0 || axes[1] <= 0)
-            throw new Exception("Unusable FITS image size: NAXIS1 x NAXIS2 = " + axes[1] + " x " + axes[0]);
+            throw new IOException("Unusable FITS image size: NAXIS1 x NAXIS2 = " + axes[1] + " x " + axes[0]);
         return axes;
     }
 
@@ -338,7 +341,7 @@ public final class FITSImage {
     }
 
     @SuppressWarnings("deprecation")
-    private static Object readFlatPixels(BasicHDU<?> hdu, int[] axes, int plane) throws Exception {
+    private static Object readFlatPixels(BasicHDU<?> hdu, int[] axes, int plane) throws IOException {
         int count = axes[0] * axes[1];
         if (hdu instanceof CompressedImageHDU chdu) {
             // A compressed cube decompresses whole and flat, plane-major, so the requested plane is
@@ -354,10 +357,10 @@ public final class FITSImage {
             // tile of a three-axis cube. Deeper uncompressed cubes are rejected rather than
             // guessed at; no instrument in hand writes one.
             if (nAxis > 3)
-                throw new Exception("Uncompressed FITS cubes deeper than three axes are not supported (NAXIS = " + nAxis + ')');
+                throw new IOException("Uncompressed FITS cubes deeper than three axes are not supported (NAXIS = " + nAxis + ')');
             return ihdu.getData().getTiler().getTile(new int[]{plane, 0, 0}, new int[]{1, axes[0], axes[1]});
         } else {
-            throw new Exception("Unsupported FITS HDU: " + hdu.getClass().getSimpleName());
+            throw new IOException("Unsupported FITS HDU: " + hdu.getClass().getSimpleName());
         }
     }
 
@@ -425,7 +428,7 @@ public final class FITSImage {
         }
     }
 
-    private static Object slice(Object all, int from, int count) throws Exception {
+    private static Object slice(Object all, int from, int count) throws IOException {
         return switch (all) {
             case byte[] p -> Arrays.copyOfRange(p, from, from + count);
             case short[] p -> Arrays.copyOfRange(p, from, from + count);
@@ -433,13 +436,13 @@ public final class FITSImage {
             case long[] p -> Arrays.copyOfRange(p, from, from + count);
             case float[] p -> Arrays.copyOfRange(p, from, from + count);
             case double[] p -> Arrays.copyOfRange(p, from, from + count);
-            default -> throw new Exception("Unsupported FITS pixel type: " + all.getClass().getSimpleName());
+            default -> throw new IOException("Unsupported FITS pixel type: " + all.getClass().getSimpleName());
         };
     }
 
-    private static Object unwrapPixelBuffer(Buffer buffer, int expectedPixels) throws Exception {
+    private static Object unwrapPixelBuffer(Buffer buffer, int expectedPixels) throws IOException {
         if (!buffer.hasArray() || buffer.arrayOffset() != 0 || buffer.position() != 0 || buffer.remaining() < expectedPixels) {
-            throw new Exception("Unsupported compressed FITS pixel buffer: " + buffer.getClass().getSimpleName());
+            throw new IOException("Unsupported compressed FITS pixel buffer: " + buffer.getClass().getSimpleName());
         }
         return buffer.array();
     }

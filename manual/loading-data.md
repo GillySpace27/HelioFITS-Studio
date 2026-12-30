@@ -18,7 +18,8 @@ short step can be thinned before it costs you a large download.
 
 The HV (JPEG 2000) tab streams Helioviewer's browse images. They are fast, but they are 8-bit, and
 no stretch can recover levels they never carried; that is where the terracing in a heavily filtered
-layer comes from. When the faint structure matters, load FITS:
+layer comes from. When the faint structure matters, or you mean to go on in Python
+({doc}`from-studio-to-python`), load FITS:
 
 - **VSO (FITS)** queries the Virtual Solar Observatory for the calibrated FITS behind most missions
   (LASCO, EIT, AIA, HMI, SECCHI, XRT, EIS) at full bit depth, plus GOES SUVI and AIA channel by
@@ -75,6 +76,14 @@ monthly minimum images, interpolates the two that bracket each frame, and subtra
 anything is normalised, so the frames of a movie share one photometric footing. A LASCO layer's
 **Background** section, between Display and Intensity, turns the subtraction on and off, chooses the
 background under **Source**, and **Show as layer** adds the background itself as a layer of its own.
+
+## A background of your own choosing
+
+Every FITS layer has the same **Background** section. **Source** offers what fits the layer: NRL's
+monthly images (LASCO, and raw STEREO COR1 and COR2), your own FITS file or a dated pair, or a
+background built from the movie itself. **Build from this movie...** asks for a method: a percentile,
+the minimum, the k-th lowest, the median, a mean with outliers dropped, the stretch where each pixel
+changed least, or principal components. The result is a visualization, not a calibrated radiance.
 
 ## Synoptic maps
 

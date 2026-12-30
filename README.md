@@ -40,6 +40,10 @@ The full record, including the JHelioviewer changes merged here, is in [changelo
 
 Every archive, catalog and file format the application can load is listed in [docs/data-sources.md](docs/data-sources.md), so you can check that your data is covered before installing.
 
+## Continuing in Python
+
+Layers > Send to Python writes a FITS layer's frames as science FITS and puts code on the clipboard that opens them all with [sunpy](https://sunpy.org). Layers > Array for Python puts every layer on one sky grid as a single array for matplotlib. To drive Studio itself from a script or notebook, install our Python package, [`pyheliofits`](https://pypi.org/project/pyheliofits/) (`python3 -m pip install pyheliofits`), and turn on Settings > General > Local API. The manual's page [From Studio to Python](manual/from-studio-to-python.md) covers both, and says how the exported files differ from the picture on screen.
+
 ## Installing
 
 Every package on the [Releases page](https://github.com/GillySpace27/HelioFITS-Studio/releases) carries its own Java runtime, so there is nothing else to install. The downloads are named HFStudio, the application's short technical name.
@@ -48,11 +52,11 @@ Every package on the [Releases page](https://github.com/GillySpace27/HelioFITS-S
 - **Intel Mac:** the same, with `HFStudio-<version>-intel.dmg`, also signed and notarized.
 - **Homebrew (Mac):** `brew tap GillySpace27/tap` once, then `brew install hfstudio` (one line: `brew install --cask GillySpace27/tap/hfstudio`), and `brew upgrade --cask hfstudio` to update (the old name `heliofits-studio` still works). If a newer Homebrew refuses the tap as untrusted, run `brew trust gillyspace27/tap` first (Studio's own updater leaves a brew install to brew). Needs macOS 14 or later.
 - **Windows:** right-click `HFStudio-<version>-windows.zip`, choose *Extract All* (it will not start from inside the zip), and run `HFStudio\HFStudio.exe` from the folder it makes. There is no installer and no administrator rights are needed: the app writes only to your own folders. The zip is code-signed, but SmartScreen is slow to learn a new publisher, so Windows may still warn that it protected your PC; choose *More info*, then *Run anyway*.
-- **Linux:** unpack `HFStudio-<version>-linux.tar.gz` anywhere and run `HFStudio/bin/HFStudio`. This package is **x86_64 only** (64-bit Intel and AMD). On an ARM64 (aarch64) Linux machine, such as Ubuntu on an ARM server or a Raspberry Pi, the launcher stops with "Exec format error"; an ARM64 package is planned. It needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later): the bundled JPEG 2000 decoder does not load on older systems.
+- **Linux:** unpack `HFStudio-<version>-linux.tar.gz` anywhere and run `HFStudio/bin/HFStudio`. This package is for 64-bit Intel and AMD (x86_64). On an ARM64 (aarch64) machine, such as Ubuntu in a virtual machine on an Apple Silicon Mac, take `HFStudio-<version>-linux-arm64.tar.gz` instead (from 0.9.5 on); the x86_64 one stops there with "Exec format error". Both need glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later): the bundled JPEG 2000 decoder does not load on older systems.
 
 The Intel Mac and Linux packages pass our automated checks but have not yet been used on real machines, and the Windows package only by a few people, so we would especially like to hear how they go.
 
-For anything else, the cross-platform `HFStudio-<version>.zip` runs wherever Java 25 or newer is installed (for example Temurin 25 from [adoptium.net](https://adoptium.net), or `brew install openjdk@25`): start `run.command` on macOS, `run.sh` on Linux or `run.bat` on Windows. On Windows the zip's JPEG 2000 decoder also needs Microsoft's Visual C++ runtime, which most machines already have.
+For anything else, the cross-platform `HFStudio-<version>.zip` runs wherever Java 25 or newer is installed (for example Temurin 25 from [adoptium.net](https://adoptium.net), or `brew install openjdk@25`): start `run.command` on macOS, `run.sh` on Linux or `run.bat` on Windows. It has no libraries for ARM64 Linux, so use the package above there. On Windows the zip's JPEG 2000 decoder also needs Microsoft's Visual C++ runtime, which most machines already have.
 
 ## Coming from JHelioviewer
 

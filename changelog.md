@@ -5,9 +5,32 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 
 ## HelioFITS Studio 0.9.5 (unreleased)
 
+### New
+- Helioviewer (JPEG 2000) frames are kept once per computer and shared by every Studio on it, whatever its version, also while several are open. A session or an export record opens from disk in another build, and one opened before opens without a network. [docs: docs/storage-folders.md#one-store-for-helioviewer-frames-jpeg-2000]
+- Those frames no longer expire after a week or past 8 GB. The Cache Manager has a tab that shows them and deletes them, and Settings > Storage can keep them on another drive. Frames saved by earlier versions are brought in at launch; the old cache stays as it was. [docs: docs/storage-folders.md#one-store-for-helioviewer-frames-jpeg-2000]
+- A Simplified interface, View > Simplified Interface: the least-used controls are tucked away, never more than three clicks from the opening window. Menu items go to Advanced at the foot of the same menu, toolbar buttons to More, and panels and settings behind a "+ N more" row. A control that is not at its usual setting always stays on screen. The footer says which interface this is, and a click there changes it. An installation that already has settings stays as it was; a new one starts Simplified. [docs: docs/interface-modes.md]
+- Beta features: unfinished features are hidden until Help > Show Beta Features is on. They then show in their own place marked "(beta)", and a Beta menu before Help lists them. The list so far: the whole-movie filters (radial and angular velocity, noise gate, temporal statistic), which earlier versions showed to everyone; the Pixels row of a layer's options (block mean or nearest sample, block size, Footprint), with layers still drawn by block mean and Footprint; Time-Height Map and Measure Region (Layers menu); Skip This Frame and Restore Skipped Frames (Movie menu); measuring a CME's front; and the JHelioviewer scale. A layer that uses a whole-movie filter, or another pixel setting, keeps showing it, and Restore Skipped Frames shows while any frame is skipped. [docs: docs/interface-modes.md]
+- Helioradial: a JHelioviewer scale switch in the Projection palette (viewSet's jhv_scale) draws the disk at its true size and runs the field to the corner of the widest layer, so each radius sits where JHelioviewer's warp projections put it. With a wide field such as PUNCH the disk becomes very small, and the palette says so. Off as shipped. [docs: docs/commands.md]
+- Linux: a package for ARM64 (aarch64) machines, HFStudio-<version>-linux-arm64.tar.gz, with its own Java like the others. It is checked on an ARM machine without a graphics card and has not been used on a desktop yet. [docs: README.md]
+- The user manual has a page for going on in Python, From Studio to Python: which layers can be sent, what is in the files, how they differ from the picture, and `pyheliofits`, the package on PyPI that drives Studio from a script. The README and the Send to Python help point to it. [docs: manual/from-studio-to-python.md]
+- Send to Python on a LASCO layer shown without its background also writes the background taken off each frame, in DN per second, to a `backgrounds` folder. The exported frames are unchanged and still have it; the code on the clipboard makes both, under two names, and the message says the files will not look like the picture. [docs: manual/from-studio-to-python.md]
+- Track CME and Track Comet have a third way to follow a target, Track (Pin): the view moves with it at a fixed zoom, with no warp, so it stays where you framed it on screen and in exports while it evolves. Warp and Crop are unchanged. [docs: manual/views.md]
+- Layers > Array for Python writes every image layer that is on as one array on one sky grid, a FITS file per frame, with matplotlib code on the clipboard: layers x rows x columns, or one flat array. The grid is the plane of the sky in solar radii, so images from Earth and from L1 line up. Raw counts are divided by the exposure time (this can be turned off); other units stay as they are. The original frames are written beside it. Scripts have it as `skyArray`. [docs: manual/from-studio-to-python.md]
+
+- Background, "Build from this movie...": choose how the background is isolated: a percentile, the minimum, the k-th lowest, the median, a mean with outliers dropped, the stretch where each pixel changed least, or principal components. It now works on LASCO as well. Scripts can do the same with `layerBackground`. [docs: docs/punch-background.md]
+- A background pair of your own is blended by the time Studio shows each frame at: DATE-AVG when the file has one, else DATE-OBS. Integer pixels the file marks as missing (BLANK) no longer count as values in a background. [docs: docs/punch-background.md]
+- Raw STEREO COR1 and COR2 layers can take off NRL's monthly background images, scaled to each frame: Background, Source, "Downloaded: monthly". [docs: docs/punch-background.md]
+
+### Changes
+- The code Send to Python puts on the clipboard opens every frame of a movie, in time order and one at a time, not the first alone. manifest.json lists the frames in time order and gives each its time. [docs: manual/from-studio-to-python.md]
+- Send to Python on a JPEG 2000 layer says what to do instead: press the layer's FITS button, or load the data from VSO (FITS), Direct (FITS) or Local FITS Library. [docs: manual/from-studio-to-python.md]
+
 ### Fixed
+- A sidebar section folded and opened again within a second no longer keeps the blink's highlight on its header. [docs: none]
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer. [docs: none]
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror. [docs: none]
+- VSO layers: when the archive answers with an error, Studio says so instead of "No data in range". When there really are no files, the message names the camera, the channel and the dates it asked for. [docs: none]
+- Identify, comets in the movie's field: JPL is no longer asked over and over while a movie loads. The search waits until the movie has a time range, and after a failure it waits before asking about another one. [docs: none]
 
 ## HelioFITS Studio 0.9.4 (pre-release, 2026-11-26)
 

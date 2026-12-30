@@ -45,7 +45,11 @@ Exports, Logs, Templates, Models, `storage.properties`) follows. If the environm
 install's settings is skipped, so the debug folder starts empty. The launcher passes it with
 `open --env`, and `Session.restart` inherits the environment. Delete the folder to start from nothing.
 
-Not covered by `HFS_HOME`: the FITS library (HelioFITS Core's own store, chosen under Choose Folder...)
+Not covered by `HFS_HOME`, on purpose: the Helioviewer (JPEG 2000) frames, which every Studio on the computer
+shares in `~/HFStudio/JPEG2000` (`docs/storage-folders.md`), so what the release downloaded is there for the debug build
+and the reverse. `HFS_DATA` names another folder; the build's own smoke launch uses a throwaway one.
+
+Also not covered: the FITS library (HelioFITS Core's own store, chosen under Choose Folder...)
 and anything the user points Settings > Storage at. A debug build that is given the same library as the real
 one will read and write it; give it its own in Settings if that matters.
 

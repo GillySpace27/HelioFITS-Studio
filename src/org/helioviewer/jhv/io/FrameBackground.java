@@ -43,9 +43,12 @@ public final class FrameBackground {
      * @param frame the frame's header, for its date and BUNIT
      * @return the values in FITS row order and a note (or null) for the Background section
      * @throws LascoBackground.Refused with a reason when the file cannot be used
+     * @throws LascoBackground.Unavailable when an archive's background cannot be fetched right now
      */
     public static LascoBackground.Result resolve(Header frame, int width, int height, LascoBackground.Choice choice) {
         String bunit = text(frame, "BUNIT");
+        if (choice.mode() == LascoBackground.Mode.ARCHIVE)
+            return StereoBackground.resolve(frame, width, height);
         if (choice.mode() == LascoBackground.Mode.MOVIE_SERIES)
             return series(frame, width, height, choice.fileA(), bunit);
         if (choice.mode() == LascoBackground.Mode.LOCAL_FILE) {
@@ -70,20 +73,15 @@ public final class FrameBackground {
 
     private static LascoBackground.Result series(Header frame, int width, int height, String manifest, String bunit) {
         MovieBackground.Series s = MovieBackground.readManifest(manifest);
-        long t = LocalBackground.date(frame);
-        int after = 0;
-        while (after < s.milli().length && s.milli()[after] < t)
-            after++;
-        int before = Math.max(0, after - 1);
-        after = Math.min(after, s.milli().length - 1);
-        Loaded a = load(s.file(before).getPath(), width, height), b = load(s.file(after).getPath(), width, height);
-        double w = before == after ? 0 : LascoBackground.weight(s.milli()[before], s.milli()[after], t);
-        String unit = unitNote(bunit, a);
-        return new LascoBackground.Result(before == after ? a.values() : LascoBackground.mix(a.values(), b.values(), w), unit);
+        float[] values = s.at(LocalBackground.date(frame), file -> load(file.getPath(), width, height).values());
+        String unit = unitNote(bunit, load(s.file(0).getPath(), width, height));
+        return new LascoBackground.Result(values, s.note() == null ? unit : unit == null ? s.note() : s.note() + ". " + unit);
     }
 
     /** "name", or "earlier and later" for a pair, for the status row. */
     public static String describe(LascoBackground.Choice choice) {
+        if (choice.mode() == LascoBackground.Mode.ARCHIVE)
+            return "the archive's monthly background";
         if (choice.mode() != LascoBackground.Mode.LOCAL_PAIR)
             return new File(choice.fileA()).getName();
         return new File(choice.fileA()).getName() + " and " + new File(choice.fileB()).getName();
@@ -124,9 +122,13 @@ public final class FrameBackground {
      * Which image of the file a background is made from: a cube's plane (feedback #39: a PUNCH PTM
      * cube is 4096 x 4096 x 3) or, with {@code opB}, the polarized brightness built from its two
      * polarized planes, the same channel the layer shows. {@link #PLAIN} is plane 0, for a file that
-     * is one image.
+     * is one image. {@code perSecond} is LASCO's: DN per second with the bias off ({@link LocalBackground}).
      */
-    public record Channel(int plane, boolean opB) {
+    public record Channel(int plane, boolean opB, boolean perSecond) {
+        public Channel(int plane, boolean opB) {
+            this(plane, opB, false);
+        }
+
         public static final Channel PLAIN = new Channel(0, false);
     }
 
@@ -135,6 +137,10 @@ public final class FrameBackground {
     }
 
     static Loaded read(File file, Channel channel) {
+        if (channel.perSecond()) {
+            LocalBackground.Loaded a = LocalBackground.read(file);
+            return new Loaded(a.perSecond(), a.width(), a.height(), a.milli(), "DN/s");
+        }
         try (Fits fits = new Fits(file)) {
             for (BasicHDU<?> hdu : fits.read()) {
                 ImageHDU image = hdu instanceof CompressedImageHDU c ? c.asImageHDU()
@@ -186,7 +192,10 @@ public final class FrameBackground {
                 return null;
             kernel = outer[i];
         }
-        return LascoBackground.flatten(kernel, pixels, bzero, bscale, 0, 1);
+        float[] flat = LascoBackground.flatten(kernel, pixels, bzero, bscale, 0, 1);
+        if (flat != null)
+            LascoBackground.blankToNaN(kernel, image.getHeader(), flat);
+        return flat;
     }
 
     private static String text(Header h, String key) {

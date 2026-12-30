@@ -112,7 +112,7 @@ public final class GlobalPreferences {
 
     /** Prefixes and exact keys that may travel. Order does not matter. */
     private static final String[] ALLOW_PREFIX = {
-            "display.", "ui.", "keys.", "canvasKeys.", "identify.", "load.", "study.", "video.", "activity.", "playback.",
+            "display.", "ui.", "keys.", "canvasKeys.", "cme.", "identify.", "load.", "study.", "video.", "activity.", "playback.",
             "player.", "plugins.", "export.", "preferences.", "presentation.keep", "api.glow", "record."};
     private static final java.util.Set<String> ALLOW_EXACT = java.util.Set.of(
             "dataSources.defaultServer", "startup.sampHub", "startup.mode", "startup.welcome", "startup.welcomeSeen", "startup.welcomeVersion",

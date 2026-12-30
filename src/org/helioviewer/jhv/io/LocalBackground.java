@@ -74,9 +74,17 @@ public final class LocalBackground {
         return new LascoBackground.Result(LascoBackground.mix(first.perSecond(), second.perSecond(), w), note);
     }
 
+    /** A set built from the movie's own frames, which holds DN per second like every other LASCO background. */
+    static LascoBackground.Result series(LascoBackground.Request frame, String manifest) {
+        if (manifest.isEmpty())
+            throw new LascoBackground.Refused("No background built yet");
+        MovieBackground.Series s = MovieBackground.readManifest(manifest);
+        return new LascoBackground.Result(s.at(frame.milli(), file -> load(file.getPath(), frame).perSecond()), s.note());
+    }
+
     /** "name" or "earlier and later, weighted n% toward the later", for the Preview caption. */
     static String describe(LascoBackground.Request frame, LascoBackground.Choice choice) {
-        if (choice.mode() == LascoBackground.Mode.LOCAL_FILE)
+        if (choice.mode() != LascoBackground.Mode.LOCAL_PAIR)
             return new File(choice.fileA()).getName();
         Loaded a = load(choice.fileA(), frame);
         Loaded b = load(choice.fileB(), frame);
@@ -140,7 +148,7 @@ public final class LocalBackground {
         return loaded;
     }
 
-    private static Loaded read(File file) {
+    static Loaded read(File file) {
         try (Fits fits = new Fits(file)) {
             for (BasicHDU<?> hdu : fits.read()) {
                 ImageHDU image = hdu instanceof CompressedImageHDU c ? c.asImageHDU()
@@ -160,6 +168,7 @@ public final class LocalBackground {
                         h.getDoubleValue("BZERO", 0), h.getDoubleValue("BSCALE", 1), h.getDoubleValue("OFFSET", 0), exposure);
                 if (data == null)
                     throw new LascoBackground.Refused(file.getName() + " has a pixel type that cannot be read");
+                LascoBackground.blankToNaN(image.getKernel(), h, data);
                 return new Loaded(data, width, height, date(h), text(h, "DETECTOR"), text(h, "FILTER"), text(h, "POLAR"),
                         LascoBackground.roll(h));
             }
@@ -174,22 +183,27 @@ public final class LocalBackground {
         return v == null ? "" : v.trim();
     }
 
-    /** DATE-OBS, with LASCO's separate TIME-OBS when the date has no time of its own; 0 when absent or unreadable. */
+    /**
+     * The time Studio shows a frame at (FitsMetaData.retrieveTime): DATE-AVG when there is one, else the
+     * start, with LASCO's separate TIME-OBS when the date has no time of its own; 0 when absent or unreadable.
+     */
     static long date(Header h) {
-        String date = h.getStringValue("DATE-OBS");
-        if (date == null || date.isBlank())
-            return 0;
-        String d = date.trim().replace('/', '-');
-        String time = h.getStringValue("TIME-OBS");
-        if (!d.contains("T") && time != null && !time.isBlank()) {
-            String hms = time.trim();
-            d = d + 'T' + (hms.length() > 8 ? hms.substring(0, 8) : hms);
+        for (String key : new String[]{"DATE-AVG", "DATE_AVG", "DATE_OBS", "DATE-OBS"}) {
+            String d = text(h, key).replace('/', '-');
+            if (d.isEmpty())
+                continue;
+            if (d.endsWith("Z"))
+                d = d.substring(0, d.length() - 1);
+            String hms = text(h, "TIME_OBS").isEmpty() ? text(h, "TIME-OBS") : text(h, "TIME_OBS");
+            if (!d.contains("T") && !hms.isEmpty())
+                d = d + 'T' + (hms.length() > 8 ? hms.substring(0, 8) : hms);
+            try {
+                return TimeUtils.parse(d);
+            } catch (RuntimeException e) {
+                // unreadable: the next card may do
+            }
         }
-        try {
-            return TimeUtils.parse(d);
-        } catch (RuntimeException e) {
-            return 0;
-        }
+        return 0;
     }
 
     private LocalBackground() {

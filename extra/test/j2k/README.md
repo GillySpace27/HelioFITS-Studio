@@ -22,8 +22,8 @@ The default suite is offline and needs no native library:
   No external network or native library is needed.
 - Cache serializer: round trips of every databin record component, empty streams, large identifiers, direct/read-only
   buffers, unchanged input positions, and rejection of truncated or invalid entries.
-- Cache: failure to obtain the persistence lock leaves caching disabled without repeated logging.
-  This replaces the older standalone cache test, updating its retired cache directory name.
+- Cache: frames are saved, read and cleared in the shared store while an older release's cache is locked.
+  `JPIPStoreCheck`, `JPIPImportCheck` and `JpipReopenCheck` in `extra/test` cover the rest.
 
 To also retrieve from ROB using the actual JPIP socket, native cache, and decoder:
 

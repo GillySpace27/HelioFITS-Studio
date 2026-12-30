@@ -261,6 +261,7 @@ public final class MainFrame {
         leftPaneHost = new FixedWidthPanel();
         leftPaneHost.add(buildSessionBar(), BorderLayout.NORTH); // document name + save/load, above Playback and Recording
         leftPaneHost.add(leftScrollPane, BorderLayout.CENTER);
+        leftPaneHost.add(org.helioviewer.jhv.gui.component.MorePanels.footer(leftPane), BorderLayout.SOUTH); // what Simplified tucks away
 
         awtInputAdapter = new AwtInputAdapter();
 
@@ -317,6 +318,7 @@ public final class MainFrame {
         statusPanel = new StatusPanel(5, 5);
         // First, at the far left: spinning while anything is still arriving or computing, a check when it has all landed.
         statusPanel.addPlugin(new org.helioviewer.jhv.gui.status.ActivityStatusPanel(), StatusPanel.Alignment.LEFT);
+        statusPanel.addPlugin(new org.helioviewer.jhv.gui.status.InterfaceModeChip(), StatusPanel.Alignment.LEFT); // which interface this is, and the way to the other one
         // Beside it, the activity lights (CMD, CPU, DISK, NET, MEM) and, while a script or assistant
         // drives Studio, who it is; that chip also lights the window's edge in the driver's colour.
         statusPanel.addPlugin(new org.helioviewer.jhv.gui.status.ActivityLightsPanel(), StatusPanel.Alignment.LEFT);

@@ -1,5 +1,6 @@
 package org.helioviewer.jhv.layers;
 
+import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.awt.EventQueue;
 import java.net.URI;
@@ -30,6 +31,7 @@ import org.helioviewer.jhv.thread.Task;
 import org.helioviewer.jhv.view.ManyView;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.view.j2k.J2KView;
+import org.helioviewer.jhv.view.j2k.jpip.JPIPMovieHead;
 import org.helioviewer.jhv.layers.filters.PlanePanel;
 import org.helioviewer.jhv.view.uri.URIView;
 
@@ -88,11 +90,11 @@ final class ImageLayerLoader {
                     if (parts.size() > 1)
                         return loadChunks(req, parts, gen, view -> EventQueue.invokeLater(() -> onPreview(view, gen)));
                     statusSink.accept("Querying server…");
-                    URI uri = requestAPI(req.toJpipRequest());
-                    if (uri == null)
+                    Movie found = requestMovie(req, null);
+                    if (found == null)
                         return null;
                     statusSink.accept("Opening image stream…");
-                    return createView(req, uri);
+                    return createMovieView(req, found);
                 },
                 result -> onSuccess(result, gen),
                 (logContext, t) -> onFailure(t, gen, "Could not load the layer"));
@@ -516,7 +518,7 @@ final class ImageLayerLoader {
      * A request longer than the server's 1000-frame cap, asked for in pieces and joined into one
      * movie in time order (APIRequest.chunks). The movie goes on the layer with the first piece
      * and grows as the rest arrive. It answers with the whole request, so the layer saves, syncs
-     * and compares as before. A piece the server refuses is reported by requestAPI and skipped.
+     * and compares as before. A piece the server refuses is reported by requestMovie and skipped.
      *
      * <p>When the next piece is asked for is the Setting load.chunkMode (ChunkLoading): by default as
      * soon as the previous piece has opened, so the server builds the next movie while this one
@@ -542,11 +544,11 @@ final class ImageLayerLoader {
         ManyView movie = null;
         FrameBatch batch = null;
         ChunkLoading.Mode mode = ChunkLoading.current();
-        java.util.List<java.util.concurrent.Future<URI>> queries = new java.util.ArrayList<>();
+        java.util.List<java.util.concurrent.Future<Movie>> queries = new java.util.ArrayList<>();
         if (mode == ChunkLoading.Mode.ALL) { // every query in flight at once
             java.util.concurrent.ExecutorService pool = org.helioviewer.jhv.thread.AppThread.createIdleExecutor("Chunk-Query", Math.min(parts.size(), org.helioviewer.jhv.thread.FetchGate.width()));
             for (APIRequest part : parts)
-                queries.add(pool.submit(() -> requestAPI(part.toJpipRequest(), refusals::add)));
+                queries.add(pool.submit(() -> requestMovie(part, refusals::add)));
             pool.shutdown(); // the queries already submitted still run
         }
         View previous = null;
@@ -557,15 +559,15 @@ final class ImageLayerLoader {
                 waitForPiece(mode, previous, i);
             statusSink.accept("Querying server, part " + (i + 1) + " of " + parts.size() + "…");
             APIRequest part = parts.get(i);
-            URI uri;
+            Movie found;
             try {
-                uri = mode == ChunkLoading.Mode.ALL ? queries.get(i).get() : requestAPI(part.toJpipRequest(), refusals::add);
+                found = mode == ChunkLoading.Mode.ALL ? queries.get(i).get() : requestMovie(part, refusals::add);
             } catch (java.util.concurrent.ExecutionException e) {
                 throw e.getCause() instanceof Exception cause ? cause : e;
             }
-            if (uri == null)
+            if (found == null)
                 continue;
-            View v = createView(part, uri);
+            View v = createMovieView(part, found);
             previous = v;
             if (movie == null) {
                 movie = new ManyView(List.of(v)) {
@@ -684,21 +686,29 @@ final class ImageLayerLoader {
         return loadUri(uriList, view -> view.abolish());
     }
 
-    @Nullable
-    private static URI requestAPI(String url) throws Exception {
-        return requestAPI(url, null);
-    }
+    /** Where a movie is: on the server, or, with a {@code head}, what was saved here when it was last opened. */
+    private record Movie(URI uri, @Nullable JPIPMovieHead head) {}
 
     /**
+     * Ask the server for a movie. One it cannot be asked for (no network, or it is down) opens from this
+     * computer when any Studio here has opened the same request before.
+     *
      * @param refusals when not null, a refusal by the server is recorded here instead of shown, so
      *                 a layer asked for in many pieces reports once (issue 298: one dialog per
      *                 piece, hundreds of them, each a modal that had to be closed by hand)
      */
     @Nullable
-    private static URI requestAPI(String url, @Nullable Consumer<String> refusals) throws Exception {
+    private static Movie requestMovie(APIRequest req, @Nullable Consumer<String> refusals) throws Exception {
+        String url = req.toJpipRequest();
         try {
-            return parseAPIResponse(JSONUtils.get(new URI(url)), refusals);
-        } catch (SocketTimeoutException e) {
+            URI uri = parseAPIResponse(JSONUtils.get(new URI(url)), refusals);
+            return uri == null ? null : new Movie(uri, null);
+        } catch (IOException e) {
+            Movie saved = savedMovie(req, e);
+            if (saved != null)
+                return saved;
+            if (!(e instanceof SocketTimeoutException))
+                throw new Exception("Invalid response for " + url, e);
             Log.error("Socket timeout while requesting JPIP URL", e);
             // Never folded into the refusals: a timeout is not the server's answer, and the dialog
             // wants the exception (MessageHandler drops an identical one still on screen).
@@ -707,6 +717,31 @@ final class ImageLayerLoader {
             throw new Exception("Invalid response for " + url, e);
         }
         return null;
+    }
+
+    @Nullable
+    private static Movie savedMovie(APIRequest req, Exception why) {
+        if (Thread.currentThread().isInterrupted())
+            return null; // the load was cancelled, which also ends a connection
+        JPIPMovieHead head = JPIPMovieHead.find(req);
+        if (head == null)
+            return null;
+        Log.warn("The image server could not be reached; opening the layer from what is saved on this computer", why);
+        return new Movie(head.uri(), head);
+    }
+
+    private View createMovieView(APIRequest req, Movie movie) throws Exception {
+        if (movie.head() != null)
+            return new J2KView(executor, req, NetFileCache.get(movie.uri()), processingSettings, movie.head());
+        try {
+            return createView(req, movie.uri());
+        } catch (Exception e) {
+            // The server answered but its image stream cannot be reached; anything else is about the movie itself.
+            Movie saved = e.getCause() instanceof IOException ? savedMovie(req, e) : null;
+            if (saved == null)
+                throw e;
+            return createMovieView(req, saved);
+        }
     }
 
     @Nullable

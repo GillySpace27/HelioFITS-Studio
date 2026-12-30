@@ -128,7 +128,13 @@ public final class ActionCatalog {
         put("punchLatest", new Actions.PunchLatestAction(), "Layers/PUNCH Latest", "Open the newest day of PUNCH clear average mosaics (CAM) in Helioradial with RHEF");
         put("newSoarLayer", new Actions.NewSoarLayer(), "Layers/New SOAR Layer…", "");
         put("newAspiicsLayer", new Actions.NewAspiicsLayer(), "Layers/New ASPIICS Layer...", "");
-        put("sendToPython", new Actions.SendToPython(), "Layers/Send to Python", "Write the active layer's FITS files as double-precision science FITS plus a manifest and a sunpy snippet");
+        put("sendToPython", new Actions.SendToPython(), "Layers/Send to Python", "Write the active layer's FITS files as double-precision science FITS plus a manifest, and put code that opens every frame with sunpy on the clipboard");
+        put("pythonArray", new javax.swing.AbstractAction("Array for Python...") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.dialog.SkyArrayWindow.open();
+            }
+        }, "Layers/Array for Python...", "Every layer that is on, resampled to one sky grid as one array per frame (layers x rows x columns, or flat), as a count rate where the files hold raw counts, with matplotlib code on the clipboard");
         put("timeHeight", new javax.swing.AbstractAction("Time-Height Map...") {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent e) {
@@ -298,6 +304,24 @@ public final class ActionCatalog {
                         "Fold or show section " + n + " of the " + side.toLowerCase(java.util.Locale.ROOT)
                                 + " sidebar, the one numbered " + n + "; moving a section changes its number");
         }
+        // The Beta menu's and the search's way to the box in it; opens the panel only, where findCmes also loads the catalog
+        put("showTrackCme", new AbstractAction("Show Track CME") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.component.Palette.open("Track CME"); // wherever it is docked or floating
+            }
+        }, "", "Open the Track CME section, wherever it is docked");
+        put("showFilters", new AbstractAction("Show Filters") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.component.Palette.open("Filters"); // wherever it is docked or floating
+            }
+        }, "", "Open the Filters palette, wherever it is docked");
+        // How much of the interface shows (InterfaceMode, docs/interface-modes.md): also the footer's chip
+        put("simplifiedInterface", new ModeSwitch("Simplified Interface", InterfaceMode::simplified, InterfaceMode::setSimplified), "View/Simplified Interface",
+                "Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen");
+        put("betaFeatures", new ModeSwitch("Show Beta Features", InterfaceMode::beta, InterfaceMode::setBeta), "Help/Show Beta Features",
+                "Show unfinished features, marked (beta), and a Beta menu before Help that lists them");
         // The window's layout and the interface scale: Cmd+[ Cmd+] Cmd+\, Cmd+Shift+= - 0 (LayoutKeys)
         org.helioviewer.jhv.gui.component.LayoutKeys.register(ActionCatalog::put);
         // Default keys for commands whose actions are built without one (Gilly, 2026-11-11), before the person's own
@@ -319,6 +343,27 @@ public final class ActionCatalog {
                 run.run();
             }
         };
+    }
+
+    /** A switch of the interface mode: ticked while it is on, whoever turned it on. */
+    @SuppressWarnings("serial")
+    private static final class ModeSwitch extends AbstractAction {
+        private final java.util.function.BooleanSupplier get;
+        private final java.util.function.Consumer<Boolean> set;
+
+        ModeSwitch(String name, java.util.function.BooleanSupplier _get, java.util.function.Consumer<Boolean> _set) {
+            super(name);
+            get = _get;
+            set = _set;
+            putValue(SELECTED_KEY, get.getAsBoolean());
+            InterfaceMode.addListener(() -> putValue(SELECTED_KEY, get.getAsBoolean()));
+        }
+
+        @Override
+        public void actionPerformed(java.awt.event.ActionEvent e) {
+            // A menu check box has already changed its own state; anything else (search, a command) toggles
+            set.accept(e.getSource() instanceof javax.swing.AbstractButton b ? b.isSelected() : !get.getAsBoolean());
+        }
     }
 
     private static void defaultKey(String id, int key, int modifiers) {

@@ -62,7 +62,7 @@ The Tip of the Day collection (Help > Tip of the Day...), all on one page.
 
 **Take it to another computer.** File > Export Session with Data... saves the session plus a .data.zip of its local files, to open on another computer.
 
-**On to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS, plus a manifest and a sunpy snippet.
+**On to Python.** Layers > Send to Python writes the active layer's FITS files as double-precision science FITS and puts code on the clipboard that opens every frame with sunpy. The pyheliofits package drives Studio from a script. Both are in the user manual, under From Studio to Python.
 
 **HDR.** HDR, on the toolbar or in its More menu, sets how the whole view is mapped into the display's extended range: headroom, mapping, knee, in-range share and clipped pixels.
 
@@ -77,4 +77,6 @@ The Tip of the Day collection (Help > Tip of the Day...), all on one page.
 **IMAP solar wind timelines.** The New Timeline Layer list has an IMAP (NASA SPDF) group that needs no HAPI server: hourly merged field, speed, density and temperature, SWAPI 1-minute plasma, and MAG 1-minute means (zoom in to 14 days or less). The predefined list has an IMAP solar wind stack.
 
 **The shortcuts list.** Help > Keyboard Shortcuts... lists every shortcut in force, with a search box: Cmd-/ on a Mac, Ctrl-/ elsewhere. To run a command by name instead, use Search Controls (Cmd-K or Ctrl-K). Both keys can be changed in Settings > Keybindings.
+
+**Simplified or Advanced.** The footer says which interface you have. Simplified tucks the least-used controls away, at most three clicks off: in Advanced at the foot of each menu, in the toolbar's More, and behind the + rows of the sidebars. Click the word in the footer to change.
 

@@ -169,8 +169,7 @@ final class SequencePaletteContent {
             else {
                 body.add(heading("Per frame"));
                 body.add(row(filterPanel));
-                body.add(heading("Whole movie"));
-                body.add(left(sequencePanel.getPaletteContent()));
+                body.add(left(wholeMovie(sequencePanel, target)));
             }
             panel.revalidate();
             panel.repaint();
@@ -230,6 +229,18 @@ final class SequencePaletteContent {
             public void timeUpdated(Layer layer) {
             }
         });
+    }
+
+    /** The sequence filters, a beta feature: here with Beta Features on, or while one is applied to the layer. */
+    static JPanel wholeMovie(SequencePanel filters, ImageLayer layer) {
+        JPanel section = new JPanel();
+        section.setLayout(new BoxLayout(section, BoxLayout.PAGE_AXIS));
+        section.setOpaque(false);
+        section.setName("filtersWholeMovie");
+        section.add(heading("Whole movie (beta)"));
+        section.add(left(filters.getPaletteContent()));
+        MoreSettings.betaPart(() -> layer.getSequence() != null, section);
+        return section;
     }
 
     /** A section title inside the palette: smaller than the palette's own header, a step above the controls. */

@@ -1,5 +1,6 @@
 package org.helioviewer.jhv.metadata;
 
+import org.helioviewer.jhv.astronomy.Sun;
 import org.helioviewer.jhv.math.Vec2;
 import org.helioviewer.jhv.wcs.WcsHeader;
 import org.helioviewer.jhv.wcs.WcsProjection;
@@ -11,7 +12,8 @@ import org.helioviewer.jhv.wcs.WcsProjection;
  * <p>Read through the same {@link WcsInterpreter} and {@link WcsProjection} the viewer draws with
  * (validated against astropy by {@code ant check-wcs}), in arcseconds rather than the viewer's
  * solar-radius plane, so nothing here depends on the observer distance the scene uses or on any
- * display warp. Only the header is read: no SPICE, no scene.
+ * display warp. Only the header is read: no scene, and no SPICE except for a SOHO header that gives no
+ * solar radius (LASCO level 0.5).
  *
  * <p>Conventions, stated because a time-height map is only as good as them:
  * <ul>
@@ -86,6 +88,9 @@ public final class SkyGeometry {
         } else if (m.getDouble("DSUN_OBS").isPresent()) {
             rsun = Math.asin(rsunKm * 1000 / m.getRequiredDouble("DSUN_OBS")) * ARCSEC_PER_RAD;
             source = "asin(" + (m.getDouble("RSUN_REF").isPresent() ? "RSUN_REF" : "nominal R") + " / DSUN_OBS)";
+        } else if (m.getString("TELESCOP").orElse("").strip().equals("SOHO")) { // LASCO level 0.5 says nothing: place it as the viewer does
+            rsun = Math.asin(1 / (Sun.getEarth(FitsMetaData.observationTime(m)).distance * Sun.L1Factor)) * ARCSEC_PER_RAD;
+            source = "SOHO taken at " + Sun.L1Factor + " of the Earth's distance";
         } else
             throw new IllegalArgumentException("the header gives no solar radius (RSUN_ARC, RSUN_OBS, RSUN or DSUN_OBS)");
         if (!(rsun > 0) || !Double.isFinite(rsun))

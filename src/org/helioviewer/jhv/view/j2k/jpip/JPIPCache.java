@@ -72,9 +72,18 @@ public class JPIPCache {
 
     /** Replay a snapshot the disk cache kept from an earlier session. */
     public void put(int frame, JPIPStream stream) {
+        replay(frame, stream);
+        restorable.add(frame);
+    }
+
+    /** Start from a saved head ({@link #scanHead}) in place of a server's answer. */
+    public void putHead(JPIPStream stream) {
+        replay(0, stream);
+    }
+
+    private void replay(int frame, JPIPStream stream) {
         for (JPIPStream.Databin databin : stream.databins)
             bins.put(databin.klassID(), frame, databin.binID(), 0, databin.data(), databin.complete());
-        restorable.add(frame);
     }
 
     /**
@@ -84,9 +93,18 @@ public class JPIPCache {
      * rather than a frame, and a live session is sent them again before anything is decoded.
      */
     JPIPStream scan(int frame) {
+        return scan(frame, false);
+    }
+
+    /** All that a new session is sent before any frame is asked for: the metadata, and the start of the first frame. */
+    JPIPStream scanHead() {
+        return scan(0, true);
+    }
+
+    private JPIPStream scan(int frame, boolean withMetadata) {
         JPIPStream stream = new JPIPStream();
         for (DataBinCache.BinId id : bins.contents(frame)) {
-            if (id.klass() == Constants.Bin.META_DATABIN)
+            if (id.klass() == Constants.Bin.META_DATABIN && !withMetadata)
                 continue;
             byte[] data = bins.bytes(id.klass(), id.codestream(), id.id());
             stream.databins.add(new JPIPStream.Databin(id.klass(), id.id(),

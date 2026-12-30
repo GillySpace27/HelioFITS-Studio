@@ -19,6 +19,8 @@ import javax.swing.Timer;
 
 import org.helioviewer.jhv.app.Commands;
 import org.helioviewer.jhv.app.state.ViewState;
+import org.helioviewer.jhv.automation.Automation;
+import org.helioviewer.jhv.automation.Track;
 import org.helioviewer.jhv.display.Display;
 import org.helioviewer.jhv.display.DisplayController;
 import org.helioviewer.jhv.display.MapMode;
@@ -26,18 +28,23 @@ import org.helioviewer.jhv.image.FilterChain;
 import org.helioviewer.jhv.image.ImageFilter;
 import org.helioviewer.jhv.image.ImageProcessingSettings;
 import org.helioviewer.jhv.io.APIRequest;
+import org.helioviewer.jhv.io.BackgroundMethod;
 import org.helioviewer.jhv.io.Directories;
 import org.helioviewer.jhv.io.FitsLibraryDatasetLoad;
+import org.helioviewer.jhv.io.LascoBackground;
+import org.helioviewer.jhv.io.MovieBackground;
 import org.helioviewer.jhv.io.PlaneChoice;
 import org.helioviewer.jhv.io.PunchClient;
 import org.helioviewer.jhv.layers.ImageLayer;
 import org.helioviewer.jhv.layers.Layers;
+import org.helioviewer.jhv.layers.filters.BackgroundPanel;
 import org.helioviewer.jhv.movie.ExportMovie;
 import org.helioviewer.jhv.movie.Player;
 import org.helioviewer.jhv.movie.ProcessingRecord;
 import org.helioviewer.jhv.thread.Task;
 import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeUtils;
+import org.helioviewer.jhv.timelines.AutomationTimelineLayer;
 import org.helioviewer.jhv.view.View;
 import org.helioviewer.jhv.view.uri.DecodeDump;
 
@@ -173,6 +180,7 @@ final class DataCommands {
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
                         + "\"multiview\":{\"type\":\"boolean\"},"
                         + "\"render_3d\":{\"type\":\"boolean\",\"description\":\"The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial\"},"
+                        + "\"jhv_scale\":{\"type\":\"boolean\",\"description\":\"The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small\"},"
                         + "\"auto_refresh\":{\"type\":\"boolean\",\"description\":\"The toolbar's Refresh: keep the layers' newest data coming in\"},"
                         + "\"crop_rsun\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":1},{\"type\":\"string\",\"enum\":[\"auto\"]}],"
                         + "\"description\":\"The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field\"}}"),
@@ -198,6 +206,8 @@ final class DataCommands {
                         ViewState.setMultiview(args.getBoolean("multiview"));
                     if (args.has("render_3d") && args.getBoolean("render_3d") != Display.isHelioradial3D())
                         Commands.toggleRender3D();
+                    if (args.has("jhv_scale"))
+                        Display.setJhvScale(args.getBoolean("jhv_scale"));
                     if (args.has("auto_refresh"))
                         ViewState.setRefresh(args.getBoolean("auto_refresh"));
                     if (args.has("zoom")) {
@@ -208,11 +218,20 @@ final class DataCommands {
                     }
                     return new JSONObject();
                 }, () -> true));
+        CommandRegistry.add(new CommandSpec("animate",
+                "Make settings change with the movie's time, as a slider's Animate does: each track moves one setting through keys, on screen and in an export alike", Effect.WRITE,
+                object("{\"tracks\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"Replaces every track; [] clears them, and leaving it out only reads them. "
+                        + "Each: param, and keys, a list of {time (UTC), value, interp (linear by default, smooth or hold: how it reaches the next key)}; the first and last values hold beyond the keys. "
+                        + "param is display.warpOuterRadius (the Crop, solar radii), display.warpLambda, display.diskScale, hdr.gain, hdr.knee, hdr.inRange or pizza.turn, "
+                        + "or with layer_id one of opacity, blend, sharpen, enhanced, upsilonLow, upsilonHigh, brightOffset, brightScale. "
+                        + "A crop being animated and cmeTrack in crop mode fight over it: use one\"}}"),
+                out("{\"tracks\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}"),
+                DataCommands::animate, () -> true));
         CommandRegistry.add(new CommandSpec("viewGet", "The current view", Effect.READ, CommandRegistry.object("{}"),
                 out("{\"projection\":{\"type\":\"string\"},\"warp_lambda\":{\"type\":\"number\"},\"zoom\":{\"type\":\"number\"},"
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
                         + "\"multiview\":{\"type\":\"boolean\"},\"surface_model\":{\"type\":\"string\"},\"annotation_mode\":{\"type\":\"string\"},"
-                        + "\"render_3d\":{\"type\":\"boolean\"},\"auto_refresh\":{\"type\":\"boolean\"},"
+                        + "\"render_3d\":{\"type\":\"boolean\"},\"jhv_scale\":{\"type\":\"boolean\"},\"auto_refresh\":{\"type\":\"boolean\"},"
                         + "\"crop_rsun\":{\"description\":\"The Crop's outer radius in solar radii, or auto\"}}"),
                 args -> {
                     ViewState.ModeData mode = ViewState.modeData();
@@ -227,6 +246,7 @@ final class DataCommands {
                             .put("surface_model", mode.surfaceModel().name())
                             .put("annotation_mode", mode.annotationMode().name())
                             .put("render_3d", Display.isHelioradial3D())
+                            .put("jhv_scale", Display.isJhvScale())
                             .put("auto_refresh", ViewState.isRefresh())
                             .put("crop_rsun", Display.getWarpOuterRadius() > 0 ? (Object) Display.getWarpOuterRadius() : "auto");
                 }, () -> true));
@@ -237,6 +257,39 @@ final class DataCommands {
                         + "\"frame\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Frame number, 0 is the first; default the frame on screen\"}}", "layer_id"),
                 out("{\"path\":{\"type\":\"string\"},\"format\":{\"type\":\"string\"},\"frame\":{\"type\":\"integer\"},\"time\":{\"type\":\"string\"}}"),
                 DataCommands::frameGet, () -> true));
+        CommandRegistry.add(new CommandSpec("skyArray",
+                "Resample every image layer that is on to one plane-of-sky grid (solar radii, north up) and write a FITS array per frame for NumPy and matplotlib,"
+                        + " in physical values, in a new folder under Exports; the selected layer gives the times",
+                Effect.WRITE,
+                object("{\"layers\":{\"type\":\"string\",\"enum\":[\"separate\",\"flat\"],\"description\":\"separate (default): layers x rows x columns; flat: rows x columns, the topmost layer with data in each pixel\"},"
+                        + "\"frames\":{\"type\":\"string\",\"enum\":[\"current\",\"movie\"],\"description\":\"The frame on screen (default) or every frame of the selected layer\"},"
+                        + "\"field\":{\"type\":\"string\",\"enum\":[\"view\",\"all\",\"radius\"],\"description\":\"What the view shows (default), the widest layer, or a square of radius_rsun about the Sun\"},"
+                        + "\"radius_rsun\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"maximum\":10000,\"description\":\"Half the side of the field, solar radii; giving it means field radius, which needs it\"},"
+                        + "\"long_side\":{\"type\":\"integer\",\"minimum\":16,\"maximum\":8192,\"description\":\"Pixels along the longer side; default 2048\"},"
+                        + "\"count_rate\":{\"type\":\"boolean\",\"description\":\"Divide raw counts by the exposure time (default true); other units are left as they are\"},"
+                        + "\"originals\":{\"type\":\"boolean\",\"description\":\"Also write the original frames, not resampled (default true)\"}}"),
+                out("{\"path\":{\"type\":\"string\",\"description\":\"The folder\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"One FITS array per frame, in time order\"},"
+                        + "\"shape\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"extent_rsun\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"imshow's extent\"},"
+                        + "\"layers\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"units\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Each layer's, in the first frame\"},"
+                        + "\"warnings\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}"),
+                DataCommands::skyArray, () -> true));
+        CommandRegistry.add(new CommandSpec("layerBackground",
+                "Choose the background taken off a FITS layer's frames: off, an archive's, the user's own files, or one built from the layer's own frames by a chosen method",
+                Effect.WRITE,
+                object("{\"layer_id\":{\"type\":\"integer\",\"description\":\"From layerAdd or layerList\"},"
+                        + "\"source\":{\"type\":\"string\",\"enum\":[\"off\",\"archive\",\"nearest\",\"file\",\"pair\",\"movie\"],\"description\":\"archive: NRL's monthly images, "
+                        + "blended in time (LASCO, and raw STEREO COR1 and COR2). nearest: the closest one alone (LASCO). file, pair: FITS files given in files. "
+                        + "movie: built from this layer's frames, or a set built before when files names its background.json\"},"
+                        + "\"files\":{\"type\":\"array\",\"maxItems\":2,\"items\":{\"type\":\"string\"},\"description\":\"Paths on this computer\"},"
+                        + "\"method\":{\"type\":\"string\",\"enum\":" + backgroundMethods() + ",\"description\":\"For movie; default percentile\"},"
+                        + "\"value\":{\"type\":\"number\",\"description\":\"What the method takes: percentile 0.5 to 100 (default 5), rank k (2), "
+                        + "clipped_mean standard deviations (3), quietest percent of frames (20), pca components 1 to 6 (1)\"},"
+                        + "\"scope\":{\"type\":\"string\",\"enum\":[\"stride\",\"every_frame\",\"whole_video\"],\"description\":\"For movie: a background every stride_hours, blended (default); "
+                        + "one per frame; one for all. pca ignores it and uses every frame\"},"
+                        + "\"window_hours\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"Frames each background draws on, centred; default 36\"},"
+                        + "\"stride_hours\":{\"type\":\"number\",\"exclusiveMinimum\":0,\"description\":\"Default 1\"}}", "layer_id", "source"),
+                out("{\"source\":{\"type\":\"string\"},\"manifest\":{\"type\":\"string\",\"description\":\"The built set's background.json, for movie\"}}"),
+                DataCommands::layerBackground, () -> true));
         CommandRegistry.add(new CommandSpec("timeHeightMap",
                 "Build a time-height map from a layer's FITS physical values (mean of the pixels in a position-angle wedge, binned by "
                         + "plane-of-sky height or elongation, per frame), write it as FITS with a CSV and a PNG beside it, and fit points on it for speed (HS-14)",
@@ -516,6 +569,104 @@ final class DataCommands {
 
     // frames --------------------------------------------------------------------------------------
 
+    private static JSONObject skyArray(JSONObject args) {
+        org.helioviewer.jhv.gui.SkyArrayExport.Field field = switch (args.optString("field", args.has("radius_rsun") ? "radius" : "view")) {
+            case "all" -> org.helioviewer.jhv.gui.SkyArrayExport.Field.ALL;
+            case "radius" -> org.helioviewer.jhv.gui.SkyArrayExport.Field.RADIUS;
+            default -> org.helioviewer.jhv.gui.SkyArrayExport.Field.VIEW;
+        };
+        org.helioviewer.jhv.io.SkyArray.Request request = org.helioviewer.jhv.gui.SkyArrayExport.request(new org.helioviewer.jhv.gui.SkyArrayExport.Options(
+                args.optString("layers", "separate").equals("flat"), args.optInt("long_side", org.helioviewer.jhv.gui.SkyArrayExport.DEFAULT_SIDE), field,
+                args.optDouble("radius_rsun", 0), args.optString("frames", "current").equals("movie"), args.optBoolean("count_rate", true), args.optBoolean("originals", true)));
+        Path folder;
+        try {
+            folder = org.helioviewer.jhv.gui.SkyArrayExport.folder();
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot make a folder in Exports: " + e.getMessage());
+        }
+        CompletableFuture<JSONObject> done = new CompletableFuture<>();
+        Task.submitBackground(() -> org.helioviewer.jhv.io.SkyArray.write(request, folder, org.helioviewer.jhv.movie.Provenance.session(), n -> {}, done::isCancelled), m -> {
+            JSONArray files = new JSONArray(), units = new JSONArray(), frames = m.getJSONArray("frames");
+            for (int i = 0; i < frames.length(); i++)
+                files.put(folder.resolve(frames.getJSONObject(i).getString("file")).toString());
+            for (Object l : frames.getJSONObject(0).getJSONArray("layers"))
+                units.put(((JSONObject) l).getString("unit"));
+            done.complete(new JSONObject().put("path", folder.toString()).put("files", files).put("shape", m.getJSONArray("shape"))
+                    .put("extent_rsun", m.getJSONArray("extent_rsun")).put("layers", m.getJSONArray("layers")).put("units", units).put("warnings", m.getJSONArray("warnings")));
+        }, done::completeExceptionally);
+        return new Dispatch.Deferred(done);
+    }
+
+    private static String backgroundMethods() {
+        JSONArray names = new JSONArray();
+        for (BackgroundMethod m : BackgroundMethod.values())
+            names.put(lower(m.name()));
+        return names.toString();
+    }
+
+    /** Runs {@code next} on the EDT once every frame of the layer has loaded, or fails {@code done}. */
+    private static void whenLoaded(ImageLayer layer, CompletableFuture<?> done, Runnable next) {
+        CompletableFuture<JSONObject> loaded = new CompletableFuture<>();
+        awaitLoad(layer, "all", loaded);
+        loaded.whenComplete((ok, failed) -> {
+            if (failed != null)
+                done.completeExceptionally(failed);
+            else
+                next.run();
+        });
+    }
+
+    private static JSONObject layerBackground(JSONObject args) {
+        ImageLayer layer = layer(args);
+        if (!layer.hasPixels())
+            throw new IllegalStateException("the layer has no frames yet");
+        if (!layer.getView().hasFITS())
+            throw new IllegalArgumentException("a background is taken off FITS values; this layer is not FITS");
+        String source = args.getString("source");
+        JSONArray files = args.optJSONArray("files", new JSONArray());
+        int wanted = switch (source) {
+            case "file" -> 1;
+            case "pair" -> 2;
+            case "movie" -> Math.min(files.length(), 1);
+            default -> 0;
+        };
+        if (files.length() != wanted)
+            throw new IllegalArgumentException("source " + source + " takes " + wanted + " file(s), not " + files.length());
+        for (Object f : files)
+            if (!new File((String) f).isFile())
+                throw new IllegalArgumentException("no such file: " + f);
+        JSONObject answer = new JSONObject().put("source", source);
+        if (source.equals("off")) {
+            BackgroundPanel.setSubtract(layer, false);
+            return answer;
+        }
+        if (source.equals("movie") && files.isEmpty()) {
+            BackgroundMethod method = BackgroundMethod.valueOf(args.optString("method", "percentile").toUpperCase(java.util.Locale.ROOT));
+            double hour = 3_600_000;
+            MovieBackground.Recipe recipe = new MovieBackground.Recipe(method, method.takesValue() ? args.optDouble("value", method.defaultValue) : 0,
+                    Math.round(args.optDouble("window_hours", 36) * hour), Math.round(args.optDouble("stride_hours", 1) * hour),
+                    MovieBackground.Scope.valueOf(args.optString("scope", "stride").toUpperCase(java.util.Locale.ROOT)), BackgroundPanel.channel(layer));
+            CompletableFuture<JSONObject> done = new CompletableFuture<>();
+            whenLoaded(layer, done, () -> BackgroundPanel.build(layer, recipe, n -> {
+                        if (done.isCancelled()) // timed out
+                            throw new java.util.concurrent.CancellationException("nobody is waiting for this background");
+                    },
+                    manifest -> whenLoaded(layer, done, () -> done.complete(answer.put("manifest", manifest.getPath()))), done::completeExceptionally));
+            return new Dispatch.Deferred(done);
+        }
+        LascoBackground.Mode mode = switch (source) {
+            case "nearest" -> LascoBackground.Mode.NEAREST;
+            case "file" -> LascoBackground.Mode.LOCAL_FILE;
+            case "pair" -> LascoBackground.Mode.LOCAL_PAIR;
+            case "movie" -> LascoBackground.Mode.MOVIE_SERIES;
+            default -> LascoBackground.Mode.ARCHIVE;
+        };
+        if (source.equals("archive") && !BackgroundPanel.hasArchive(layer) || source.equals("nearest") && !BackgroundPanel.hasBackground(layer))
+            throw new IllegalArgumentException("no archive publishes a background for " + layer.getName() + "; use movie, file or pair");
+        BackgroundPanel.setChoice(layer, new LascoBackground.Choice(mode, files.optString(0), files.optString(1)));
+        return answer;
+    }
+
     private static JSONObject timeHeightMap(JSONObject args) {
         ImageLayer layer = layer(args);
         List<File> files = org.helioviewer.jhv.io.FitsExport.fitsFiles(layer.getSourceUris(), org.helioviewer.jhv.io.NetFileCache::cachedFile);
@@ -675,7 +826,7 @@ final class DataCommands {
     }
 
     private static JSONObject record(ViewState.RecordingMode mode, int longSide, @Nullable Path target, @Nullable Boolean bundleData) {
-        return record(mode, longSide, target, bundleData, null, false);
+        return record(mode, longSide, target, bundleData, null);
     }
 
     /** The answer of an exportMovie that records until stopped: recordStop hands it back. */
@@ -698,7 +849,7 @@ final class DataCommands {
         JSONObject answer;
         try {
             answer = record(untilStopped ? ViewState.RecordingMode.FREE : ViewState.RecordingMode.LOOP, args.optInt("long_side", 0),
-                    Path.of(args.getString("path")), bundleData(args), aspect, swing || untilStopped);
+                    Path.of(args.getString("path")), bundleData(args), aspect);
         } catch (RuntimeException e) {
             restore.run();
             throw e;
@@ -727,7 +878,7 @@ final class DataCommands {
     }
 
     private static JSONObject record(ViewState.RecordingMode mode, int longSide, @Nullable Path target, @Nullable Boolean bundleData,
-                                     @Nullable ViewState.RecordingAspect aspect, boolean countCaptured) {
+                                     @Nullable ViewState.RecordingAspect aspect) {
         ImageLayer active = Layers.getActiveImageLayer();
         if (active == null || !active.hasPixels())
             throw new IllegalStateException("nothing to render: no image layer with frames");
@@ -761,13 +912,8 @@ final class DataCommands {
                         Files.move(archive, org.helioviewer.jhv.movie.ExportBundle.archivePath(out), StandardCopyOption.REPLACE_EXISTING);
                 }
                 JSONObject result = new JSONObject().put("path", out.toString());
-                if (countCaptured)
-                    result.put("frames", ExportMovie.framesCaptured());
-                else if (mode != ViewState.RecordingMode.SHOT) {
-                    ImageLayer layer = Layers.getActiveImageLayer();
-                    if (layer != null && layer.hasPixels())
-                        result.put("frames", layer.getView().getMaximumFrameNumber() + 1);
-                }
+                if (mode != ViewState.RecordingMode.SHOT)
+                    result.put("frames", ExportMovie.framesCaptured()); // the trimmed range, not the whole layer
                 done.complete(result);
             } catch (IOException | RuntimeException e) {
                 done.completeExceptionally(new IllegalStateException("could not place the export: " + e.getMessage()));
@@ -775,6 +921,60 @@ final class DataCommands {
         });
         ExportMovie.startSized(context, mode, longSide, bundleData, aspect);
         return new Dispatch.Deferred(done);
+    }
+
+    private static JSONObject animate(JSONObject args) {
+        if (args.has("tracks")) {
+            JSONArray ja = args.getJSONArray("tracks");
+            List<Track> tracks = new ArrayList<>(); // all of them read before anything changes
+            for (int i = 0; i < ja.length(); i++) {
+                Track track = track(ja.getJSONObject(i));
+                if (tracks.stream().anyMatch(t -> t.paramKey.equals(track.paramKey)))
+                    throw new IllegalArgumentException("two tracks move " + track.paramKey);
+                tracks.add(track);
+            }
+            AutomationTimelineLayer.replaceAll(tracks);
+        }
+        JSONArray out = new JSONArray();
+        for (Track track : Automation.getTracks()) {
+            JSONArray keys = new JSONArray();
+            for (Track.Key k : track.getKeys())
+                keys.put(new JSONObject().put("time", TimeUtils.format(k.time())).put("value", k.value()).put("interp", lower(k.interp().name())));
+            out.put(new JSONObject().put("param", track.paramKey).put("label", Automation.labelFor(track.paramKey)).put("keys", keys));
+        }
+        return new JSONObject().put("tracks", out);
+    }
+
+    private static Track track(JSONObject jo) {
+        String param = jo.getString("param");
+        if (jo.has("layer_id"))
+            param = "layer:" + layer(jo).getId() + '/' + param;
+        if (Automation.resolve(param) == null)
+            throw new IllegalArgumentException("nothing to animate is called '" + param + "'");
+        JSONArray keys = jo.getJSONArray("keys");
+        if (keys.isEmpty())
+            throw new IllegalArgumentException(param + ": give at least one key");
+        Track track = new Track(param);
+        for (int i = 0; i < keys.length(); i++) {
+            JSONObject k = keys.getJSONObject(i);
+            double value = k.getDouble("value");
+            if (param.equals("display.warpOuterRadius"))
+                cropRsun(value);
+            else if (param.equals("display.warpLambda") && !(Math.abs(value) <= 1))
+                throw new IllegalArgumentException(param + " runs from -1 to 1, not " + value);
+            Track.Interp interp;
+            try {
+                interp = Track.Interp.valueOf(k.optString("interp", "linear").toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("interp is linear, smooth or hold, not '" + k.optString("interp") + "'", e);
+            }
+            try {
+                track.put(new Track.Key(new org.helioviewer.jhv.time.JHVTime(k.getString("time")).milli, value, interp));
+            } catch (java.time.DateTimeException e) {
+                throw new IllegalArgumentException("'" + k.getString("time") + "' is not a UTC time such as 2025-09-21T20:00:00", e);
+            }
+        }
+        return track;
     }
 
     // small helpers -------------------------------------------------------------------------------

@@ -257,7 +257,10 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
                 + "so every late tick delays the rest and it runs slow (34 fps played at about 30).<br><br>"
                 + "The FPS readout at the bottom left shows the rate you are getting.</html>");
         AchievedRateReadout achieved = new AchievedRateReadout(); // RH-16
-        addRow(optionsPanel, 1, "Clock", row(clockButtons, achieved.toggle, achieved.label));
+        // The settings the Simplified interface folds into the "more settings" row at the foot
+        MoreSettings more = new MoreSettings("playback");
+        JPanel clockRow = row(clockButtons, achieved.toggle, achieved.label);
+        more.add(() -> Player.getClock() != Player.Clock.Fixed, addRow(optionsPanel, 1, "Clock", clockRow), clockRow);
 
         recordModeButtons = new Segmented<>(ViewState.RecordingMode.values(), ViewState.recordingData().mode(), ViewState::setRecordingMode); // api: recordingSet.mode
         recordModeButtons.setToolTipText("One loop records the movie once through; Screenshot writes a single still; Unlimited records until it is stopped");
@@ -448,8 +451,12 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         addSpan(encodingPanel, 2, row(allIntraCheckBox));
         addSpan(encodingPanel, 3, row(timelinesCheckBox));
         encodingPane = encodingPanel;
-        addSpan(optionsPanel, 5, encodingPane); // its own row: sharing the Preset row's cell drew one over the other
-        addSpan(optionsPanel, 6, row(bundleDataCheckBox, bundleSizeLabel));
+        JPanel encodingRow = MoreSettings.wrap(encodingPane); // applyRecordingConfig hides the pane itself in some modes
+        more.add(() -> ExportPreset.CUSTOM.equals(recordPresetComboBox.getSelectedItem()) || isTimelinesInRecording(), encodingRow);
+        addSpan(optionsPanel, 5, encodingRow); // its own row: sharing the Preset row's cell drew one over the other
+        JPanel bundleRow = row(bundleDataCheckBox, bundleSizeLabel);
+        more.add(ExportBundle::enabled, bundleRow);
+        addSpan(optionsPanel, 6, bundleRow);
 
         javax.swing.JCheckBox liveChanges = liveChangesCheckBox = new javax.swing.JCheckBox("Record live changes", CanvasKeys.liveWhileRecording());
         liveChanges.setFont(UIGlobals.uiFontSmall);
@@ -457,10 +464,13 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
                 + "<br>Off: they are ignored during a recording, so it stays reproducible from its record.<br>On: the turn is in the pixels, but a replay from the record cannot repeat it yet.</html>");
         liveChanges.addItemListener(e -> Settings.setProperty( // api: recordingSet.live_changes
                 CanvasKeys.LIVE_WHILE_RECORDING, Boolean.toString(liveChanges.isSelected())));
-        addSpan(optionsPanel, 7, row(liveChanges));
+        JPanel liveRow = row(liveChanges);
+        more.add(CanvasKeys::liveWhileRecording, liveRow);
+        addSpan(optionsPanel, 7, liveRow);
 
         syncPixelCombos();
         syncPresetList(null);
+        addSpan(optionsPanel, 8, more.row()); // after the preset is known: a custom encoding stays on screen
 
         timeSelectorPanel.addListener(Layers.timeSelectionListener);
 
