@@ -32,7 +32,8 @@ import org.json.JSONObject;
 /**
  * Plane-of-sky height against time for each selected CME front (CmeFronts), all on one axis in solar
  * radii: a dot at each given time, or at each frame's own measurement for a front FrontMeasure found,
- * solid between them, dashed across a gap of over an hour between measurements and where the height is only carried on at a constant speed. The row is there while there are fronts, and a session keeps
+ * solid between them, dashed across a gap of over an hour between measurements and where the height is only carried on at a constant speed. A front with a
+ * first guess shows that dotted and only the points of what was measured, so the two can be told apart. The row is there while there are fronts, and a session keeps
  * the fronts in it.
  */
 // has to be public for state restore
@@ -44,11 +45,13 @@ public final class CmeHeightTimelineLayer extends TimelineLayer {
     private static final Stroke GIVEN = new BasicStroke(2);
     private static final Stroke CARRIED_ON = new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[]{6, 4}, 0);
 
+    private static final Stroke GUESSED = new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[]{0.1f, 6}, 0);
+
     private final YAxis yAxis = new YAxis(0, 30, new YAxisPositiveIdentityScale("R☉"));
     private final JPanel options = new JPanel(new FlowLayout(FlowLayout.LEADING));
 
     public CmeHeightTimelineLayer() {
-        options.add(new JLabel("Dots are the given or measured heights (projected, plane of sky). Dashed is not measured: carried across a gap of over an hour, or on at a constant speed."));
+        options.add(new JLabel("Dots are the given or measured heights (projected, plane of sky). Dashed is not measured: carried across a gap of over an hour, or on at a constant speed. Dotted is the catalogue's constant speed, where a tracked CME is measured."));
         fit();
     }
 
@@ -85,9 +88,20 @@ public final class CmeHeightTimelineLayer extends TimelineLayer {
 
     // From the Sun to the highest selected front by the end of the movie (or of its own showing), or to the edge of the loaded field if that is nearer
     private void fit() {
-        double top = selected().stream().mapToDouble(f -> f.height(Math.min(Player.getEndTime(), f.until()))).max().orElse(30) * 1.05; // room for the last dots
+        double top = selected().stream().mapToDouble(CmeHeightTimelineLayer::top).max().orElse(30) * 1.05; // room for the last dots
         double field = ImageLayers.getLargestRadialSize();
         yAxis.reset(0, Math.max(10, field > 1 ? Math.min(top, field) : top));
+    }
+
+    // Beside a guess only the points are plotted, so the guess counts no further than them once there are some
+    private static double top(CmeFronts.Front f) {
+        long end = Math.min(Player.getEndTime(), f.until());
+        if (f.guess() == null)
+            return f.height(end);
+        if (f.points().isEmpty())
+            return f.guess().height(end);
+        double highest = f.points().stream().mapToDouble(CmeFronts.Height::rsun).max().orElse(0);
+        return Math.max(highest, f.guess().height(f.points().getLast().milli()));
     }
 
     @Override
@@ -122,6 +136,23 @@ public final class CmeHeightTimelineLayer extends TimelineLayer {
     }
 
     private static void drawFront(Graphics2D g, Rectangle area, TimeAxis.Mapper x, YAxis.Mapper y, CmeFronts.Front f) {
+        if (f.guess() != null) {
+            Path2D guessed = new Path2D.Double();
+            for (int px = area.x; px <= area.x + area.width; px++) {
+                long t = x.toValue(px);
+                double r = f.guess().height(t);
+                if (r < 1 || !f.shownAt(t))
+                    continue;
+                if (guessed.getCurrentPoint() == null)
+                    guessed.moveTo(px, y.dataToPixel(r));
+                else
+                    guessed.lineTo(px, y.dataToPixel(r));
+            }
+            g.setStroke(GUESSED);
+            g.draw(guessed);
+            dots(g, x, y, f.points(), 3);
+            return;
+        }
         Path2D given = new Path2D.Double(), carriedOn = new Path2D.Double();
         Path2D path = null;
         for (int px = area.x; px <= area.x + area.width; px++) {
@@ -144,8 +175,11 @@ public final class CmeHeightTimelineLayer extends TimelineLayer {
         g.setStroke(CARRIED_ON);
         g.draw(carriedOn);
         boolean measured = !f.points().isEmpty(); // one to a frame: smaller, or they hide the line
-        int radius = measured ? 2 : 4;
-        for (CmeFronts.Height h : measured ? f.points() : f.heights())
+        dots(g, x, y, measured ? f.points() : f.heights(), measured ? 2 : 4);
+    }
+
+    private static void dots(Graphics2D g, TimeAxis.Mapper x, YAxis.Mapper y, List<CmeFronts.Height> heights, int radius) {
+        for (CmeFronts.Height h : heights)
             g.fillOval(x.toPixel(h.milli()) - radius, y.dataToPixel(h.rsun()) - radius, 2 * radius + 1, 2 * radius + 1);
     }
 

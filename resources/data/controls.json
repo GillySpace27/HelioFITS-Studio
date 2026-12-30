@@ -245,6 +245,13 @@
       "reveal": "showProjection"
     },
     {
+      "id": "projectionJhvScale",
+      "title": "JHelioviewer scale",
+      "where": "Projection palette",
+      "words": "true size disk limb field corner match compare helioradial",
+      "reveal": "showProjection"
+    },
+    {
       "id": "projectionReset",
       "title": "Reset view",
       "where": "Projection palette",
