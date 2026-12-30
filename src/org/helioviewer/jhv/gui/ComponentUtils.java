@@ -29,17 +29,18 @@ public final class ComponentUtils {
     }
 
     public static void setVisible(Component container, boolean visible) {
-        if (container instanceof Container cont) {
-            for (Component component : cont.getComponents()) {
-                if (visible && isHeld(component))
-                    continue;
-                component.setVisible(visible);
-                if (component instanceof Container) {
-                    setVisible(component, visible);
-                }
-            }
-        }
+        setContentVisible(container, visible);
         container.setVisible(visible);
+    }
+
+    // A held component stays hidden, but what is in it follows, or it would come back empty when let go.
+    private static void setContentVisible(Component container, boolean visible) {
+        if (container instanceof Container cont)
+            for (Component component : cont.getComponents()) {
+                setContentVisible(component, visible);
+                if (!visible || !isHeld(component))
+                    component.setVisible(visible);
+            }
     }
 
     public static void setEnabled(Component c, boolean enable) {
