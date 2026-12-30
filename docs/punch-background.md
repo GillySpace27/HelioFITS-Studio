@@ -61,6 +61,12 @@ arithmetic follow SolarSoft's `scc_getbkgimg.pro`, `scc_sebip.pro` and `get_bias
 files (not in DN) and frames square-rooted on board are refused with the reason. COR2 roll is not
 corrected for.
 
+Checked on 2026-12-30 against 12 real COR1 (0 degrees) and 12 COR2 (36 s double exposure) frames of
+STEREO-A, 21 and 22 September 2025, with the real NRL files. Light above the bias, lowest of the 12
+frames over the background: COR1 1.000 to 1.004 from 1.8 to 3.8 solar radii; COR2 1.07 at 3 to 4,
+falling to 1.02 at 13 to 15. STEREO-B, COR1's other angles and COR2's single exposures use the same
+arithmetic and were not checked.
+
 Not offered: PUNCH level 3 and K-Cor pB have their background removed already, and PUNCH's published
 F-corona images are per camera and have not been checked against the mosaics.
 
@@ -73,5 +79,4 @@ The background files are not yet bundled inside the record: keep them with it.
 ## Not done yet
 
 - Bundling the background files into exported records and session archives.
-- A downloaded STEREO background has been checked against made-up images only, not a real frame.
 - Nothing here has been checked against a real PUNCH file or on a real display.
