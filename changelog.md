@@ -15,6 +15,7 @@ Each new entry ends with a `[docs: ...]` pointer to where it is documented (`rel
 - Send to Python on a JPEG 2000 layer says what to do instead: press the layer's FITS button, or load the data from VSO (FITS), Direct (FITS) or Local FITS Library. [docs: manual/from-studio-to-python.md]
 
 ### Fixed
+- A sidebar section folded and opened again within a second no longer keeps the blink's highlight on its header. [docs: none]
 - Switching filters holds the interface for less time: filtering now leaves two processor cores free for drawing. Filtering itself takes a few percent longer. [docs: none]
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror. [docs: none]
 - VSO layers: when the archive answers with an error, Studio says so instead of "No data in range". When there really are no files, the message names the camera, the channel and the dates it asked for. [docs: none]
