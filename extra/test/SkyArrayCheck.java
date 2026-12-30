@@ -476,6 +476,26 @@ public final class SkyArrayCheck {
         expect("LASCO as served: bias off, then per second: " + c2v[40][65], c2v[40][65] == 8 && m.getJSONArray("frames").getJSONObject(0).getJSONArray("layers").getJSONObject(0).getString("unit").equals("DN/s"));
         expect("LASCO: nothing inside the occulter Studio masks", Float.isNaN(c2v[40][40]));
 
+        // Backgrounds: one taken off a layer comes off before the exposure time; one that cannot be is said to be still there.
+        Shot shot = new Shot(128, 128, 95, 64.5, 64.5, 0, 0, 0, 0.99 * AU);
+        float[][] stray = new float[128][128];
+        for (float[] row : stray)
+            Arrays.fill(row, 100);
+        File raw = write("raw.fits", shot, counts, "BUNIT", "DN", "EXPTIME", 25.), ground = write("ground.fits", shot, stray, "BUNIT", "DN", "EXPTIME", 25.);
+        ImageProcessingSettings own = new ImageProcessingSettings(() -> {});
+        own.setSubtractBackground(true);
+        own.setBackground(new LascoBackground.Choice(LascoBackground.Mode.LOCAL_FILE, ground.getPath(), ""));
+        m = export("own", new SkyArray.Request(Grid.of(-8, 8, -8, 8, 80), List.of(new Layer(new FitsExport.Layer("raw", "Raw"), own.fitsParameters(), Mask.NONE, List.of(new Frame(times.getFirst(), raw)))), 0,
+                times.subList(0, 1), false, true, false, List.of()), null);
+        float cleared = cube("own", "frame-0001.fits")[0][40][65];
+        expect("a background of your own comes off, then per second: " + cleared, cleared == (600 - 100) / 25f && m.getJSONArray("warnings").isEmpty());
+        own.setBackground(new LascoBackground.Choice(LascoBackground.Mode.LOCAL_FILE, dir.resolve("nowhere.fits").toString(), ""));
+        for (File f : List.of(raw, lasco)) {
+            m = export("kept-" + f.getName(), new SkyArray.Request(Grid.of(-8, 8, -8, 8, 80), List.of(new Layer(new FitsExport.Layer("raw", "Raw"), own.fitsParameters(), Mask.NONE, List.of(new Frame(times.getFirst(), f)))), 0,
+                    times.subList(0, 1), false, true, false, List.of()), null);
+            expect(f.getName() + ": a background that could not come off is warned about: " + m.getJSONArray("warnings"), m.getJSONArray("warnings").toString().contains(f.getName() + ": still has its background"));
+        }
+
         File broken = dir.resolve("broken.fits").toFile();
         Files.writeString(broken.toPath(), "not a FITS file");
         Layer gap = new Layer(new FitsExport.Layer("gap", "Gap"), DECODE, Mask.NONE, List.of(new Frame(times.getFirst(), broken)));

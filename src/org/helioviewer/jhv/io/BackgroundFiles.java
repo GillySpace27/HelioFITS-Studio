@@ -128,7 +128,7 @@ public final class BackgroundFiles {
     }
 
     @Nullable
-    private static Header header(File file) throws IOException, FitsException {
+    static Header header(File file) throws IOException, FitsException {
         try (Fits fits = new Fits(file)) {
             for (BasicHDU<?> hdu : fits.read()) {
                 if (hdu instanceof CompressedImageHDU c)

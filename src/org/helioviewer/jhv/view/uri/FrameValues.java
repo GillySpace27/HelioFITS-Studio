@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import javax.annotation.Nullable;
+
 import org.helioviewer.jhv.image.ImageProcessingSettings;
 import org.helioviewer.jhv.movie.TimeHeight;
 
@@ -23,8 +25,10 @@ import nom.tam.fits.Header;
  * mean solar brightness, is left as it is, and the steps say so.
  *
  * @param data row-major, row 0 the first row of the FITS array, NaN where there is no value
+ * @param withBackground why the background the layer has taken off is still in these values, or null
  */
-public record FrameValues(Header header, float[] data, int width, int height, String unit, List<String> steps) {
+public record FrameValues(Header header, float[] data, int width, int height, String unit, List<String> steps,
+                          @Nullable String withBackground) {
 
     /** Below this a PUNCH brightness, in its own unit (mean solar brightness), is the 0 it writes for no data. */
     private static final float PUNCH_ZERO = 1e-20f;
@@ -44,6 +48,11 @@ public record FrameValues(Header header, float[] data, int width, int height, St
             steps.add("plane " + p.plane() + " of the file");
 
         double exposure = h.getDoubleValue("EXPTIME", 0);
+        String withBackground = null;
+        if (p.subtractBackground() && !d.background().subtracted() && (d.background().request() != null || d.provisional() || d.background().note() != null)) {
+            withBackground = d.background().note() != null ? d.background().note() : d.provisional() ? "it could not be fetched" : "it does not fit this frame";
+            steps.add("background not removed: " + withBackground);
+        }
         if (d.background().subtracted()) {
             if (d.background().request() != null) {
                 unit = "DN/s";
@@ -83,7 +92,7 @@ public record FrameValues(Header header, float[] data, int width, int height, St
             if (zeros > 0)
                 steps.add(zeros + " pixels of 0 (PUNCH's no data) set to NaN");
         }
-        return new FrameValues(h, values, d.width(), d.height(), unit, steps);
+        return new FrameValues(h, values, d.width(), d.height(), unit, steps, withBackground);
     }
 
     private static String unit(Header h) {

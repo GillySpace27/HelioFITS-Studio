@@ -84,6 +84,7 @@ public final class Dispatch {
             Thread.currentThread().interrupt();
             return Result.fail("failed", "interrupted");
         } catch (TimeoutException e) {
+            d.future.cancel(false); // the caller is told it failed, so work that asks must not finish it later
             return Result.fail("failed", "'" + id + "' did not finish within " + DEFERRED_TIMEOUT_S + " seconds");
         } catch (ExecutionException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();

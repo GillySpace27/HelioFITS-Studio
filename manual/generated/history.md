@@ -15,6 +15,10 @@
 - Send to Python on a LASCO layer shown without its background also writes the background taken off each frame, in DN per second, to a `backgrounds` folder. The exported frames are unchanged and still have it; the code on the clipboard makes both, under two names, and the message says the files will not look like the picture.
 - Layers > Array for Python writes every image layer that is on as one array on one sky grid, a FITS file per frame, with matplotlib code on the clipboard: layers x rows x columns, or one flat array. The grid is the plane of the sky in solar radii, so images from Earth and from L1 line up. Raw counts are divided by the exposure time (this can be turned off); other units stay as they are. The original frames are written beside it. Scripts have it as `skyArray`.
 
+- Background, "Build from this movie...": choose how the background is isolated: a percentile, the minimum, the k-th lowest, the median, a mean with outliers dropped, the stretch where each pixel changed least, or principal components. It now works on LASCO as well. Scripts can do the same with `layerBackground`.
+- A background pair of your own is blended by the time Studio shows each frame at: DATE-AVG when the file has one, else DATE-OBS. Integer pixels the file marks as missing (BLANK) no longer count as values in a background.
+- Raw STEREO COR1 and COR2 layers can take off NRL's monthly background images, scaled to each frame: Background, Source, "Downloaded: monthly".
+
 ### Changes
 - The code Send to Python puts on the clipboard opens every frame of a movie, in time order and one at a time, not the first alone. manifest.json lists the frames in time order and gives each its time.
 - Send to Python on a JPEG 2000 layer says what to do instead: press the layer's FITS button, or load the data from VSO (FITS), Direct (FITS) or Local FITS Library.

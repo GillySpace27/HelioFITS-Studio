@@ -59,7 +59,9 @@ limb lines up between an image from L1 and one from Earth. The file's header des
 helioprojective coordinates, from the selected layer's observer, and sunpy opens a flat array as a map.
 
 The values are the physical ones, before any colour table, range, filter or RHEF. A LASCO layer shown without
-its background is written without it. `NaN` means no data: off the image, a bad pixel, or hidden by the
+its background is written without it, and so is any other layer you took a background off. If a background
+could not be taken off a frame, for example because the archive could not be reached, the message and
+`manifest.json` say so. `NaN` means no data: off the image, a bad pixel, or hidden by the
 occulter mask or by a mask you set on the layer. PUNCH writes 0 where it has no data, and those become `NaN`
 too. Zeros in other files stay zeros.
 

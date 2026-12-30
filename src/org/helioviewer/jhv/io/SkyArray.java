@@ -400,6 +400,8 @@ public final class SkyArray {
                         warnings.put(frame.file.getName() + ": no data in the array (" + placed[k].missing + ")");
                         why = why == null ? frame.file.getName() + ": " + placed[k].missing : why;
                     }
+                    if (placed[k].entry.has("background_not_removed") && unread.add(frame.file))
+                        warnings.put(frame.file.getName() + ": still has its background (" + placed[k].entry.getString("background_not_removed") + ")");
                 }
             }
             // A spacecraft can move away during a movie, so this is asked of every frame and not only when the layers are chosen.
@@ -476,6 +478,8 @@ public final class SkyArray {
             entry.put("time", Instant.ofEpochMilli(FitsMetaData.observationTime(cards).milli).toString())
                     .put("unit", v.unit()).put("steps", new JSONArray(v.steps())).put("mask", mask.toJson())
                     .put("covered", covered / (double) data.length);
+            if (v.withBackground() != null)
+                entry.put("background_not_removed", v.withBackground());
             if (v.header().getDoubleValue("EXPTIME", 0) > 0)
                 entry.put("exptime", v.header().getDoubleValue("EXPTIME"));
             return new Placed(file, data, v.unit(), meta.getViewpoint(), entry, null);

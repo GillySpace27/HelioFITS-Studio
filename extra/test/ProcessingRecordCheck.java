@@ -472,6 +472,18 @@ public final class ProcessingRecordCheck {
             if (e instanceof JSONObject j && "background".equals(j.optString("kind")) && xSha.equals(j.optString("sha256")) && j.getBoolean("pinned"))
                 pinned = true;
         expect("and a pinned external input", pinned);
+        ownScene.getJSONObject("org.helioviewer.jhv.state").getJSONArray("imageLayers").getJSONObject(0).getJSONObject("data")
+                .getJSONObject("imageParams").put("backgroundMode", "ARCHIVE").remove("backgroundFileA");
+        JSONObject archived = ProcessingRecord.build(Provenance.session(ownScene, HOME, Instant.parse("2026-10-23T00:00:00Z"), u -> null), live(), null,
+                still, "frame0001.png", "a".repeat(64), HOME, ProcessingRecordCheck::identify, "00000000-0000-4000-8000-000000000003");
+        expect("a downloaded background is a step that says where it is from", stepOf(archived.getJSONArray("layers").getJSONObject(0), "instrument_correction")
+                .getJSONObject("params").getString("background").startsWith("NRL STEREO"));
+        JSONObject refusedLive = live();
+        for (String id : refusedLive.getJSONObject("layers").keySet())
+            refusedLive.getJSONObject("layers").getJSONObject(id).put("background_refused", true);
+        JSONObject refusedRecord = ProcessingRecord.build(Provenance.session(ownScene, HOME, Instant.parse("2026-10-23T00:00:00Z"), u -> null), refusedLive, null,
+                still, "frame0001.png", "a".repeat(64), HOME, ProcessingRecordCheck::identify, "00000000-0000-4000-8000-000000000004");
+        expect("a background Studio refused is not recorded as taken off", !ops(refusedRecord.getJSONArray("layers").getJSONObject(0)).contains("instrument_correction"));
         expect("a layer with the default choice has no such step", !ops(r.getJSONArray("layers").getJSONObject(0)).contains("instrument_correction"));
 
         JSONObject clip = stepOf(a, "clip");

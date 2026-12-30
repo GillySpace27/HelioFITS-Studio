@@ -77,6 +77,14 @@ anything is normalised, so the frames of a movie share one photometric footing. 
 **Background** section, between Display and Intensity, turns the subtraction on and off, chooses the
 background under **Source**, and **Show as layer** adds the background itself as a layer of its own.
 
+## A background of your own choosing
+
+Every FITS layer has the same **Background** section. **Source** offers what fits the layer: NRL's
+monthly images (LASCO, and raw STEREO COR1 and COR2), your own FITS file or a dated pair, or a
+background built from the movie itself. **Build from this movie...** asks for a method: a percentile,
+the minimum, the k-th lowest, the median, a mean with outliers dropped, the stretch where each pixel
+changed least, or principal components. The result is a visualization, not a calibrated radiance.
+
 ## Synoptic maps
 
 A synoptic map is a whole Carrington rotation flattened into one 360° by 180° chart. Studio
