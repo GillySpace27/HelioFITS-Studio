@@ -442,6 +442,7 @@ public final class MenuBar extends JMenuBar {
         catalogItem(layersMenu, "openModel");
         catalogItem(layersMenu, "duplicateLayer"); // HS-11
         catalogItem(layersMenu, "sendToPython");
+        catalogItem(layersMenu, "pythonArray");
         betaItem(layersMenu, "timeHeight", () -> false); // HS-14
         betaItem(layersMenu, "measureRegion", () -> false); // HS-14
         layersMenu.addSeparator();

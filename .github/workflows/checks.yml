@@ -65,6 +65,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/sunpy-venv"
           "$RUNNER_TEMP/sunpy-venv/bin/pip" install --quiet --only-binary :all: "sunpy[map]"
           "$RUNNER_TEMP/sunpy-venv/bin/python" extra/test/test_send_to_python.py | tee sunpy.log
+          # Array for Python: its code as pasted, and its pixels against astropy's own reading of the source files.
+          "$RUNNER_TEMP/sunpy-venv/bin/python" extra/test/test_sky_array.py | tee -a sunpy.log
           if grep -q SKIP sunpy.log; then
             echo "::error::sunpy did not import, so the generated code was not run"
             exit 1

@@ -298,6 +298,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Layers > Send to Python
   - Write the active layer's FITS files as double-precision science FITS plus a manifest, and put code that opens every frame with sunpy on the clipboard
   - `sendToPython`
+* - Layers > Array for Python...
+  - Every layer that is on, resampled to one sky grid as one array per frame (layers x rows x columns, or flat), as a count rate where the files hold raw counts, with matplotlib code on the clipboard
+  - `pythonArray`
 * - Layers > Time-Height Map...
   - Height against time in a position-angle wedge, from the active layer's FITS physical values; click a feature and fit its plane-of-sky speed; export PNG, FITS or CSV
   - `timeHeight`
@@ -580,6 +583,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Write one FITS frame's decoded values, as the layer shows them before any colour table, to an hf-decode-dump/1 document and return its path
   - Arguments: `layer_id`, `frame`
   - `frameGet`
+* - Resample every image layer that is on to one plane-of-sky grid (solar radii, north up) and write a FITS array per frame for NumPy and matplotlib, in physical values, in a new folder under Exports; the selected layer gives the times
+  - Arguments: `frames`, `field`, `layers`, `long_side`, `count_rate`, `originals`, `radius_rsun`
+  - `skyArray`
 * - Choose the background taken off a FITS layer's frames: off, an archive's, the user's own files, or one built from the layer's own frames by a chosen method
   - Arguments: `stride_hours`, `layer_id`, `method`, `scope`, `files`, `source`, `value`, `window_hours`
   - `layerBackground`

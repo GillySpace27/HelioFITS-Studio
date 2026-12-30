@@ -1,16 +1,17 @@
 # From Studio to Python
 
-You found something in Studio and want to go on with it in Python. There are three ways across:
+You found something in Studio and want to go on with it in Python. There are four ways across:
 
 | You want | Use | You need |
 |---|---|---|
+| One array to give to matplotlib, with every layer lined up on it | {menuselection}`Layers --> Array for Python...` | astropy, matplotlib |
 | The numbers in a layer's files, to work on your own way | {menuselection}`Layers --> Send to Python` | sunpy |
 | The frame as Studio decodes it, or the same job done for many dates or events | the `pyheliofits` package, with Studio running | `pyheliofits` |
 | A measurement you already made in Studio | the CSV from {menuselection}`Layers --> Time-Height Map...` or {menuselection}`Layers --> Measure Region...`: beta features, there once {menuselection}`Help --> Show Beta Features` is on | anything that reads CSV |
 
 ## Load FITS first
 
-Send to Python needs a layer loaded from FITS files. A layer from the **HV (JPEG 2000)** tab holds
+Array for Python and Send to Python need a layer loaded from FITS files. A layer from the **HV (JPEG 2000)** tab holds
 Helioviewer's 8-bit browse pictures, not the measured values, so there is nothing to send. To get the
 data behind one:
 
@@ -18,6 +19,69 @@ data behind one:
   new layer, and fetches the ones this computer lacks.
 - Or load the data again with **New Layer**, from **VSO (FITS)**, **Direct (FITS)** or
   **Local FITS Library** ({doc}`loading-data`).
+
+(array-for-python)=
+## Array for Python
+
+{menuselection}`Layers --> Array for Python...` puts every image layer that is switched on onto one grid
+and writes it as a single array, one file per frame, in `Exports/array-<time>` in Studio's data folder.
+Code that draws the first frame is put on the clipboard:
+
+```python
+stack = astropy.io.fits.getdata(folder / frame["file"])  # layers, rows, columns
+fig, axes = plt.subplots(1, len(stack), squeeze=False)
+for ax, image, layer in zip(axes[0], stack, frame["layers"]):
+    ...
+    ax.imshow(image, origin="lower", extent=manifest["extent_rsun"], ...)
+```
+
+You choose:
+
+- **Layers**: separate, as layers × rows × columns, or flat, as rows × columns. Flat takes the topmost
+  layer that has data at each pixel, and a second file beside it, `frame-0001-layer.fits`, says which one
+  that was. Layers can be in different units, so separate is the default. You can flatten later in Python;
+  you cannot undo it.
+- **Frames**: the frame on screen or the whole movie. The selected layer sets the times, and every other
+  layer gives its nearest frame. The manifest has each one's own time and how far off it is.
+- **Field**: what the view shows, the widest layer, or a square about the Sun. In Helioradial, what the view
+  shows means the Crop; in the other projections it means the widest layer.
+- **Longer side**: the size in pixels, up to 8192. An array too large for the memory Studio has is refused before
+  anything is written.
+- **Count rate**: on by default. A file in raw counts is divided by its exposure time, so frames of different
+  exposure can be compared. Files that are already per second, or in brightness units like PUNCH's, are left
+  alone, and so are files that do not name their unit. Only LASCO's camera bias is taken off first.
+- **Original frames**: on by default. The frames the array was made from are written too, as
+  {menuselection}`Layers --> Send to Python` writes them.
+
+The grid is the plane of the sky through Sun centre, in solar radii, with solar north up. It is the same for every
+frame of a movie, so with Track (Pin) on, the field is the one on screen when you export and does not follow. Each image is
+placed by its own header and its own distance from the Sun, as in Studio's Helioradial and HPC views, so the
+limb lines up between an image from L1 and one from Earth. The file's header describes the same grid in
+helioprojective coordinates, from the selected layer's observer, and sunpy opens a flat array as a map.
+
+The values are the physical ones, before any colour table, range, filter or RHEF. A LASCO layer shown without
+its background is written without it, and so is any other layer you took a background off. If a background
+could not be taken off a frame, for example because the archive could not be reached, the message and
+`manifest.json` say so. `NaN` means no data: off the image, a bad pixel, or hidden by the
+occulter mask or by a mask you set on the layer. PUNCH writes 0 where it has no data, and those become `NaN`
+too. Zeros in other files stay zeros.
+
+**Resampling changes pixel values.** A pixel that covers several source pixels holds their mean, and one finer
+than the source is interpolated. Use the array to look, plot and compare; measure brightness on the original
+frames.
+
+Left out, with the reason in the message and in the manifest: a layer with no FITS files, a map of the solar
+surface, and a layer seen from more than 2 degrees away around the Sun from the selected one, such as STEREO
+beside AIA. Those do not share a plane of the sky. In a movie a spacecraft can pass that limit part of the way;
+its layer is then `NaN` in the frames beyond it. The selected layer has to be switched on. A layer with a
+velocity filter or the noise gate gives the frames under the filter.
+
+A script gets the same with one call:
+
+```python
+result = studio.sky_array(layers="separate", radius_rsun=30, long_side=2048)
+stack = astropy.io.fits.getdata(result["files"][0])
+```
 
 ## Send to Python
 
