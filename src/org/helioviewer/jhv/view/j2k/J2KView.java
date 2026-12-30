@@ -28,6 +28,8 @@ import org.helioviewer.jhv.thread.LatestWorker;
 import org.helioviewer.jhv.time.JHVTime;
 import org.helioviewer.jhv.time.TimeMap;
 import org.helioviewer.jhv.view.BaseView;
+import org.helioviewer.jhv.view.j2k.jpip.JPIPMovieHead;
+import org.helioviewer.jhv.view.j2k.jpip.JPIPStore;
 import org.helioviewer.jhv.view.ClipSet;
 
 
@@ -54,6 +56,11 @@ public class J2KView extends BaseView {
     protected final J2KReader reader;
 
     public J2KView(LatestWorker<DecodedImage> _executor, APIRequest _request, DataUri _dataUri, ImageProcessingSettings _processingSettings) throws Exception {
+        this(_executor, _request, _dataUri, _processingSettings, null);
+    }
+
+    /** @param head the movie as it was when last opened, to open it without the server; null to ask the server */
+    public J2KView(LatestWorker<DecodedImage> _executor, APIRequest _request, DataUri _dataUri, ImageProcessingSettings _processingSettings, @Nullable JPIPMovieHead head) throws Exception {
         super(_executor, _dataUri, _processingSettings);
         serial = globalSerial.incrementAndGet();
         request = _request;
@@ -66,7 +73,7 @@ public class J2KView extends BaseView {
                 case JPIP -> {
                     J2KSource.Remote remote = new J2KSource.Remote();
                     source = acquiredSource = remote;
-                    reader = acquiredReader = new J2KReader(dataUri.uri(), remote);
+                    reader = acquiredReader = new J2KReader(dataUri.uri(), remote, head);
                 }
                 case JP2, JPX -> {
                     reader = null;
@@ -121,8 +128,10 @@ public class J2KView extends BaseView {
                         long milli = frameMap.key(i).milli;
                         if (milli != metaData[i].getViewpoint().time.milli)
                             Log.warn("Badly ordered metadata: " + dataUri + "[" + i + "]: expected " + frameMap.key(i) + ", got " + metaData[i].getViewpoint().time);
-                        cacheKey[i] = request.sourceId() + "+" + milli;
+                        cacheKey[i] = JPIPStore.key(request.server(), request.sourceId(), milli);
                     }
+                    if (head == null)
+                        JPIPMovieHead.save(request, dataUri.uri(), ((J2KSource.Remote) source).cache());
                 }
                 reader.setCacheKey(cacheKey);
             }

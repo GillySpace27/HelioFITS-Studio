@@ -90,6 +90,19 @@ public enum Directories {
             return HOME.getPath() + "FileCache" + File.separator;
         }
     },
+    // The Helioviewer (JPEG 2000) frames, one store for every Studio on this computer (JPIPStore), whichever
+    // home this one has: only ever added to, and safe for any number of running copies.
+    JPEG2000 {
+        @Override
+        public String getPath() {
+            return StorageFolders.resolve(StorageFolders.JPEG2000, defaultPath());
+        }
+
+        @Override
+        public String defaultPath() {
+            return dataHome() + "JPEG2000" + File.separator;
+        }
+    },
     // Copies of the session and settings taken before an update (UpdateInstaller). Only ever added to.
     BACKUPS {
         @Override
@@ -185,7 +198,7 @@ public enum Directories {
 
             File f = dir.getFile();
             if (!f.isDirectory() && !f.mkdirs()) {
-                if (dir == Directories.EXPORTS || dir == Directories.FILECACHE) {
+                if (dir == Directories.EXPORTS || dir == Directories.FILECACHE || dir == Directories.JPEG2000) {
                     // A link to a drive that is not connected, say: not a reason to refuse to start. The
                     // folder is tried again when something needs it, and the exports folder reports it.
                     migrationNote = (migrationNote == null ? "" : migrationNote + "; ") + "Could not create " + f + ", carrying on without it";
@@ -299,12 +312,39 @@ public enum Directories {
      * Null (the normal case) means ~/HFStudio.
      */
     static String homeOverride() {
-        String v = System.getenv("HFS_HOME");
+        return folderOverride("HFS_HOME", "hfs.home");
+    }
+
+    /**
+     * The data folder every Studio on this computer shares, whatever its version or its own home: ~/HFStudio,
+     * where the released Studio keeps everything. HFS_DATA in the environment, or -Dhfs.data, names another one,
+     * for a run that must not touch the real one (a smoke test).
+     *
+     * <p>Shared are only things that every version reads the same way and that are added to, never rewritten:
+     * JPEG2000 so far. The reason {@link #HOME} is not shared with JHelioviewer holds for settings and sessions.
+     */
+    public static String dataHome() {
+        String override = folderOverride("HFS_DATA", "hfs.data");
+        return override != null ? override : System.getProperty("user.home") + File.separator + NAME + File.separator;
+    }
+
+    private static String folderOverride(String variable, String property) {
+        String v = System.getenv(variable);
         if (v == null || v.isBlank())
-            v = System.getProperty("hfs.home");
+            v = System.getProperty(property);
         if (v == null || v.isBlank())
             return null;
         return v.endsWith(File.separator) ? v : v + File.separator;
+    }
+
+    /** Whether a folder holds nothing but what another build put there for every Studio to share: no install has lived in it. */
+    private static boolean onlySharedData(java.nio.file.Path home) {
+        try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(home)) {
+            java.util.Set<String> names = s.map(p -> p.getFileName().toString()).filter(n -> !n.startsWith(".")).collect(java.util.stream.Collectors.toSet());
+            return names.contains("JPEG2000") && java.util.Set.of("JPEG2000", StorageFolders.FILE_NAME).containsAll(names);
+        } catch (java.io.IOException e) {
+            return false;
+        }
     }
 
     public static void migrateLegacyHome() {
@@ -312,7 +352,7 @@ public enum Directories {
             return; // a debug home starts empty; it never copies the real install's settings
         java.nio.file.Path home = java.nio.file.Path.of(System.getProperty("user.home"));
         java.nio.file.Path target = home.resolve(NAME);
-        if (java.nio.file.Files.exists(target))
+        if (java.nio.file.Files.exists(target) && !onlySharedData(target))
             return;
         java.nio.file.Path legacy = null;
         for (String name : LEGACY_NAMES) {
