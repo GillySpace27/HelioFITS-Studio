@@ -32,6 +32,12 @@ Under **Settings > Network**:
 - **Long requests** chooses when the next piece of a request over the server's 1000-frame limit is
   asked for.
 
+When something is slow, look at the footer. Its letters stand for the processors (C), memory (M), graphics (G),
+network (N) and disk (D); one that is filled in amber or red needs a look. Click there, or use
+{menuselection}`Managers --> Health...`, for the last five minutes on one time axis: what is wrong in a sentence,
+and a button that does something about it. In the Simplified interface the footer has the letters alone; in
+Advanced each has a small graph. **Settings > General** changes that.
+
 ## Keybindings
 
 **Settings > Keybindings** lists every command with its keybinding. Search by name, change a

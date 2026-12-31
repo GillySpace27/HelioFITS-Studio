@@ -7,9 +7,14 @@ import java.util.Set;
 
 import org.helioviewer.jhv.activity.Activity;
 import org.helioviewer.jhv.activity.Driver;
+import org.helioviewer.jhv.activity.Health;
+import org.helioviewer.jhv.activity.HealthRecorder;
+import org.helioviewer.jhv.activity.HealthRules;
 import org.helioviewer.jhv.activity.MemoryHealth;
 import org.helioviewer.jhv.gui.dialog.ActivityWindow;
 import org.helioviewer.jhv.gui.registry.CommandSpec.Effect;
+import org.helioviewer.jhv.gui.status.HealthPanel;
+import org.helioviewer.jhv.layers.Layers;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -36,6 +41,21 @@ public final class ActivityCommands {
                 new JSONObject().put("type", "object").put("properties", new JSONObject(
                         "{\"events\":{\"type\":\"array\"},\"next_seq\":{\"type\":\"integer\"},\"driving\":{\"type\":[\"object\",\"null\"]},\"memory\":{\"type\":[\"object\",\"null\"]}}")),
                 ActivityCommands::log, () -> true));
+        CommandRegistry.add(new CommandSpec("healthRead",
+                "Read how Studio and the computer are doing: what is slowing Studio in words, worst first, and up to five minutes of readings, one a second: "
+                        + "how fast the window answers, movie rate, processors, memory, graphics, network, disk, free space and the work under way",
+                Effect.READ,
+                CommandRegistry.object("{\"seconds\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":300,\"description\":\"The last this many readings; default 60\"}}"),
+                new JSONObject().put("type", "object").put("properties", new JSONObject("{\"findings\":{\"type\":\"array\"},\"readings\":{\"type\":\"array\"}}")),
+                ActivityCommands::health, () -> true));
+        CommandRegistry.add(new CommandSpec("healthFix",
+                "Do what the health panel's button does: stopDownloads stops every layer's download and keeps the frames already here; "
+                        + "freeMemory empties the cache of decoded frames, which decode again when they are next shown. To stop a recording, use recordStop",
+                Effect.WRITE,
+                CommandRegistry.object("{\"fix\":{\"enum\":[\"stopDownloads\",\"freeMemory\"],\"description\":\"What to do\"}}", "fix"),
+                new JSONObject("{\"type\":\"object\",\"properties\":{\"stopped\":{\"type\":\"integer\"},\"freed_bytes\":{\"type\":\"integer\"}}}"),
+                args -> "stopDownloads".equals(args.getString("fix")) ? new JSONObject().put("stopped", HealthPanel.stopDownloads())
+                        : new JSONObject().put("freed_bytes", Layers.freeDecodedFrames()), () -> true));
         CommandRegistry.add(new CommandSpec("activityShow",
                 "Open the Activity window, on one kind of line if light is given, so the person can watch what Studio does",
                 Effect.UI,
@@ -45,6 +65,41 @@ public final class ActivityCommands {
                     ActivityWindow.open(args.has("light") ? kind(args.getString("light")) : null);
                     return new JSONObject();
                 }, () -> true));
+    }
+
+    /** The timelines as numbers, and what the rules make of them. A number this computer does not give is absent. */
+    public static JSONObject health(JSONObject args) {
+        List<Health> h = HealthRecorder.history();
+        JSONArray findings = new JSONArray();
+        for (HealthRules.Finding f : HealthRules.judge(h))
+            findings.put(new JSONObject().put("level", f.level().name().toLowerCase(Locale.ROOT)).put("row", f.row().label).put("title", f.title()).put("detail", f.detail()));
+        JSONArray readings = new JSONArray();
+        for (Health x : h.subList(Math.max(0, h.size() - args.optInt("seconds", 60)), h.size())) {
+            JSONObject o = new JSONObject().put("time", java.time.Instant.ofEpochMilli(x.timeMillis()).toString()).put("requests_open", x.open()).put("decodes", x.decodes())
+                    .put("work", x.work()).put("detail", x.detail());
+            put(o, "window_ms", x.window());
+            put(o, "movie_fps", x.fps());
+            put(o, "movie_fps_asked", x.ask());
+            put(o, "cpu_studio", x.cpu());
+            put(o, "cpu_all", x.cpuAll());
+            put(o, "java_heap", x.heap());
+            put(o, "java_gc", x.gc());
+            put(o, "memory_all", x.memory());
+            put(o, "graphics_upload_mb_s", x.upload());
+            put(o, "graphics_replaced_mb_s", x.replaced());
+            put(o, "graphics_load", x.gpu());
+            put(o, "network_mb_s", x.net());
+            put(o, "disk_read_mb_s", x.read());
+            put(o, "disk_written_mb_s", x.written());
+            put(o, "disk_free_gb", x.freeGb());
+            readings.put(o);
+        }
+        return new JSONObject().put("findings", findings).put("readings", readings);
+    }
+
+    private static void put(JSONObject o, String key, double value) {
+        if (!Double.isNaN(value))
+            o.put(key, Math.round(value * 1000) / 1000.);
     }
 
     private static Activity.Kind kind(String name) {

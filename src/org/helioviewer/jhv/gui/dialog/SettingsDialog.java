@@ -203,9 +203,11 @@ public final class SettingsDialog extends StandardDialog implements Interfaces.S
         lingerRow.add(new javax.swing.JLabel("Keep the glow for "));
         lingerRow.add(linger);
         lingerRow.add(new javax.swing.JLabel(" s after the last command"));
-        JCheckBox lights = new JCheckBox("Activity lights in the footer (CMD, CPU, DISK, NET, MEM)", org.helioviewer.jhv.gui.status.ActivityLightsPanel.shown());
-        lights.addActionListener(e -> Settings.setProperty(org.helioviewer.jhv.gui.status.ActivityLightsPanel.VISIBLE_KEY, Boolean.toString(lights.isSelected())));
-        JCheckBox osCounters = new JCheckBox("<html>Read the system's disk counters for the DISK light<br/><small>Off: only the files Studio names (downloads, FITS reads, exports) light it",
+        javax.swing.JComboBox<org.helioviewer.jhv.gui.status.HealthFooter.Style> footer = new javax.swing.JComboBox<>(org.helioviewer.jhv.gui.status.HealthFooter.Style.values());
+        footer.setSelectedItem(org.helioviewer.jhv.gui.status.HealthFooter.chosen());
+        footer.setToolTipText("How the footer shows what Studio and the computer are doing. The Simplified interface shows the letters in place of the graphs.");
+        footer.addActionListener(e -> org.helioviewer.jhv.gui.status.HealthFooter.choose((org.helioviewer.jhv.gui.status.HealthFooter.Style) footer.getSelectedItem()));
+        JCheckBox osCounters = new JCheckBox("<html>Read the system's disk counters for the footer and the health panel<br/><small>Off: the panel's Disk row is empty, and only the files Studio names (downloads, FITS reads, exports) light the older DISK light",
                 org.helioviewer.jhv.activity.Sampler.osCountersEnabled());
         osCounters.addActionListener(e -> Settings.setProperty(org.helioviewer.jhv.activity.Sampler.OS_COUNTERS_KEY, Boolean.toString(osCounters.isSelected())));
 
@@ -233,7 +235,7 @@ public final class SettingsDialog extends StandardDialog implements Interfaces.S
                 .row(null, apiConfirm)
                 .row(null, glow)
                 .row(null, lingerRow)
-                .row("Activity:", lights)
+                .row("Activity:", footer)
                 .row(null, osCounters)
                 .row("Global preferences:", prefsRow)
                 .row(null, prefsBackup)

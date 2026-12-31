@@ -19,6 +19,8 @@
 - Background, "Build from this movie...": choose how the background is isolated: a percentile, the minimum, the k-th lowest, the median, a mean with outliers dropped, the stretch where each pixel changed least, or principal components. It now works on LASCO as well. Scripts can do the same with `layerBackground`.
 - A background pair of your own is blended by the time Studio shows each frame at: DATE-AVG when the file has one, else DATE-OBS. Integer pixels the file marks as missing (BLANK) no longer count as values in a background.
 - Raw STEREO COR1 and COR2 layers can take off NRL's monthly background images, scaled to each frame: Background, Source, "Downloaded: monthly".
+- The footer shows how Studio and the computer are doing as five small graphs of the last five minutes (processors, memory, graphics, network, disk), with a few words when something needs you. A click, or Managers > Health..., opens nine rows on one time axis with what is wrong in a sentence, for example that a server has stopped answering or that another program has the processors, and a button that does something about it. The Simplified interface shows the letters alone, coloured. Settings > General brings the blinking lights back. Scripts have `healthRead` and `healthFix`.
+- Send Feedback can include the last five minutes of these numbers. The box starts unticked.
 
 ### Changes
 - The code Send to Python puts on the clipboard opens every frame of a movie, in time order and one at a time, not the first alone. manifest.json lists the frames in time order and gives each its time.
@@ -30,6 +32,8 @@
 - macOS: a graphics library without the HDR projector-mirror functions no longer stops the image from appearing; the projector uses the ordinary mirror.
 - VSO layers: when the archive answers with an error, Studio says so instead of "No data in range". When there really are no files, the message names the camera, the channel and the dates it asked for.
 - Identify, comets in the movie's field: JPL is no longer asked over and over while a movie loads. The search waits until the movie has a time range, and after a failure it waits before asking about another one.
+- Downloads are counted as they arrive and not when they finish, so a slow download no longer looks like a dead one.
+- macOS and Linux: the memory light no longer calls the computer's memory nearly full when most of it can be had back. It now asks the system how much is available.
 
 ## HelioFITS Studio 0.9.4 (pre-release, 2026-11-26)
 

@@ -461,6 +461,13 @@ public class Player {
 
     private static final AchievedRate achievedRate = new AchievedRate();
 
+    private static final java.util.concurrent.atomic.AtomicInteger askedRate = new java.util.concurrent.atomic.AtomicInteger(FPS_RELATIVE_DEFAULT);
+
+    /** The Play rate asked for, in frames per second; NaN when paused, or playing by observation time, where a tick is not a frame. */
+    public static double askedFps() {
+        return isPlaying() && askedRate.get() > 0 ? askedRate.get() : Double.NaN;
+    }
+
     /** Frames per second the movie advanced at over the last two seconds; NaN when paused or too few. */
     public static double achievedFps() {
         return isPlaying() ? achievedRate.fps(System.nanoTime()) : Double.NaN;
@@ -540,6 +547,7 @@ public class Player {
     }
 
     public static void setDesiredRelativeSpeed(int fps) {
+        askedRate.set(fps);
         fixedTimer.setTask(Player::relativeTimeAdvance);
         fixedTimer.setRate(fps);
         swingTimer.setTask(Player::relativeTimeAdvance);
@@ -548,6 +556,7 @@ public class Player {
     }
 
     public static void setDesiredAbsoluteSpeed(int sec) {
+        askedRate.set(0);
         fixedTimer.setTask(Player::absoluteTimeAdvance);
         fixedTimer.setRate(FPS_ABSOLUTE);
         swingTimer.setTask(Player::absoluteTimeAdvance);

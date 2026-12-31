@@ -67,6 +67,10 @@ a script can see what Studio did, and `activityShow` opens the window. The recor
 (the last 5000 events); the log file gets one line per command. `commands.list` blinks the CMD
 light but does not start the glow. Code: `activity/`; check: `ActivityCheck`.
 
+`healthRead` answers how Studio and the computer are doing: what is slowing Studio, in words, and up to
+five minutes of readings, one a second ([health-timelines.md](health-timelines.md)). A script that
+waits on a movie can tell a slow server from one that has stopped answering.
+
 ## Calling
 
 POST a JSON-RPC 2.0 request to `http://127.0.0.1:<port>/rpc` with `Authorization: Bearer <token>`.

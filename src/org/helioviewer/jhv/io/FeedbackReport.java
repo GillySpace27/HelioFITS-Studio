@@ -203,6 +203,15 @@ public final class FeedbackReport {
         }
     }
 
+    /**
+     * The log with the health figures after it, or either alone, or null for neither. They travel in the log because the
+     * Worker already carries that text and, when it must cut, cuts from the front.
+     */
+    @Nullable
+    public static String logAndHealth(@Nullable String log, @Nullable String health) {
+        return health == null ? log : (log == null ? "" : log + "\n\n") + "Studio's health, oldest first:\n" + health;
+    }
+
     /** Adds the image, scaled to at most SCREENSHOT_MAX on its long side, as a base64 PNG. */
     public static void attachScreenshot(JSONObject payload, BufferedImage image) throws IOException {
         double scale = Math.min(1, SCREENSHOT_MAX / (double) Math.max(image.getWidth(), image.getHeight()));
