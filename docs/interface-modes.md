@@ -22,6 +22,9 @@ makes the clicks on the real window.
 | Simplified Interface | View | the footer, Search Controls, a key of your own (Settings > Keybindings) |
 | Show Beta Features | Help | the same three |
 
+The footer shows Studio's health as letters in Simplified and as small graphs in Advanced
+([health-timelines.md](health-timelines.md)).
+
 The footer always says which interface this is: Simplified, Advanced, and " + Beta" after either. A click
 on it lists the choices, so everything is two clicks away from anywhere. A switch is also said once, for a
 moment, on the picture.

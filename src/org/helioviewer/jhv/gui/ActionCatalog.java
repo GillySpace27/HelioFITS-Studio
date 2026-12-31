@@ -220,6 +220,12 @@ public final class ActionCatalog {
                 org.helioviewer.jhv.gui.dialog.ActivityWindow.open(null);
             }
         }, "Managers/Activity...", "A live record of what Studio does: commands from scripts and assistants, downloads, disk, Core's output, memory and the log (also: click the footer's lights)");
+        put("healthPanel", new javax.swing.AbstractAction("Health...") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.status.HealthPanel.open();
+            }
+        }, "Managers/Health...", "The last five minutes of Studio and the computer on one time axis, with what is slowing it in a sentence (also: click the footer's graphs)");
         put("studySaveView", org.helioviewer.jhv.gui.component.StudyPanel.saveViewAction(), "Movie/Save View to Study", "Add the view on screen to the Study table as a new row");
         // Help search (HS-15): the menu item, and the Projection palette's reveal for the controls in it
         put(org.helioviewer.jhv.gui.search.CommandPalette.ID, org.helioviewer.jhv.gui.search.CommandPalette.action(), "Help/Search Controls...", "Find any command or control by name and run it or show where it is");

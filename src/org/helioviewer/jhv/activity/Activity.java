@@ -69,6 +69,8 @@ public final class Activity {
     private static final AtomicInteger[] levels = new AtomicInteger[N];
     private static final LongAdder netBytes = new LongAdder();
     private static final LongAdder diskBytes = new LongAdder();
+    private static final LongAdder gpuBytes = new LongAdder();
+    private static final LongAdder gpuReplaced = new LongAdder();
 
     private static final Event[] ring = new Event[CAPACITY];
     private static final AtomicLong nextSeq = new AtomicLong(1);
@@ -124,6 +126,21 @@ public final class Activity {
             diskBytes.add(n);
             pulse(Kind.DISK);
         }
+    }
+
+    /** Image data sent to the graphics card; {@code replaced} when another frame had to leave its memory for it. */
+    public static void gpuBytes(long n, boolean replaced) {
+        gpuBytes.add(n);
+        if (replaced)
+            gpuReplaced.add(n);
+    }
+
+    public static long gpuBytesTotal() {
+        return gpuBytes.sum();
+    }
+
+    public static long gpuReplacedTotal() {
+        return gpuReplaced.sum();
     }
 
     public static long netBytesTotal() {

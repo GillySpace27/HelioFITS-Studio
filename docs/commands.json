@@ -1649,6 +1649,24 @@
         "type": "object",
         "properties": {}
       },
+      "name": "healthPanel",
+      "description": "The last five minutes of Studio and the computer on one time axis, with what is slowing it in a sentence (also: click the footer's graphs)",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "studySaveView",
       "description": "Add the view on screen to the Study table as a new row",
       "annotations": {
@@ -4377,6 +4395,61 @@
         "readOnlyHint": true
       },
       "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "readings": {"type": "array"},
+          "findings": {"type": "array"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"seconds": {
+          "maximum": 300,
+          "description": "The last this many readings; default 60",
+          "type": "integer",
+          "minimum": 1
+        }},
+        "required": []
+      },
+      "name": "healthRead",
+      "description": "Read how Studio and the computer are doing: what is slowing Studio in words, worst first, and up to five minutes of readings, one a second: how fast the window answers, movie rate, processors, memory, graphics, network, disk, free space and the work under way",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "read"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "stopped": {"type": "integer"},
+          "freed_bytes": {"type": "integer"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {"fix": {
+          "description": "What to do",
+          "enum": [
+            "stopDownloads",
+            "freeMemory"
+          ]
+        }},
+        "required": ["fix"]
+      },
+      "name": "healthFix",
+      "description": "Do what the health panel's button does: stopDownloads stops every layer's download and keeps the frames already here; freeMemory empties the cache of decoded frames, which decode again when they are next shown. To stop a recording, use recordStop",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
     },
     {
       "outputSchema": {

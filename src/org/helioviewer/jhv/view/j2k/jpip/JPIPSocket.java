@@ -7,6 +7,7 @@ import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.helioviewer.jhv.activity.Activity;
 import org.helioviewer.jhv.view.j2k.jpip.http.HTTPSocket;
 
 
@@ -142,6 +143,15 @@ public final class JPIPSocket extends HTTPSocket {
     }
 
     private JPIPResponse receive(JPIPCache cache, int frame) throws IOException {
+        Activity.begin(Activity.Kind.NET); // asked, and waiting for the answer: a server that has gone quiet shows
+        try {
+            return receiveResponse(cache, frame);
+        } finally {
+            Activity.end(Activity.Kind.NET);
+        }
+    }
+
+    private JPIPResponse receiveResponse(JPIPCache cache, int frame) throws IOException {
         Map<String, String> header = readHeader();
         if (!"image/jpp-stream".equals(header.get("Content-Type")))
             throw new IOException("Expected image/jpp-stream content");

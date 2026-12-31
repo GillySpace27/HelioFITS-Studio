@@ -47,7 +47,6 @@ public final class ActivityLightsPanel extends StatusPanel.StatusPlugin implemen
 
     public ActivityLightsPanel() {
         setPreferredSize(new Dimension(PAD * 2 + Activity.Kind.LIGHTS.size() * (LED + GAP) - GAP, LED + 6));
-        setVisible(!"false".equals(Settings.getProperty(VISIBLE_KEY)));
         setToolTipText(""); // turns tooltips on; the text comes from getToolTipText(MouseEvent)
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         addMouseListener(new MouseAdapter() {

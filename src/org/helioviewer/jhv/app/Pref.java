@@ -34,6 +34,7 @@ package org.helioviewer.jhv.app;
  */
 public enum Pref {
 
+    ACTIVITY_FOOTER("activity.footer", Type.CHOICE, Scope.SHARED),
     ACTIVITY_LIGHTS("activity.lights", Type.BOOL, Scope.SHARED),
     ACTIVITY_OS_COUNTERS("activity.osCounters", Type.BOOL, Scope.SHARED),
     ANALYSIS_REGION("analysis.region", Type.STRING, Scope.MACHINE),

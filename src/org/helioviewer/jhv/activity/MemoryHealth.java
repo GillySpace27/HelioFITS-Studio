@@ -30,7 +30,7 @@ public final class MemoryHealth {
     /**
      * One reading. {@code heapAfterGc} and {@code gcShare} are fractions; {@code decoded} and
      * {@code decodedMax} are bytes of decoded frames held and allowed; {@code machineFree} and
-     * {@code machineTotal} the machine's; {@code footprint} what macOS counts against Studio (0 elsewhere).
+     * {@code machineTotal} the machine's, free meaning available ({@link Machine#availableMemory}); {@code footprint} what macOS counts against Studio (0 elsewhere).
      */
     public record Reading(Level level, double heapAfterGc, long heapMax, double gcShare, long decoded, long decodedMax,
                           long machineFree, long machineTotal, long footprint, String reason, String advice) {
@@ -78,7 +78,7 @@ public final class MemoryHealth {
         long total = 0, free = 0;
         if (ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os) {
             total = os.getTotalMemorySize();
-            free = os.getFreeMemorySize();
+            free = Machine.availableMemory(); // not Java's free memory, which leaves out what the system can take back at once
         }
         Reading r = assess(heapAfterGc, heapMax, gcShare, decoded, decodedMax, free, total, footprint);
         Reading was = latest.getAndSet(r);

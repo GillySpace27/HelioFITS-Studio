@@ -493,6 +493,7 @@ public final class MenuBar extends JMenuBar {
         catalogItem(managersMenu, "modelManager");
         catalogItem(managersMenu, "taskManager");
         catalogItem(managersMenu, "activityWindow");
+        catalogItem(managersMenu, "healthPanel");
         managersMenu.addSeparator();
         catalogItem(managersMenu, "toolbarManager"); // what the window shows
         catalogItem(managersMenu, "themeManager");

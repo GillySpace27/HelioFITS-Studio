@@ -504,6 +504,9 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Managers > Activity...
   - A live record of what Studio does: commands from scripts and assistants, downloads, disk, Core's output, memory and the log (also: click the footer's lights)
   - `activityWindow`
+* - Managers > Health...
+  - The last five minutes of Studio and the computer on one time axis, with what is slowing it in a sentence (also: click the footer's graphs)
+  - `healthPanel`
 * - Managers > Template Manager...
   - Manage scene templates: open, duplicate, rename, edit, share, set as startup or retire
   - `templates`
@@ -649,6 +652,12 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Read Studio's activity record: commands from scripts and assistants with their answers and timings, downloads, disk, HelioFITS Core's output, memory changes and log lines, oldest first, after since_seq
   - Arguments: `since_seq`, `limit`, `kinds`
   - `activityLog`
+* - Read how Studio and the computer are doing: what is slowing Studio in words, worst first, and up to five minutes of readings, one a second: how fast the window answers, movie rate, processors, memory, graphics, network, disk, free space and the work under way
+  - Arguments: `seconds`
+  - `healthRead`
+* - Do what the health panel's button does: stopDownloads stops every layer's download and keeps the frames already here; freeMemory empties the cache of decoded frames, which decode again when they are next shown. To stop a recording, use recordStop
+  - Arguments: `fix`
+  - `healthFix`
 * - Open the Activity window, on one kind of line if light is given, so the person can watch what Studio does
   - Arguments: `light`
   - `activityShow`

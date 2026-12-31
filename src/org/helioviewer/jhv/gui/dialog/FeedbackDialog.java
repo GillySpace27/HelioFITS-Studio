@@ -84,6 +84,7 @@ public final class FeedbackDialog extends JDialog {
     private final JCheckBox systemBox = new JCheckBox("System info: version, revision and commit, operating system, Java, graphics", true);
     private final JCheckBox logBox = new JCheckBox("The last " + FeedbackReport.LOG_LINES + " lines of this run's log", true);
     private final JCheckBox sessionBox = new JCheckBox("The current session: layers, times and view, as the autosave writes it", false);
+    private final JCheckBox healthBox = new JCheckBox("The last five minutes of Studio's health: speed, memory, network and disk figures, no names", false);
     private final JCheckBox screenshotBox = new JCheckBox("A screenshot of the main window", false);
     private final JButton send = new JButton("Send");
     private final JButton emailInstead = new JButton("Email Instead...");
@@ -155,6 +156,7 @@ public final class FeedbackDialog extends JDialog {
         form.add(systemBox, c);
         form.add(logBox, c);
         form.add(sessionBox, c);
+        form.add(healthBox, c);
         form.add(screenshotBox, c);
         c.insets = new Insets(8, 0, 0, 0);
         form.add(destination, c);
@@ -308,7 +310,8 @@ public final class FeedbackDialog extends JDialog {
         JSONObject p = FeedbackReport.build((FeedbackReport.Category) category.getSelectedItem(), title.getText(), details, isEmail ? who : "",
                 errorBox.isSelected() ? error : null,
                 systemBox.isSelected() ? FeedbackReport.systemInfo() : null,
-                logBox.isSelected() ? FeedbackReport.logTail(FeedbackReport.LOG_LINES) : null,
+                FeedbackReport.logAndHealth(logBox.isSelected() ? FeedbackReport.logTail(FeedbackReport.LOG_LINES) : null,
+                        healthBox.isSelected() ? org.helioviewer.jhv.activity.HealthRules.table(org.helioviewer.jhv.activity.HealthRecorder.history()) : null),
                 session);
         if (!isEmail && !who.isEmpty()) // the Worker takes an email as replyTo; a name or handle goes in contact
             p.put("contact", who.length() > FeedbackReport.CONTACT_MAX ? who.substring(0, FeedbackReport.CONTACT_MAX) : who);

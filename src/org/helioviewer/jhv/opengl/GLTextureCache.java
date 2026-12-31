@@ -87,6 +87,7 @@ final class GLTextureCache {
         GLTexture.Format format = textureFormat(image.format);
         long bytes = image.byteSize();
 
+        int before = entries.size();
         Entry recycled = evictFor(bytes, budget, width, height, format, filter, protectTexId);
         int texId;
         if (recycled != null) {
@@ -98,6 +99,7 @@ final class GLTextureCache {
         }
 
         uploadIntoBound(image, format, width, height);
+        org.helioviewer.jhv.activity.Activity.gpuBytes(bytes, entries.size() < before); // the health timelines' Graphics row
         Entry created = new Entry(texId, width, height, format, filter, bytes);
         Entry prev = entries.put(image.id, created);
         if (prev != null) {

@@ -23,7 +23,7 @@
     ],
     "Layers": ["newPointCloudLayer", "openModel"],
     "Movie": ["studySaveView", "skipFrame", "restoreSkippedFrames"],
-    "Managers": ["study", "timelineManager", "modelManager", "taskManager", "activityWindow"],
+    "Managers": ["study", "timelineManager", "modelManager", "taskManager", "activityWindow", "healthPanel"],
     "Help": ["Timeline Interaction...", "Show Log...", "Live Log...", "Report Clipped Controls", "Report Controls Without Tooltips"]
   },
   "tools": ["zoomOne", "resetAxis", "axis", "rotate90", "track", "diffRotation", "corona", "colour", "grid", "compare", "pizza", "identify", "refresh", "sdoCutout", "samp"],
