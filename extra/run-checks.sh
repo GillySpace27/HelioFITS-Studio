@@ -62,8 +62,8 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # Every check gets a temporary folder of its own, deleted as soon as the check is over. Most make their files with
-# createTempDirectory and leave them, which came to 2.9 GB for one run on a Mac and about 45 GB there in two days
-# (reported 2026-12-30). It is not in $OUT: that path can be long, and some of the files are opened by native code.
+# createTempDirectory and leave them: up to 2.9 GB in one run on a Mac (2026-12-30). It is not in $OUT: that path
+# can be long, and some of the files are opened by native code.
 SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/hfs-checks.XXXXXX")" || exit 1
 trap 'rm -rf "${SCRATCH:?}"' EXIT
 trap 'exit 130' INT
