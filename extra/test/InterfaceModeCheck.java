@@ -180,15 +180,24 @@ public final class InterfaceModeCheck {
         InterfaceMode.keep("nothing", !InterfaceMode.isOpen("nothing"));
     }
 
+    private static int child(boolean mac) throws Exception {
+        List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1", "-Dhfs.modeMac=" + mac));
+        if (Boolean.getBoolean("java.awt.headless"))
+            cmd.add("-Djava.awt.headless=true");
+        cmd.addAll(org.helioviewer.jhv.app.JvmExports.flags());
+        cmd.addAll(List.of("-cp", System.getProperty("java.class.path"), InterfaceModeCheck.class.getName()));
+        return new ProcessBuilder(cmd).inheritIO().start().waitFor();
+    }
+
     public static void main(String[] args) throws Exception {
         // The Levels row needs java.desktop/sun.swing exported, as in ImageLayerFoldsCheck.
         if (System.getProperty("hfs.modeChild") == null) {
-            List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1"));
-            if (Boolean.getBoolean("java.awt.headless"))
-                cmd.add("-Djava.awt.headless=true");
-            cmd.addAll(org.helioviewer.jhv.app.JvmExports.flags());
-            cmd.addAll(List.of("-cp", System.getProperty("java.class.path"), InterfaceModeCheck.class.getName()));
-            System.exit(new ProcessBuilder(cmd).inheritIO().start().waitFor());
+            int failed = child(false);
+            if (failed == 0 && !System.getProperty("os.name").startsWith("Mac")) {
+                System.out.println("The same with a Mac's menus:");
+                failed = child(true);
+            }
+            System.exit(failed);
         }
         java.nio.file.Path home = Files.createTempDirectory("hfs-interface-mode");
         System.setProperty("user.home", home.toString()); // never the real settings
@@ -225,10 +234,28 @@ public final class InterfaceModeCheck {
         });
     }
 
+    /** The menus a Mac gets, on another system: Window is there, and Live Log is in it. Not a stand-in for a run on a Mac. */
+    private static void macMenus() {
+        try {
+            java.lang.reflect.Field mac = org.helioviewer.jhv.app.Platform.class.getDeclaredField("isMacOS");
+            mac.setAccessible(true);
+            boolean was = mac.getBoolean(null);
+            mac.setBoolean(null, true);
+            List<Component> in = all(MainFrame.get().getContentPane());
+            MainFrame.get().setJMenuBar(new MenuBar((ToolBar) in.stream().filter(ToolBar.class::isInstance).findFirst().orElseThrow(),
+                    (org.helioviewer.jhv.gui.component.StatusPanel) in.stream().filter(org.helioviewer.jhv.gui.component.StatusPanel.class::isInstance).findFirst().orElseThrow()));
+            mac.setBoolean(null, was); // the rest of the program is on the system it is on
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static void window(String uri) {
         org.helioviewer.jhv.gui.UIGlobals.setLaf();
         MainFrame.prepare().pack();
         Palette.restoreOpen();
+        if (Boolean.getBoolean("hfs.modeMac"))
+            macMenus();
         JMenuBar bar = MainFrame.get().getJMenuBar();
         LayerOptionSections options = new LayerOptionSections(new JPanel(new BorderLayout()), new JPanel(new BorderLayout()), new JPanel(new BorderLayout()));
         ImageLayer layer = ImageLayer.createDetached(new JSONObject().put("uris", new JSONArray().put(uri)).put("imageParams", new JSONObject().put("pixelFootprint", true).put("pixelSampling", "BlockMean")).put("filter", "None"));
@@ -499,7 +526,7 @@ public final class InterfaceModeCheck {
             List<String> bad = new ArrayList<>();
             JMenu advanced = item(menu, "Advanced") instanceof JMenu a ? a : null;
             for (InterfaceMode.MenuEntry entry : e.getValue()) {
-                if (org.helioviewer.jhv.app.Platform.isMacOS() && entry.item().equals("Live Log...")) { // a Mac has it in Window, which nothing is tucked away from
+                if (menu(bar, "Window") != null && entry.item().equals("Live Log...")) { // a Mac has it in Window, which nothing is tucked away from
                     JMenu window = menu(bar, "Window");
                     if (window == null || item(window, entry.item()) == null)
                         bad.add(entry.item() + " (not in the Window menu)");
