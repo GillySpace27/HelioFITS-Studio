@@ -227,6 +227,13 @@
       "setValue": "recordFormat"
     },
     {
+      "id": "recordTiff",
+      "title": "TIFF series",
+      "where": "Playback and Recording, Format",
+      "words": "tif framestack frames export 16-bit planetarium",
+      "reveal": "showPlayback"
+    },
+    {
       "id": "playbackOptions",
       "title": "Playback and Recording",
       "where": "Left sidebar",

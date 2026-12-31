@@ -878,6 +878,40 @@ public final class InterfaceModeCheck {
         return true;
     }
 
+    // The TIFF series is one choice of the Format list, and the rest of that list is not beta
+    private static void tiff() {
+        JComboBox<?> format = all(MainFrame.get().getContentPane()).stream().filter(c -> c instanceof JComboBox<?> && "recordTiff".equals(c.getName())).map(c -> (JComboBox<?>) c).findFirst().orElseThrow();
+        String before = Settings.getProperty("video.format");
+        List<String> rest = formats(format);
+        expect("Format with beta off: every format but TIFF " + rest, !rest.contains("TIFF") && rest.size() == org.helioviewer.jhv.movie.ExportFormat.values().length - 1);
+        InterfaceMode.setBeta(true);
+        List<String> with = new ArrayList<>(rest);
+        with.add("TIFF");
+        expect("Format with beta on: TIFF too, last, and the choice in the box is as it was", formats(format).equals(with) && String.valueOf(before).equals(String.valueOf(Settings.getProperty("video.format"))));
+        @SuppressWarnings("unchecked")
+        javax.swing.ListCellRenderer<Object> renderer = (javax.swing.ListCellRenderer<Object>) format.getRenderer();
+        List<String> read = new ArrayList<>();
+        for (int i = 0; i < format.getItemCount(); i++)
+            read.add(((javax.swing.JLabel) renderer.getListCellRendererComponent(new javax.swing.JList<>(), format.getItemAt(i), i, false, false)).getText());
+        expect("only TIFF says (beta) " + read.getLast(), read.stream().filter(t -> t.contains("(beta)")).toList().equals(List.of(read.getLast())));
+        InterfaceMode.setBeta(false);
+        expect("beta off again: TIFF is gone", formats(format).equals(rest));
+        Dispatch.Result r = Dispatch.invoke("recordingSet", new JSONObject().put("format", "tiff"));
+        expect("a script can choose TIFF with beta off, and the list shows it " + (r.ok() ? "" : r.message()), format.getSelectedItem() == org.helioviewer.jhv.movie.ExportFormat.TIFF && "TIFF".equals(Settings.getProperty("video.format")));
+        InterfaceMode.setBeta(true);
+        InterfaceMode.setBeta(false);
+        expect("while it is chosen it stays, with beta off", formats(format).equals(with) && format.getSelectedItem() == org.helioviewer.jhv.movie.ExportFormat.TIFF);
+        Dispatch.invoke("recordingSet", new JSONObject().put("format", "png"));
+        InterfaceMode.setBeta(true);
+        InterfaceMode.setBeta(false);
+        expect("with another format chosen it goes at the next change of mode, and that format stays chosen", formats(format).equals(rest) && format.getSelectedItem() == org.helioviewer.jhv.movie.ExportFormat.PNG);
+        Dispatch.invoke("recordingSet", new JSONObject().put("format", before == null ? "h264" : before.toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    private static List<String> formats(JComboBox<?> box) {
+        return java.util.stream.IntStream.range(0, box.getItemCount()).mapToObj(i -> ((Enum<?>) box.getItemAt(i)).name()).toList();
+    }
+
     private static void beta(JMenuBar bar, ImageLayer layer) {
         JMenu beta = menu(bar, "Beta");
         int at = beta == null ? -1 : bar.getComponentIndex(beta);
@@ -922,6 +956,7 @@ public final class InterfaceModeCheck {
         MoreSettings.watch();
         expect("a script can use a beta feature with beta off, and its control then shows " + (r.ok() ? "" : r.message()), Display.isJhvScale() && scale.isVisible());
         Display.setJhvScale(false);
+        tiff();
         InterfaceMode.setBeta(true);
         expect("the mode reads Simplified + Beta", "Simplified + Beta".equals(InterfaceMode.label()));
         InterfaceMode.setBeta(false);

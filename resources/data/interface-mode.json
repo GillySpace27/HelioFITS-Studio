@@ -41,6 +41,7 @@
     {"id": "skipFrame", "title": "Skip This Frame", "panel": "Movie menu", "about": "Leave the frame on screen out of playback and export. Nothing is deleted"},
     {"id": "restoreSkippedFrames", "title": "Restore Skipped Frames", "panel": "Movie menu", "about": "Bring back every skipped frame of the active layer"},
     {"id": "cmeMeasureFront", "title": "Measure a CME's front", "panel": "Track CME", "about": "Find the tracked CME's front in the coronagraph frames and follow that, with its height in the timelines"},
+    {"id": "recordTiff", "title": "TIFF series", "panel": "Playback and Recording", "about": "Export a movie as one 16-bit TIFF file per frame: the last choice under Format"},
     {"id": "projectionJhvScale", "title": "JHelioviewer scale", "panel": "Projection", "about": "Place every radius in Helioradial where JHelioviewer's warp projections do"}
   ]
 }

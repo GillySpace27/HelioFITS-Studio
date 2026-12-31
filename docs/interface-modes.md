@@ -146,7 +146,7 @@ Panels, behind **+ N more settings**:
 
 ## Beta features
 
-Gilly chose the first two, and that what was never tried in practice goes here, which brings the next two. The others are proposed:
+Gilly chose the first two, and that what was never tried in practice goes here, which brings the next two and the TIFF series. The others are proposed:
 
 | Feature | Where | Why it is on the list |
 |---|---|---|
@@ -155,11 +155,12 @@ Gilly chose the first two, and that what was never tried in practice goes here, 
 | Time-Height Map, Measure Region | Layers menu | New since 0.9.4, and the pull requests record no use by hand (#417, #418) |
 | Skip This Frame, Restore Skipped Frames | Movie menu | New since 0.9.4, and the pull request says it was not seen on screen (#416). Restore shows while any frame is skipped |
 | Measure a CME's front | Track CME, "Measure the front" | New since 0.9.4, and still being corrected |
+| TIFF series | Playback and Recording, the last choice under Format | New since 0.9.4, and no real export with it is on record (#427). It shows while it is the chosen format |
 | JHelioviewer scale | Projection | New since 0.9.4, and with a wide field the disk nearly vanishes |
 
 To put a feature in beta: give its control a name, list it in `resources/data/controls.json` with a `reveal`,
 add it to `beta` in `interface-mode.json`, and hold the control with
-`MoreSettings.beta(inUse, control)`, or `betaPart` for a panel of controls. For a menu item, list its command id in `beta` and add it with `betaItem` in
+`MoreSettings.beta(inUse, control)`, `betaPart` for a panel of controls, or `betaChoice` for the last choice of a list. For a menu item, list its command id in `beta` and add it with `betaItem` in
 `MenuBar`. To release it: take out the two last lines.
 
 ## How this differs from what was asked

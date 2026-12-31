@@ -12,8 +12,12 @@ import java.util.function.BooleanSupplier;
 
 import javax.annotation.Nullable;
 import javax.swing.AbstractButton;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 
@@ -37,6 +41,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 public final class MoreSettings {
 
     private static final String GROUP = "hfs.moreSettings"; // on a held component: its group
+    private static final String CHOICE = "hfs.betaChoice"; // on a list: its beta choice
     private static final Set<MoreSettings> all = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private static final class Part {
@@ -106,6 +111,51 @@ public final class MoreSettings {
         group.parts.add(new Part("", inUse, List.of(c), false));
         track(group, c);
         group.apply();
+    }
+
+    /** One choice of a list that is a beta feature. On no panel itself: shown or hidden like a control, it puts the choice in the list or takes it out. */
+    @SuppressWarnings("serial")
+    private static final class BetaChoice<T> extends JLabel {
+        private final JComboBox<T> box;
+        private final T choice;
+
+        BetaChoice(JComboBox<T> _box, T _choice) {
+            super(_choice + " (beta)");
+            setName(_box.getName());
+            box = _box;
+            choice = _choice;
+        }
+
+        @Override
+        public void setVisible(boolean visible) {
+            if (visible && !isVisible())
+                box.addItem(choice);
+            else if (!visible && isVisible())
+                box.removeItem(choice);
+            super.setVisible(visible);
+        }
+    }
+
+    /**
+     * The same for the last choice of a list: marked "(beta)", and offered only with Beta Features on, or while in use.
+     * The Beta menu points at the list, which has the feature's name. Whatever sets the list calls {@link #offer} first.
+     */
+    static <T> void betaChoice(BooleanSupplier inUse, JComboBox<T> box, T choice) {
+        BetaChoice<T> entry = new BetaChoice<>(box, choice);
+        box.putClientProperty(CHOICE, entry); // keeps it for as long as the list
+        box.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                return super.getListCellRendererComponent(list, choice.equals(value) ? entry.getText() : value, index, selected, focus);
+            }
+        });
+        betaPart(inUse, entry);
+    }
+
+    /** {@code value} is about to be chosen in {@code box}, by a preset or a script perhaps: a list refuses what it does not hold. */
+    static void offer(JComboBox<?> box, @Nullable Object value) {
+        if (box.getClientProperty(CHOICE) instanceof BetaChoice<?> entry && entry.choice.equals(value))
+            ComponentUtils.hold(entry, false);
     }
 
     private static void track(MoreSettings group, JComponent c) {

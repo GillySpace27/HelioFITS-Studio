@@ -389,8 +389,16 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         presetRow = row(recordPresetComboBox, presetMenuButton);
         presetLabel = addRow(optionsPanel, 4, "Preset", presetRow);
 
-        recordFormatComboBox = new JComboBox<>(ExportFormat.values());
+        recordFormatComboBox = new JComboBox<>(ExportFormat.values()) {
+            @Override
+            public void setSelectedItem(Object format) {
+                MoreSettings.offer(this, format);
+                super.setSelectedItem(format);
+            }
+        };
         recordFormatComboBox.setSelectedItem(storedFormat());
+        recordFormatComboBox.setName("recordTiff"); // the Beta menu points at it
+        MoreSettings.betaChoice(() -> storedFormat() == ExportFormat.TIFF, recordFormatComboBox, ExportFormat.TIFF);
         recordFormatComboBox.setToolTipText("<html>Codec and container; the extension after each name is what lands on disk.<br><br>"
                 + "A <i>series</i> writes one file per frame into its own directory rather than a single video. Only the two "
                 + "HDR entries and EXR carry the picture above SDR white; the rest clamp there.<br><br>"
