@@ -50,7 +50,13 @@ public final class MorePanels {
     }
 
     static boolean isAdvanced(String title) {
-        return InterfaceMode.panels().contains(title);
+        return InterfaceMode.tucksPanel(title);
+    }
+
+    /** Whether the command {@code id} opens a section: for the Hide box. One that is not in a sidebar yet counts. */
+    static boolean holds(String id) {
+        return footers.stream().flatMap(f -> java.util.Arrays.stream(f.pane.getComponents())).anyMatch(c -> c instanceof CollapsiblePane p && id.equals(InterfaceMode.commandOfPanel(p.getTitle())))
+                || InterfaceMode.panels().stream().anyMatch(t -> id.equals(InterfaceMode.commandOfPanel(t)));
     }
 
     /** Whether the section {@code title} is on screen in the current mode. */
@@ -83,6 +89,8 @@ public final class MorePanels {
         f.apply();
         return f;
     }
+
+    private static final String AWAY = "hfs.away"; // on a section this has hidden
 
     /** The mode was switched: a section that is not in use any more may go. */
     static void startOver() {
@@ -174,7 +182,13 @@ public final class MorePanels {
                     hidden++;
                 if (p.isVisible() != show)
                     p.setVisible(show);
+                p.putClientProperty(AWAY, show ? null : true);
             }
+            for (Component c : pane.getComponents())
+                if (c instanceof CollapsiblePane p && p.getClientProperty(AWAY) != null && !panes.contains(p)) { // the person brought it back
+                    p.putClientProperty(AWAY, null);
+                    p.setVisible(true);
+                }
             row.setText(hidden == 0 ? "More panels" : "+ " + hidden + " more panel" + (hidden == 1 ? "" : "s"));
             boolean wanted = InterfaceMode.simplified() && !InterfaceMode.quiet() && !panes.isEmpty();
             if (isVisible() != wanted)

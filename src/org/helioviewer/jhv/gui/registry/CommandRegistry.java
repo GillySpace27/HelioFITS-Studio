@@ -64,6 +64,14 @@ public final class CommandRegistry {
             Map.entry("zoomOne", Effect.WRITE), Map.entry("separateMultiviewZoom", Effect.WRITE), Map.entry("fitNewMultiviewLayers", Effect.WRITE),
             Map.entry("zoomFovAnnotation", Effect.WRITE), Map.entry("resetCamera", Effect.WRITE), Map.entry("resetAxis", Effect.WRITE), Map.entry("viewFromEarth", Effect.WRITE),
             Map.entry("toggleGrid", Effect.WRITE),
+            // Settings that had only a control of their own (SettingCommands)
+            Map.entry("toggleAutoResetView", Effect.WRITE), Map.entry("toggleWhiteBackground", Effect.WRITE), Map.entry("toggleClippedPixels", Effect.WRITE), Map.entry("togglePixelDensity", Effect.WRITE),
+            Map.entry("toggleDither", Effect.WRITE), Map.entry("toggleHdrCanvas", Effect.WRITE), Map.entry("nextHdrBrightness", Effect.WRITE), Map.entry("nextHdrMapping", Effect.WRITE),
+            Map.entry("nextHdrKnee", Effect.WRITE), Map.entry("toolPan", Effect.WRITE), Map.entry("toolRotate", Effect.WRITE), Map.entry("toolAxis", Effect.WRITE),
+            Map.entry("toggleAutoRefresh", Effect.WRITE), Map.entry("sampSend", Effect.WRITE), Map.entry("nextClock", Effect.WRITE), Map.entry("toggleKeyframes", Effect.WRITE),
+            Map.entry("toggleTimelinesStrip", Effect.WRITE), Map.entry("toggleBundleData", Effect.WRITE), Map.entry("toggleLiveChanges", Effect.WRITE), Map.entry("toggleSpacecraft", Effect.WRITE),
+            Map.entry("toggleOutsideView", Effect.WRITE), Map.entry("nextPixelSampling", Effect.WRITE), Map.entry("nextSurface", Effect.WRITE), Map.entry("toggleSurfaceFrom", Effect.WRITE),
+            Map.entry("toggleEachObserver", Effect.WRITE), Map.entry("toggleObserverSky", Effect.WRITE),
             Map.entry("toggleTracking", Effect.WRITE), Map.entry("toggleDiffRotation", Effect.WRITE), Map.entry("toggleCorona", Effect.WRITE),
             Map.entry("toggleMultiview", Effect.WRITE),
             Map.entry("rotate90X", Effect.WRITE), Map.entry("rotate90Y", Effect.WRITE), Map.entry("rotate90Z", Effect.WRITE),
@@ -93,7 +101,12 @@ public final class CommandRegistry {
             // The window's layout and interface scale (LayoutKeys)
             "toggleLeftSidebar", "toggleRightSidebar", "toggleTimeline", "interfaceScaleUp", "interfaceScaleDown", "interfaceScaleReset",
             // What the interface shows, never what it does (InterfaceMode)
-            "simplifiedInterface", "betaFeatures", "quietInterface", "hiddenControls", "showTrackCme", "showFilters");
+            "simplifiedInterface", "betaFeatures", "quietInterface", "hiddenControls", "showTrackCme", "showFilters",
+            // Sections, switches and dialogs that had only a control of their own (SettingCommands)
+            "toggleToolbar", "toggleToolbarText", "toggleStatusBar", "showHdr", "showGridSettings", "showCamera",
+            "showCompare", "showPizza", "showIdentify", "showAnnotation", "showTrackComet", "showScene3D",
+            "showOverlays", "showTimelineLayers", "showEventKnowledgebase", "interactionGuide", "timelineInteraction", "showLog",
+            "liveLog", "reportClippedControls", "reportMissingTooltips");
 
     private static final Map<String, CommandSpec> specs = new LinkedHashMap<>(); // the map is the only state (guards.py ratchet)
 
@@ -110,7 +123,11 @@ public final class CommandRegistry {
             String id = e.id();
             add(new CommandSpec(id, e.description(), effectOf(id), NO_ARGS, EMPTY_RESULT, args -> {
                 Object source = MainFrame.get() != null ? MainFrame.get() : CommandRegistry.class;
-                e.action().actionPerformed(new ActionEvent(source, ActionEvent.ACTION_PERFORMED, id));
+                ActionEvent press = new ActionEvent(source, ActionEvent.ACTION_PERFORMED, id);
+                if (e.action() instanceof org.helioviewer.jhv.gui.SettingCommands.Change change)
+                    change.run(press); // refused with its reason, not only said on the picture
+                else
+                    e.action().actionPerformed(press);
                 return new JSONObject();
             }, () -> e.action().isEnabled()));
         }

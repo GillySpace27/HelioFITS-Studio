@@ -40,12 +40,14 @@ public final class MoreSettings {
     private static final Set<MoreSettings> all = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private static final class Part {
+        final String id; // its command, or its control where it has none: what the Keybindings Manager hides it by
         final BooleanSupplier inUse;
         final List<JComponent> components;
         final boolean beta; // an advanced row of a beta feature: also waits for Beta Features
         boolean used; // seen away from its usual value since the last switch
 
-        Part(BooleanSupplier _inUse, List<JComponent> _components, boolean _beta) {
+        Part(String _id, BooleanSupplier _inUse, List<JComponent> _components, boolean _beta) {
+            id = _id;
             inUse = _inUse;
             components = _components;
             beta = _beta;
@@ -53,6 +55,15 @@ public final class MoreSettings {
 
         boolean offered() {
             return !beta || InterfaceMode.beta();
+        }
+
+        /** Away from the state it may be tucked away in: the one the person hid it in, or its usual value. */
+        boolean away() {
+            return InterfaceMode.usual(id) instanceof Boolean usual && ActionCatalog.state(id) instanceof Boolean on ? !on.equals(usual) : inUse.getAsBoolean();
+        }
+
+        boolean tucked() {
+            return InterfaceMode.simplified() && InterfaceMode.tucksRow(id);
         }
     }
 
@@ -92,7 +103,7 @@ public final class MoreSettings {
     /** The same for a feature of several controls: {@code c} holds them all, under a heading that says "(beta)". */
     public static void betaPart(BooleanSupplier inUse, JComponent c) {
         MoreSettings group = new MoreSettings(null);
-        group.parts.add(new Part(inUse, List.of(c), false));
+        group.parts.add(new Part("", inUse, List.of(c), false));
         track(group, c);
         group.apply();
     }
@@ -105,26 +116,27 @@ public final class MoreSettings {
     /**
      * One setting.
      *
+     * @param id    its command, or its control's name in controls.json where it has none
      * @param inUse whether it is away from its usual value, so tucking it away would hide a reason
      *              the picture looks as it does
      */
-    public MoreSettings add(BooleanSupplier inUse, Component... components) {
-        return add(false, inUse, components);
+    public MoreSettings add(String part, BooleanSupplier inUse, Component... components) {
+        return add(false, part, inUse, components);
     }
 
     /** An advanced setting that belongs to a beta feature: with beta off it is not there, in Advanced either, unless in use. */
-    public MoreSettings addBeta(BooleanSupplier inUse, Component... components) {
-        return add(true, inUse, components);
+    public MoreSettings addBeta(String part, BooleanSupplier inUse, Component... components) {
+        return add(true, part, inUse, components);
     }
 
-    private MoreSettings add(boolean beta, BooleanSupplier inUse, Component... components) {
+    private MoreSettings add(boolean beta, String part, BooleanSupplier inUse, Component... components) {
         List<JComponent> held = new ArrayList<>();
         for (Component c : components)
             if (c instanceof JComponent jc) {
                 jc.putClientProperty(GROUP, this);
                 held.add(jc);
             }
-        parts.add(new Part(inUse, held, beta));
+        parts.add(new Part(part, inUse, held, beta));
         return this;
     }
 
@@ -156,6 +168,11 @@ public final class MoreSettings {
         return parts.stream().filter(Part::offered).flatMap(p -> p.components.stream()).toList();
     }
 
+    /** Whether a panel has a setting that {@code part} stands for: for the Hide box. */
+    static boolean holds(String part) {
+        return !part.isEmpty() && groups().stream().anyMatch(g -> g.parts.stream().anyMatch(p -> p.id.equals(part)));
+    }
+
     /** The component named {@code name} in any group, offered or not. */
     @Nullable
     static JComponent named(String name) {
@@ -170,9 +187,12 @@ public final class MoreSettings {
     private void apply() {
         boolean open = isBeta() ? InterfaceMode.beta() : !InterfaceMode.simplified() || InterfaceMode.isOpen(id);
         int hidden = 0;
+        int tucked = 0;
         for (Part p : parts) {
-            p.used |= p.inUse.getAsBoolean();
-            boolean show = (open && p.offered()) || p.used;
+            p.used |= p.away();
+            if (p.tucked())
+                tucked++;
+            boolean show = ((open || !isBeta() && !p.tucked()) && p.offered()) || p.used;
             if (!show && p.offered())
                 hidden++;
             for (JComponent c : p.components)
@@ -183,7 +203,7 @@ public final class MoreSettings {
         row.setText(open ? "Fewer settings" : "+ " + hidden + " more setting" + (hidden == 1 ? "" : "s"));
         row.setToolTipText(open ? "Tuck the advanced settings of this panel away again"
                 : "Show the advanced settings of this panel. They stay until you close them; a setting that is in use is always shown.");
-        ComponentUtils.hold(row, !InterfaceMode.simplified() || (!open && (hidden == 0 || InterfaceMode.quiet()))); // open, it stays: it closes them again
+        ComponentUtils.hold(row, !InterfaceMode.simplified() || tucked == 0 || (!open && (hidden == 0 || InterfaceMode.quiet()))); // open, it stays: it closes them again
     }
 
     /** The mode was switched: a setting back at its usual value may go. */
@@ -200,7 +220,7 @@ public final class MoreSettings {
     static void watch() {
         for (MoreSettings g : groups())
             for (Part p : g.parts)
-                if (!p.used && p.inUse.getAsBoolean()) {
+                if (!p.used && p.away()) {
                     g.apply();
                     break;
                 }

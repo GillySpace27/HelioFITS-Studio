@@ -260,7 +260,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         // The settings the Simplified interface folds into the "more settings" row at the foot
         MoreSettings more = new MoreSettings("playback");
         JPanel clockRow = row(clockButtons, achieved.toggle, achieved.label);
-        more.add(() -> Player.getClock() != Player.Clock.Fixed, addRow(optionsPanel, 1, "Clock", clockRow), clockRow);
+        more.add("nextClock", () -> Player.getClock() != Player.Clock.Fixed, addRow(optionsPanel, 1, "Clock", clockRow), clockRow);
 
         recordModeButtons = new Segmented<>(ViewState.RecordingMode.values(), ViewState.recordingData().mode(), ViewState::setRecordingMode); // api: recordingSet.mode
         recordModeButtons.setToolTipText("One loop records the movie once through; Screenshot writes a single still; Unlimited records until it is stopped");
@@ -452,10 +452,11 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         addSpan(encodingPanel, 3, row(timelinesCheckBox));
         encodingPane = encodingPanel;
         JPanel encodingRow = MoreSettings.wrap(encodingPane); // applyRecordingConfig hides the pane itself in some modes
-        more.add(() -> ExportPreset.CUSTOM.equals(recordPresetComboBox.getSelectedItem()) || isTimelinesInRecording(), encodingRow);
+        encodingRow.setName("recordEncoding");
+        more.add("recordEncoding", () -> ExportPreset.CUSTOM.equals(recordPresetComboBox.getSelectedItem()) || isTimelinesInRecording(), encodingRow);
         addSpan(optionsPanel, 5, encodingRow); // its own row: sharing the Preset row's cell drew one over the other
         JPanel bundleRow = row(bundleDataCheckBox, bundleSizeLabel);
-        more.add(ExportBundle::enabled, bundleRow);
+        more.add("toggleBundleData", ExportBundle::enabled, bundleRow);
         addSpan(optionsPanel, 6, bundleRow);
 
         javax.swing.JCheckBox liveChanges = liveChangesCheckBox = new javax.swing.JCheckBox("Record live changes", CanvasKeys.liveWhileRecording());
@@ -465,7 +466,7 @@ public class MoviePanel extends JPanel implements ImageDialog.Handler, Player.St
         liveChanges.addItemListener(e -> Settings.setProperty( // api: recordingSet.live_changes
                 CanvasKeys.LIVE_WHILE_RECORDING, Boolean.toString(liveChanges.isSelected())));
         JPanel liveRow = row(liveChanges);
-        more.add(CanvasKeys::liveWhileRecording, liveRow);
+        more.add("toggleLiveChanges", CanvasKeys::liveWhileRecording, liveRow);
         addSpan(optionsPanel, 7, liveRow);
 
         syncPixelCombos();

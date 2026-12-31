@@ -178,16 +178,20 @@ final class ImageLayerRenderingPanel extends JPanel {
     void tuckAdvanced(MoreSettings more, ImageLayer layer) {
         ImageDisplaySettings s = layer.getDisplaySettings();
         ImageProcessingSettings p = layer.getProcessingSettings();
-        tuck(more, () -> s.getBlend() != DEFAULTS.getBlend(), blendPanel);
-        more.addBeta(() -> p.sampling() != ImageProcessingSettings.Sampling.BlockMean || p.blockFactor() != ImageProcessingSettings.AUTO_FACTOR || !p.footprint(),
+        blendPanel.getSecond().setName("layerBlend"); // the names controls.json lists these rows by
+        channelMixerPanel.getSecond().setName("layerChannels");
+        sequencePanel.getSecond().setName("layerFourier");
+        fitsRow.setName("layerFits");
+        tuck(more, "layerBlend", () -> s.getBlend() != DEFAULTS.getBlend(), blendPanel);
+        more.addBeta("nextPixelSampling", () -> p.sampling() != ImageProcessingSettings.Sampling.BlockMean || p.blockFactor() != ImageProcessingSettings.AUTO_FACTOR || !p.footprint(),
                 samplingPanel.getFirst(), samplingPanel.getSecond(), samplingPanel.getThird());
-        tuck(more, () -> !s.getRed() || !s.getGreen() || !s.getBlue(), channelMixerPanel);
-        more.addBeta(() -> layer.getSequence() != null, sequencePanel.getFirst(), sequencePanel.getSecond(), sequencePanel.getThird());
-        more.add(() -> layer.getView().hasFITS() && !p.isUsualFITSRange(), fitsRow);
+        tuck(more, "layerChannels", () -> !s.getRed() || !s.getGreen() || !s.getBlue(), channelMixerPanel);
+        more.addBeta("layerFourier", () -> layer.getSequence() != null, sequencePanel.getFirst(), sequencePanel.getSecond(), sequencePanel.getThird());
+        more.add("layerFits", () -> layer.getView().hasFITS() && !p.isUsualFITSRange(), fitsRow);
     }
 
-    private static void tuck(MoreSettings more, java.util.function.BooleanSupplier inUse, FilterDetails row) {
-        more.add(inUse, row.getFirst(), row.getSecond(), row.getThird());
+    private static void tuck(MoreSettings more, String id, java.util.function.BooleanSupplier inUse, FilterDetails row) {
+        more.add(id, inUse, row.getFirst(), row.getSecond(), row.getThird());
     }
 
     void refresh(Layer layer) {

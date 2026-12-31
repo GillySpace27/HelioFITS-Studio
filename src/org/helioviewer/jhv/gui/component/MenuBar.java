@@ -118,13 +118,15 @@ public final class MenuBar extends JMenuBar {
      * <p>The keystroke is then bound twice, here and on the menu item that owns the Action. Both
      * bindings invoke the same Action, so whichever Swing picks does the same thing; the cost of
      * the duplicate is that it exists, and the alternative is a menu that hides shortcuts the
-     * application does have.
+     * application does have. A command that no menu carries is run by CommandKeys, and has none here: a
+     * Mac's menu bar would run it a second time.
      */
     private static void setShortcut(JMenuItem item, javax.swing.AbstractButton button) {
         for (java.awt.event.ActionListener listener : button.getActionListeners())
             if (listener instanceof javax.swing.Action action
                     && action.getValue(javax.swing.Action.ACCELERATOR_KEY) instanceof javax.swing.KeyStroke key) {
-                item.setAccelerator(key);
+                if (MenuModes.carries(action))
+                    item.setAccelerator(key);
                 return;
             }
     }
@@ -182,6 +184,35 @@ public final class MenuBar extends JMenuBar {
         JMenuItem item = menu.add(catalogAction(id));
         item.setName(id);
         return item;
+    }
+
+    /** A switch from SettingCommands as a tick box; its tick is read from the setting (MenuModes.refreshTicks). */
+    private static void switchItem(JMenu menu, String id, @Nullable String tip) {
+        JCheckBoxMenuItem item = new JCheckBoxMenuItem(catalogAction(id));
+        item.setName(id);
+        if (tip != null)
+            item.setToolTipText(tip);
+        MenuModes.ticks(item, () -> Boolean.TRUE.equals(ActionCatalog.state(id)));
+        menu.add(item);
+    }
+
+    /** A short list from SettingCommands with every choice in it; its command, {@code id}, goes to the next one. */
+    private static void choiceMenu(JMenu menu, String id, String title, String tip) {
+        JMenu choices = new JMenu(title);
+        choices.setName(id);
+        choices.setToolTipText(tip);
+        ButtonGroup group = new ButtonGroup();
+        for (org.helioviewer.jhv.gui.SettingCommands.Choice c : org.helioviewer.jhv.gui.SettingCommands.choices(id)) {
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(c.label());
+            item.addActionListener(e -> { // api: displaySet
+                c.take().run();
+                org.helioviewer.jhv.gui.SettingCommands.follow();
+            });
+            MenuModes.ticks(item, c.on());
+            group.add(item);
+            choices.add(item);
+        }
+        menu.add(choices);
     }
 
     /** An item of a beta feature: marked, and there only with Beta Features on, or while {@code inUse}. */
@@ -266,12 +297,8 @@ public final class MenuBar extends JMenuBar {
         for (String id : new String[]{"toggleTracking", "toggleDiffRotation", "toggleCorona", "toggleMultiview"})
             catalogItem(viewMenu, id);
 
-        JCheckBoxMenuItem autoReset = new JCheckBoxMenuItem("Reset View for New Layers",
-                org.helioviewer.jhv.app.DisplaySettings.getAutoResetView());
-        autoReset.setToolTipText("Frame the scene the way Reset View does when a layer's first frame arrives, "
+        switchItem(viewMenu, "toggleAutoResetView", "Frame the scene the way Reset View does when a layer's first frame arrives, "
                 + "instead of leaving it framed for whatever was loaded before");
-        autoReset.addItemListener(e -> org.helioviewer.jhv.app.DisplaySettings.setAutoResetView(autoReset.getState())); // api: displaySet.auto_reset_view
-        viewMenu.add(autoReset);
 
         viewMenu.addSeparator();
 
@@ -285,31 +312,12 @@ public final class MenuBar extends JMenuBar {
         fitNewMultiviewLayers.setState(org.helioviewer.jhv.app.DisplaySettings.getFitNewMultiviewLayers());
         viewMenu.add(fitNewMultiviewLayers);
 
-        JCheckBoxMenuItem white = new JCheckBoxMenuItem("Use White Background");
-        white.addItemListener(e -> { // api: displaySet.white_background
-            Display.whiteBackground = white.getState();
-            if (UIGlobals.isTimelineExport()) { // the timelines follow the canvas
-                UIGlobals.timelineColors(Theme.current());
-                UIGlobals.refreshThemed();
-                org.helioviewer.jhv.timelines.draw.DrawController.drawRequest();
-            }
-            DisplayController.display();
-        });
-        viewMenu.add(white);
+        switchItem(viewMenu, "toggleWhiteBackground", null);
 
         viewMenu.addSeparator();
 
-        JCheckBoxMenuItem showToolbar = new JCheckBoxMenuItem("Show Toolbar", toolBar.isVisible());
-        showToolbar.addItemListener(e -> toolBar.setToolbarVisible(showToolbar.getState())); // api: displaySet.toolbar
-        viewMenu.add(showToolbar);
-
-        JCheckBoxMenuItem showToolbarText = new JCheckBoxMenuItem("Show Toolbar Text", toolBar.isTextVisible());
-        showToolbarText.addItemListener(e -> toolBar.setTextVisible(showToolbarText.getState())); // api: displaySet.toolbar_text
-        viewMenu.add(showToolbarText);
-
-        JCheckBoxMenuItem showStatusBar = new JCheckBoxMenuItem("Show Status Bar", statusPanel.isVisible());
-        showStatusBar.addItemListener(e -> statusPanel.setStatusBarVisible(showStatusBar.getState())); // api: displaySet.status_bar
-        viewMenu.add(showStatusBar);
+        for (String id : new String[]{"toggleToolbar", "toggleToolbarText", "toggleStatusBar"})
+            switchItem(viewMenu, id, null);
         // The cursor identifier's switches sit with the footer's own setting (Gilly, 2026-11-07)
         for (String id : new String[]{"identifyUnderCursor", "identifyTooltip", "identifyStars"}) {
             JCheckBoxMenuItem item = new JCheckBoxMenuItem(catalogAction(id));
@@ -328,90 +336,19 @@ public final class MenuBar extends JMenuBar {
 
         viewMenu.addSeparator();
 
-        JCheckBoxMenuItem clipping = new JCheckBoxMenuItem("Show Clipped Pixels", Display.showClipping);
-        clipping.setToolTipText("Magenta where the display range is exceeded, green where it bottoms out. Flat regions that stay unflagged were already flat in the data.");
-        clipping.addItemListener(e -> { // api: displaySet.show_clipping
-            Display.setShowClipping(clipping.getState());
-            ColourPaletteContent.refresh(); // the Colour palette carries the same switch
-            DisplayController.display();
-        });
-        clippingItem = clipping;
-        viewMenu.add(clipping);
-
-        JCheckBoxMenuItem density = new JCheckBoxMenuItem("Show Pixel Density", org.helioviewer.jhv.display.PixelDensity.shown());
-        density.setToolTipText("Draw each image layer as log2 of its texels per screen pixel: red where texels are skipped, "
+        switchItem(viewMenu, "toggleClippedPixels", "Magenta where the display range is exceeded, green where it bottoms out. Flat regions that stay unflagged were already flat in the data.");
+        switchItem(viewMenu, "togglePixelDensity", "Draw each image layer as log2 of its texels per screen pixel: red where texels are skipped, "
                 + "blue where they repeat, white at one each. Grey marks the rim where the number is unreliable.");
-        density.addItemListener(e -> { // api: displaySet.pixel_density
-            org.helioviewer.jhv.display.PixelDensity.setShown(density.getState());
-            DisplayController.display();
-        });
-        DENSITY_ITEM.set(density);
-        viewMenu.add(density);
-
-        JCheckBoxMenuItem dither = new JCheckBoxMenuItem("Dither Colour Banding", Display.isDitherEnabled());
-        dither.setToolTipText("Add one screen level of noise before the colour table, so a smooth gradient is "
+        switchItem(viewMenu, "toggleDither", "Add one screen level of noise before the colour table, so a smooth gradient is "
                 + "not rounded into steps by the 8-bit display. It cannot touch banding that is already in the "
                 + "data: a stretched 8-bit browse product has lost that detail before it arrives.");
-        dither.addItemListener(e -> { // api: displaySet.dither
-            Display.setDitherEnabled(dither.getState());
-            DisplayController.display();
-        });
-        viewMenu.add(dither);
-
-        JCheckBoxMenuItem hdrCanvas = new JCheckBoxMenuItem("HDR Canvas", HdrGain.canvasEnabled());
-        hdrCanvas.setToolTipText("Render image layers into the display's extended range, so the corona can be "
+        switchItem(viewMenu, "toggleHdrCanvas", "Render image layers into the display's extended range, so the corona can be "
                 + "brighter than the window. Needs an EDR display; takes effect the next time HelioFITS Studio starts.");
-        hdrCanvas.addItemListener(e -> { // api: displaySet.hdr_canvas
-            HdrGain.setCanvasEnabled(hdrCanvas.getState()); // also parks the brightness at 1x, or restores it
-            DisplayController.display();
-        });
-        viewMenu.add(hdrCanvas);
-
-        JMenu hdrBrightness = new JMenu("HDR Brightness");
-        hdrBrightness.setToolTipText("How far over the SDR white the brightest data goes, in photographic stops. "
+        choiceMenu(viewMenu, "nextHdrBrightness", "HDR Brightness", "How far over the SDR white the brightest data goes, in photographic stops. "
                 + "Never more than the display offers at its current brightness; Maximum uses all of it.");
-        ButtonGroup gainGroup = new ButtonGroup();
-        String[][] stops = {{"Off (1x)", "1"}, {"+1/2 stop (1.4x)", "1.41"}, {"+1 stop (2x)", "2"}, {"+1 1/2 stops (2.8x)", "2.83"},
-                {"+2 stops (4x)", "4"}, {"Display maximum", "auto"}};
-        for (String[] stop : stops) {
-            JRadioButtonMenuItem item = new JRadioButtonMenuItem(stop[0], stop[1].equals(HdrGain.setting()));
-            item.addActionListener(e -> { // api: displaySet.hdr_brightness
-                HdrGain.setSetting(stop[1]);
-                DisplayController.display();
-            });
-            gainGroup.add(item);
-            hdrBrightness.add(item);
-        }
-        viewMenu.add(hdrBrightness);
-
-        JMenu hdrMapping = new JMenu("HDR Mapping");
-        hdrMapping.setToolTipText("Linear scales the whole image into the headroom. The knee modes leave everything "
+        choiceMenu(viewMenu, "nextHdrMapping", "HDR Mapping", "Linear scales the whole image into the headroom. The knee modes leave everything "
                 + "below the knee as it is and expand only the highlights; soft rolls into it without a visible break.");
-        ButtonGroup modeGroup = new ButtonGroup();
-        for (HdrGain.Mode mode : HdrGain.Mode.values()) {
-            JRadioButtonMenuItem item = new JRadioButtonMenuItem(mode.label, mode == HdrGain.mode());
-            item.addActionListener(e -> { // api: displaySet.hdr_mapping
-                HdrGain.setMode(mode);
-                DisplayController.display();
-            });
-            modeGroup.add(item);
-            hdrMapping.add(item);
-        }
-        viewMenu.add(hdrMapping);
-
-        JMenu hdrKnee = new JMenu("HDR Knee");
-        hdrKnee.setToolTipText("Where the knee modes start expanding, as a fraction of the data range that feeds the colour table.");
-        ButtonGroup kneeGroup = new ButtonGroup();
-        for (double k : new double[]{0.5, 0.75, 0.9}) {
-            JRadioButtonMenuItem item = new JRadioButtonMenuItem("top " + Math.round((1 - k) * 100) + "% of the data", Math.abs(k - HdrGain.knee()) < 1e-3);
-            item.addActionListener(e -> { // api: displaySet.hdr_knee
-                HdrGain.setKnee(k);
-                DisplayController.display();
-            });
-            kneeGroup.add(item);
-            hdrKnee.add(item);
-        }
-        viewMenu.add(hdrKnee);
+        choiceMenu(viewMenu, "nextHdrKnee", "HDR Knee", "Where the knee modes start expanding, as a fraction of the data range that feeds the colour table.");
 
         viewMenu.addSeparator();
         JCheckBoxMenuItem simplified = new JCheckBoxMenuItem(catalogAction("simplifiedInterface"));
@@ -516,7 +453,7 @@ public final class MenuBar extends JMenuBar {
             catalogItem(windowMenu, "windowMinimize");
             catalogItem(windowMenu, "windowZoom");
             windowMenu.addSeparator();
-            windowMenu.add(new Actions.ShowDialog("Live Log...", LogWindow.get()));
+            catalogItem(windowMenu, "liveLog");
             windowMenu.addSeparator();
             int fixedCount = windowMenu.getItemCount(); // items above the live window list
             windowMenu.addMenuListener(new javax.swing.event.MenuListener() {
@@ -548,8 +485,8 @@ public final class MenuBar extends JMenuBar {
         JCheckBoxMenuItem beta = new JCheckBoxMenuItem(catalogAction("betaFeatures"));
         beta.setName("betaFeatures");
         helpMenu.add(beta);
-        helpMenu.add(new Actions.ShowDialog("Interaction Guide...", new TextDialog("Interaction Guide", interactionHelp(), true)));
-        helpMenu.add(new Actions.ShowDialog("Timeline Interaction...", new TextDialog("Timeline Interaction", timelineHelp(), true)));
+        catalogItem(helpMenu, "interactionGuide");
+        catalogItem(helpMenu, "timelineInteraction");
 
         Actions.ShowDialog aboutAction = new Actions.ShowDialog("About HelioFITS Studio...", new AboutDialog());
         if (Platform.isMacOS()) {
@@ -562,17 +499,11 @@ public final class MenuBar extends JMenuBar {
         catalogItem(helpMenu, "openChangeLog");
         catalogItem(helpMenu, "checkForUpdates");
         helpMenu.addSeparator();
-        helpMenu.add(new Actions.ShowDialog("Show Log...", new LogDialog())); // a snapshot, for attaching to a report
+        catalogItem(helpMenu, "showLog"); // a snapshot, for attaching to a report
         if (!Platform.isMacOS()) // where there is no Window menu to put it in
-            helpMenu.add(new Actions.ShowDialog("Live Log...", LogWindow.get()));
-        JMenuItem probe = new JMenuItem("Report Clipped Controls");
-        probe.setToolTipText("List every control on screen that is narrower than it asked to be, into the log");
-        probe.addActionListener(e -> org.helioviewer.jhv.gui.LayoutProbe.logReport());
-        helpMenu.add(probe);
-        JMenuItem tipProbe = new JMenuItem("Report Controls Without Tooltips");
-        tipProbe.setToolTipText("List every control in the open windows that has no tooltip, with the key to add to resources/data/tooltips.json, into the log");
-        tipProbe.addActionListener(e -> org.helioviewer.jhv.gui.Tooltips.logReport());
-        helpMenu.add(tipProbe);
+            catalogItem(helpMenu, "liveLog");
+        catalogItem(helpMenu, "reportClippedControls").setToolTipText("List every control on screen that is narrower than it asked to be, into the log");
+        catalogItem(helpMenu, "reportMissingTooltips").setToolTipText("List every control in the open windows that has no tooltip, with the key to add to resources/data/tooltips.json, into the log");
         catalogItem(helpMenu, "sendFeedback");
         catalogItem(helpMenu, "reportBug");
 
@@ -763,21 +694,14 @@ public final class MenuBar extends JMenuBar {
     }
 
 
-    private static JCheckBoxMenuItem clippingItem;
-    private static final java.util.concurrent.atomic.AtomicReference<JCheckBoxMenuItem> DENSITY_ITEM = new java.util.concurrent.atomic.AtomicReference<>();
-
-    /** A study row applied to the scene changed the pixel-density setting; make the menu say so too. */
-    static void syncDensityItem() {
-        boolean shown = org.helioviewer.jhv.display.PixelDensity.shown();
-        JCheckBoxMenuItem item = DENSITY_ITEM.get();
-        if (item != null && item.getState() != shown)
-            item.setState(shown);
+    /** Help > Interaction Guide... */
+    public static void openInteractionGuide() {
+        new TextDialog("Interaction Guide", interactionHelp(), true).showDialog();
     }
 
-    /** The palette changed Display.showClipping; make the menu say so too. */
-    static void syncClippingItem() {
-        if (clippingItem != null && clippingItem.getState() != Display.showClipping)
-            clippingItem.setState(Display.showClipping);
+    /** Help > Timeline Interaction... */
+    public static void openTimelineGuide() {
+        new TextDialog("Timeline Interaction", timelineHelp(), true).showDialog();
     }
 
     private static String interactionHelp() {

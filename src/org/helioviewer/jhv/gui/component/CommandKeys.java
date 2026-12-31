@@ -18,6 +18,7 @@ import org.helioviewer.jhv.gui.MainFrame;
 import org.helioviewer.jhv.gui.registry.KeyBinding;
 import org.helioviewer.jhv.gui.registry.KeyBindings;
 import org.helioviewer.jhv.gui.registry.ModifierSides;
+import org.helioviewer.jhv.gui.registry.SetValues;
 
 /**
  * Hands the layout and sidebar-section keys to their commands straight from the keyboard, ahead of
@@ -33,7 +34,8 @@ import org.helioviewer.jhv.gui.registry.ModifierSides;
  * switches desktops when Mission Control has that on); the Mac defaults avoid those instead.
  *
  * <p>Only the commands listed in {@link #ids()} are routed, with any whose menu item the interface mode
- * has left out of the menus ({@link MenuModes#offScreen}: a shortcut works whether or not its item shows), and only while the main window has the
+ * has left out of the menus or that never had one ({@link MenuModes#offScreen}: no menu would run its shortcut), and with the
+ * person's "Set ... to" entries ({@link SetValues}), and only while the main window has the
  * focus, which is where the menu bar's own accelerators work.
  *
  * <p>Never a system key: Cmd+Tab, Cmd+Shift+Tab, Cmd+Q, Cmd+H, Cmd+M, Cmd+Space and Cmd+` are
@@ -116,7 +118,8 @@ public final class CommandKeys {
                 org.helioviewer.jhv.app.Log.info("Cmd+Tab reached Studio (passed on untouched); the system did not take it");
             return false;
         }
-        if (e.getID() != KeyEvent.KEY_PRESSED || (e.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK)) == 0)
+        boolean functionKey = e.getKeyCode() >= KeyEvent.VK_F1 && e.getKeyCode() <= KeyEvent.VK_F12; // may be bound with no modifier
+        if (e.getID() != KeyEvent.KEY_PRESSED || !functionKey && (e.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK)) == 0)
             return false;
         Window w = e.getComponent() == null ? null : javax.swing.SwingUtilities.getWindowAncestor(e.getComponent());
         if (w == null && e.getComponent() instanceof Window own)
@@ -153,6 +156,14 @@ public final class CommandKeys {
             if (kb != null && kb.matches(e, code, heldSides) && (kb.isSided() || MenuModes.offScreen(entry.id()) && !taken(e)))
                 return entry.action();
         }
+        for (SetValues.Entry set : SetValues.entries())
+            if (KeyBindings.currentBinding(set.id()) instanceof KeyBinding kb && kb.matches(e, code, heldSides) && (kb.isSided() || !taken(e)))
+                return new javax.swing.AbstractAction(set.title()) {
+                    @Override
+                    public void actionPerformed(ActionEvent a) {
+                        set.run();
+                    }
+                };
         return null;
     }
 

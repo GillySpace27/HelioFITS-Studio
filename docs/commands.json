@@ -2549,6 +2549,852 @@
         "type": "object",
         "properties": {}
       },
+      "name": "toggleAutoResetView",
+      "description": "Frame the scene the way Reset View does when a layer's first frame arrives",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleWhiteBackground",
+      "description": "Draw the picture on white instead of black",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleToolbar",
+      "description": "Show or hide the toolbar",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleToolbarText",
+      "description": "Names under the toolbar's icons, or the icons alone",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleStatusBar",
+      "description": "Show or hide the footer",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleClippedPixels",
+      "description": "Magenta where the display range is exceeded, green where it bottoms out",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "togglePixelDensity",
+      "description": "Draw each image layer as log2 of its texels per screen pixel",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleDither",
+      "description": "Add one screen level of noise so a smooth gradient is not rounded into steps",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleHdrCanvas",
+      "description": "Render into the display's extended range; takes effect the next time HelioFITS Studio starts",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "nextHdrBrightness",
+      "description": "How far over the SDR white the brightest data goes: the next of the View menu's stops",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "nextHdrMapping",
+      "description": "How the picture is spread into the headroom: the next of the View menu's mappings",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "nextHdrKnee",
+      "description": "Where the knee mappings start: the next of the View menu's choices",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toolPan",
+      "description": "Choose the toolbar's Pan pointer tool",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toolRotate",
+      "description": "Choose the toolbar's Rotate pointer tool",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toolAxis",
+      "description": "Choose the toolbar's Axis pointer tool",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleAutoRefresh",
+      "description": "The toolbar's Refresh: keep the layers' newest data coming in",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "sampSend",
+      "description": "The toolbar's SAMP button: tell the other programs on the SAMP hub which layers are loaded",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showHdr",
+      "description": "Open the HDR section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showGridSettings",
+      "description": "Open the Grid Settings section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showCamera",
+      "description": "Open the Camera section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showCompare",
+      "description": "Open the Compare section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showPizza",
+      "description": "Open the Pizza section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showIdentify",
+      "description": "Open the Identify section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showAnnotation",
+      "description": "Open the Annotation section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showTrackComet",
+      "description": "Open the Track Comet section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showScene3D",
+      "description": "Open the 3D Scene section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showOverlays",
+      "description": "Open the Overlays section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showTimelineLayers",
+      "description": "Open the Timeline Layers section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showEventKnowledgebase",
+      "description": "Open the Space Weather Event Knowledgebase section, wherever it is docked",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "nextClock",
+      "description": "The Clock row of Playback and Recording: which clock paces playback",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleKeyframes",
+      "description": "No prediction between frames of an exported movie",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleTimelinesStrip",
+      "description": "Burn the timelines into the recording, under the picture",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleBundleData",
+      "description": "Write the local source files beside each export",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleLiveChanges",
+      "description": "Keep the canvas keys working while recording",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleSpacecraft",
+      "description": "Show the active layer's spacecraft as a 3D model at its position",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleOutsideView",
+      "description": "Look down from solar north on the Sun and the active layer's observer; again to go back",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "nextPixelSampling",
+      "description": "How the active layer is drawn where it has more pixels than the screen: block mean or nearest sample",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "nextSurface",
+      "description": "Where wide-field brightness is placed in depth, in Helioradial with Render in 3D and on the sky",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleSurfaceFrom",
+      "description": "In the composed sky, measure the surface from the observer who took each image, or from the viewpoint",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleEachObserver",
+      "description": "In Helioradial with Render in 3D, place each image as its own observer saw it",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "toggleObserverSky",
+      "description": "Draw the selected projection on the observer's sky, and back",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "interactionGuide",
+      "description": "What the mouse and the keys do on the picture",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "timelineInteraction",
+      "description": "What the mouse and the keys do on the timelines",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "showLog",
+      "description": "The log as it is now, for attaching to a report",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "liveLog",
+      "description": "The log as it is written",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "reportClippedControls",
+      "description": "List every control on screen that is narrower than it asked to be, into the log",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "reportMissingTooltips",
+      "description": "List every control in the open windows that has no tooltip, into the log",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "toggleLeftSidebar",
       "description": "Fold the left sidebar to its rail, or open it",
       "annotations": {
@@ -3093,11 +3939,35 @@
         "type": "object",
         "properties": {
           "multiview": {"type": "boolean"},
+          "each_observer": {
+            "description": "The Projection palette's Each image at its observer, in Helioradial with Render in 3D",
+            "type": "boolean"
+          },
           "auto_refresh": {
             "description": "The toolbar's Refresh: keep the layers' newest data coming in",
             "type": "boolean"
           },
           "show_corona": {"type": "boolean"},
+          "zoom": {
+            "description": "Zoom by this factor, above 1 closer",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "surface_from_image": {
+            "description": "In the composed sky, measure the surface from the observer who took each image rather than from the viewpoint",
+            "type": "boolean"
+          },
+          "disk_scale": {
+            "maximum": 2,
+            "description": "The Projection palette's Disk: how large the solar disk is drawn in the helioradial projections",
+            "type": "number",
+            "minimum": 0.05
+          },
+          "tracking": {"type": "boolean"},
+          "jhv_scale": {
+            "description": "The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small",
+            "type": "boolean"
+          },
           "crop_rsun": {
             "anyOf": [
               {
@@ -3111,12 +3981,20 @@
             ],
             "description": "The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field"
           },
-          "zoom": {
-            "description": "Zoom by this factor, above 1 closer",
-            "type": "number",
-            "exclusiveMinimum": 0
+          "surface_model": {
+            "description": "The Projection palette's Surface: where wide-field brightness is placed in depth",
+            "type": "string",
+            "enum": [
+              "PlaneOfSky",
+              "CelestialSphere",
+              "ThomsonSphere"
+            ]
           },
           "differential_rotation": {"type": "boolean"},
+          "observer_sky": {
+            "description": "The Projection palette's Project onto the sky: the projection in force, drawn on the observer's sky",
+            "type": "boolean"
+          },
           "projection": {
             "type": "string",
             "enum": [
@@ -3135,11 +4013,6 @@
           },
           "render_3d": {
             "description": "The Projection palette's Render in 3D (T on the canvas); it shows in Helioradial",
-            "type": "boolean"
-          },
-          "tracking": {"type": "boolean"},
-          "jhv_scale": {
-            "description": "The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small",
             "type": "boolean"
           }
         },
@@ -3184,14 +4057,18 @@
         "type": "object",
         "properties": {
           "multiview": {"type": "boolean"},
+          "each_observer": {"type": "boolean"},
           "auto_refresh": {"type": "boolean"},
           "show_corona": {"type": "boolean"},
           "zoom": {"type": "number"},
+          "surface_from_image": {"type": "boolean"},
+          "disk_scale": {"type": "number"},
           "tracking": {"type": "boolean"},
           "jhv_scale": {"type": "boolean"},
           "crop_rsun": {"description": "The Crop's outer radius in solar radii, or auto"},
           "surface_model": {"type": "string"},
           "differential_rotation": {"type": "boolean"},
+          "observer_sky": {"type": "boolean"},
           "projection": {"type": "string"},
           "warp_lambda": {"type": "number"},
           "render_3d": {"type": "boolean"},
@@ -5138,7 +6015,7 @@
         "required": []
       },
       "name": "displaySet",
-      "description": "Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR brightness, mapping and knee of the View menu and the Colour palette",
+      "description": "Set the View menu's display switches and the HDR brightness, mapping and knee of the View menu and the Colour palette",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false

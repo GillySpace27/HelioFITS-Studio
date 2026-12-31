@@ -49,6 +49,7 @@ public final class MenuModes implements Interfaces.LazyComponent {
 
     static final String SUBMENU = "Advanced";
     private static final String BETA_ITEM = "hfs.betaItem"; // on a beta feature's menu item: whether it is in use
+    private static final String TICK = "hfs.tick"; // on a tick box or a radio item: whether it is on
     private static final int EVERY = 5; // ticks of the 10 Hz UITimer between looks for a setting that came into use
 
     /** Something lifted out of a menu, and where it stood when it was lifted. */
@@ -63,6 +64,15 @@ public final class MenuModes implements Interfaces.LazyComponent {
 
         Arranged(JMenu _menu) {
             menu = _menu;
+            menu.addMenuListener(new javax.swing.event.MenuListener() {
+                @Override
+                public void menuSelected(javax.swing.event.MenuEvent e) {
+                    refreshTicks(Arranged.this);
+                }
+
+                @Override public void menuDeselected(javax.swing.event.MenuEvent e) {}
+                @Override public void menuCanceled(javax.swing.event.MenuEvent e) {}
+            });
             advanced.setToolTipText("The items of this menu the Simplified interface tucks away");
         }
     }
@@ -87,15 +97,22 @@ public final class MenuModes implements Interfaces.LazyComponent {
         INSTALLED.set(modes);
     }
 
-    /** Whether the command's menu item is on no menu now, so that no menu runs its shortcut. */
+    /** Whether the command has no menu item, or one that is on no menu now, so that no menu runs its shortcut. */
     static boolean offScreen(String id) {
+        ActionCatalog.Entry e = ActionCatalog.get(id);
+        return INSTALLED.get() != null && e != null && !carries(e.action());
+    }
+
+    /** Whether an item in the menu bar runs {@code action}, and so carries its shortcut. The Tools menu's items press buttons instead. */
+    static boolean carries(Action action) {
         MenuModes modes = INSTALLED.get();
-        if (modes != null && InterfaceMode.silent())
-            for (Arranged a : modes.menus())
-                if (a.silent)
-                    for (Taken t : a.taken)
-                        if (id.equals(t.component().getName()))
-                            return true;
+        return modes != null && carries(modes.bar, action);
+    }
+
+    private static boolean carries(javax.swing.MenuElement in, Action action) {
+        for (javax.swing.MenuElement m : in.getSubElements())
+            if (m instanceof JMenuItem item && item.getAction() == action || carries(m, action))
+                return true;
         return false;
     }
 
@@ -106,11 +123,12 @@ public final class MenuModes implements Interfaces.LazyComponent {
         return modes == null ? null : modes.menus().stream().map(a -> locate(a, item)).filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }
 
-    /** Whether hiding the command {@code id} does anything: it has an item of its own in a menu, or a toolbar button. */
+    /** Whether hiding the command {@code id} does anything: it has an item of its own in a menu, a toolbar button, a sidebar section or a row in a panel. */
     public static boolean canHide(String id) {
         MenuModes modes = INSTALLED.get();
         return modes != null && InterfaceMode.mayHide(id)
-                && (item(id) != null || ToolBar.allTools().stream().anyMatch(t -> InterfaceMode.commandOf(t.id()).equals(id)));
+                && (item(id) != null || ToolBar.allTools().stream().anyMatch(t -> InterfaceMode.commandOf(t.id()).equals(id))
+                || MorePanels.holds(id) || MoreSettings.holds(id) || InterfaceMode.rows().values().stream().anyMatch(r -> r.rows().contains(id))); // a layer's rows are built with the layer
     }
 
     /** Mark {@code item} as a beta feature's: "(beta)" in its text, and on screen only with Beta Features on, or while in use. */
@@ -218,8 +236,10 @@ public final class MenuModes implements Interfaces.LazyComponent {
 
     /** Move what belongs in each Advanced submenu, and nothing when it is there already. Not while a menu is open. */
     void arrange() {
-        if (MenuSelectionManager.defaultManager().getSelectedPath().length == 0)
-            menus().forEach(MenuModes::arrange);
+        if (MenuSelectionManager.defaultManager().getSelectedPath().length != 0)
+            return;
+        refreshTicks(); // what is in use is read from them
+        menus().forEach(MenuModes::arrange);
     }
 
     private static void arrange(Arranged a) {
@@ -294,6 +314,32 @@ public final class MenuModes implements Interfaces.LazyComponent {
 
     private static boolean is(Component c, String item) {
         return item.equals(c.getName()) || c instanceof JMenuItem i && item.equals(i.getText());
+    }
+
+    /** {@code item} shows whether {@code on}: read again whenever its menu opens, and by {@link #refreshTicks}. */
+    static void ticks(JMenuItem item, BooleanSupplier on) {
+        item.putClientProperty(TICK, on);
+        item.setSelected(on.getAsBoolean());
+    }
+
+    /** A setting was changed by something else than its menu item: tick the menus as things are. */
+    public static void refreshTicks() {
+        MenuModes modes = INSTALLED.get();
+        if (modes != null)
+            modes.menus().forEach(MenuModes::refreshTicks);
+    }
+
+    private static void refreshTicks(Arranged a) {
+        refreshTicks(a.menu);
+        refreshTicks(a.advanced); // also while it is in no menu
+    }
+
+    private static void refreshTicks(JMenu menu) {
+        for (Component c : menu.getMenuComponents())
+            if (c instanceof JMenu inner)
+                refreshTicks(inner);
+            else if (c instanceof JMenuItem item && item.getClientProperty(TICK) instanceof BooleanSupplier on && item.isSelected() != on.getAsBoolean())
+                item.setSelected(on.getAsBoolean());
     }
 
     /** Whether the item says something other than usual, and so has to stay in sight. */

@@ -389,8 +389,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
     }
 
     private static boolean inUse(String id) {
-        Boolean on = id.equals("refresh") ? Boolean.valueOf(ViewState.isRefresh())
-                : org.helioviewer.jhv.gui.ActionCatalog.state(org.helioviewer.jhv.gui.InterfaceMode.commandOf(id));
+        Boolean on = org.helioviewer.jhv.gui.ActionCatalog.state(org.helioviewer.jhv.gui.InterfaceMode.commandOf(id));
         Boolean usual = org.helioviewer.jhv.gui.InterfaceMode.usualTool(id);
         return on != null && usual != null && !on.equals(usual);
     }
@@ -1197,13 +1196,14 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
      * simply undone, whatever did it and for whatever reason. Worst case it costs a flicker;
      * the alternative was a control that silently disappeared mid-adjustment.
      */
-    private void paletteTick() {
+    void paletteTick() {
         projectionControls.syncSurfaceModelToggle();
         projectionControls.syncSkyAim();
         Palette.keepVisible();
         projectionControls.syncZoomSliderFromDisplay();
         projectionControls.syncWarpCropFromDisplay();
         projectionControls.syncJhvScale();
+        projectionControls.syncDiskAnd3D();
     }
 
 
@@ -1250,6 +1250,25 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
             g.setColor(Color.DARK_GRAY);
             g.drawRect(x, y, SIZE - 1, SIZE - 1);
         }
+    }
+
+    /** For the View menu's two switches and their commands (SettingCommands): the bar in the window now. */
+    public static boolean isBarShown() {
+        return current != null && current.isVisible();
+    }
+
+    public static void setBarShown(boolean shown) {
+        if (current != null)
+            current.setToolbarVisible(shown);
+    }
+
+    public static boolean isBarTextShown() {
+        return current != null && current.isTextVisible();
+    }
+
+    public static void setBarTextShown(boolean shown) {
+        if (current != null)
+            current.setTextVisible(shown);
     }
 
     public boolean isTextVisible() {

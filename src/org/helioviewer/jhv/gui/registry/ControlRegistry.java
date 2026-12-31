@@ -39,10 +39,19 @@ public final class ControlRegistry {
     /**
      * {@code words} are extra match words (a command's description). {@code reveal} is a catalog id
      * run before a control is spotlit. {@code doc} is null when there is none.
+     *
+     * <p>{@code noKey} is for a control no single key press suits, and says why; {@code setValue} names the
+     * setting of it that can be given a key per value (SetValues), where there is one. Both null for a command,
+     * and for a control whose command does what a key would.
      */
     public record Entry(Kind kind, String id, String title, String where, String words, @Nullable String reveal,
                         String tooltip, @Nullable String doc, List<String> tours, List<String> tips,
-                        @Nullable CommandSpec command) {
+                        @Nullable CommandSpec command, @Nullable String noKey, @Nullable String setValue) {
+
+        /** A control with no command: listed in the Keybindings Manager for its Hide box, with no key of its own. */
+        public boolean keyless() {
+            return noKey != null;
+        }
 
         /**
          * The shortcut now in force as text, "" when there is none. Read from the Action each time, never kept
@@ -80,7 +89,7 @@ public final class ControlRegistry {
             String tip = Tooltips.lookup(c.id());
             entries.put(c.id(), new Entry(Kind.COMMAND, c.id(), title, where, c.description(), null,
                     tip == null ? c.description() : tip, null, tours.getOrDefault(c.id(), List.of()),
-                    tips.getOrDefault(c.id(), List.of()), c));
+                    tips.getOrDefault(c.id(), List.of()), c, null, null));
         }
         try (InputStream is = FileUtils.getResource("/data/controls.json")) {
             JSONArray list = JSONUtils.get(is).getJSONArray("controls");
@@ -93,7 +102,7 @@ public final class ControlRegistry {
                 entries.put(id, new Entry(Kind.CONTROL, id, o.getString("title"), o.getString("where"), o.optString("words"),
                         o.has("reveal") ? o.getString("reveal") : null, tip == null ? "" : tip,
                         o.has("doc") ? o.getString("doc") : null, tours.getOrDefault(id, List.of()),
-                        tips.getOrDefault(id, List.of()), null));
+                        tips.getOrDefault(id, List.of()), null, o.has("noKey") ? o.getString("noKey") : null, o.has("setValue") ? o.getString("setValue") : null));
             }
         } catch (IOException | RuntimeException e) { // RegistryCheck keeps the file readable
             Log.warn("controls.json could not be read", e);

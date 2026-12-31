@@ -56,9 +56,12 @@ installation starts in Simplified.
 
 Gilly asked for this on Dec 30, 2026: hide the controls you will never use, and bring them back when you need them.
 
-- **Settings > Keybindings has a column, Hide in Simplified.** A tick is for one command: its menu item and its toolbar
-  button, which are one thing (`InterfaceMode.commandOf` pairs those whose names differ). Commands with neither have no box.
-- **Only what you change is stored**, one setting per command (`hide.<command id>`), so a later version's list still applies to
+- **Settings > Keybindings has a column, Hide in Simplified.** A tick is for one thing, wherever it shows: a command's menu item, its
+  toolbar button, the sidebar section it opens and its row in a panel (`InterfaceMode.commandOf` and `commandOfPanel` pair those whose
+  names differ). A command with none of them has no box.
+- **Everything the program hides is in that table.** Most of it is a command. The rows and buttons that no single key press suits are
+  listed for their box all the same (see "One key, or none" below).
+- **Only what you change is stored**, one setting for each (`hide.<id>`), so a later version's list still applies to
   everything you never touched. Reset and Reset All clear them, and Global Preferences carries them.
 - **Rule 3 holds for a switch you hide.** It is hidden in the state it has at that moment and comes back when that changes.
 - **Six commands have no box**, because they are the ways back: Simplified Interface, Show Beta Features, Quiet Simplified
@@ -71,12 +74,34 @@ menu with nothing left in it goes too. More stays while it holds a button you pu
 The three-click rule cannot hold then, so the rule is that everything has a way back that is always on screen:
 
 - the footer's **Hidden controls...** opens the Keybindings Manager with only the hidden commands listed; the third click unticks one;
-- the footer's Advanced or Quiet entry brings back everything at once, in two clicks. For the panels, settings and menu items that are not
-  commands these two, or the search where it lists them, are the ways;
+- the footer's Advanced or Quiet entry brings back everything at once, in two clicks;
 - Search Controls runs a hidden command, and points at a hidden button after putting it on the bar.
 
-A menu item that is on no menu loses its keyboard shortcut, so `CommandKeys` runs the shortcuts of those (`MenuModes.offScreen`), after
-the control with the keyboard has had its turn, as a menu bar would.
+A command that is on no menu, now or ever, has no menu to run its keyboard shortcut, so `CommandKeys` runs those (`MenuModes.offScreen`),
+after the control with the keyboard has had its turn, as a menu bar would.
+
+### One key, or none
+
+Gilly asked on Dec 30, 2026 that every setting could be bound to a key, driven by the API or hidden, and, for what does not suit a key, that
+it be "set Y to X%" or marked N/A. What a key does follows from the control (`gui/SettingCommands.java`):
+
+| Control | A press |
+|---|---|
+| A tick box or an on/off button | turns it over: `toggleDither`, `toggleObserverSky` |
+| A short list | takes the next choice, round and round: `nextSurface`, `nextHdrKnee` |
+| A section, a palette, a dialog, a pointer tool | opens or chooses it: `showCompare`, `toolAxis` |
+| A slider, a long list, a row of several controls | nothing by itself. **Set a Value...** makes a key for one value, as many as you like: Set Blend to 50%, Set Blend to 100% (`gui/registry/SetValues.java`) |
+| What is left | N/A, greyed, with the reason in its tooltip |
+
+N/A is three things: Rotate View 90° (it opens a menu of three turns, each a command with a key of its own), a layer's Fourier row (it opens
+Filters, which has a key) and HDR Canvas (it takes effect at the next start, so a press would seem to do nothing).
+
+- No new default key: each starts with none, and nothing that had one lost it.
+- A press says on the picture what it did, or why it could not, because its control may be hidden, folded or on another tab.
+- A Set to key is nothing but its keybinding (`keys.set.<setting>.<value>`), so Global Preferences carries it. Remove takes it out, and so does
+  Reset All with keybindings ticked. The value is held to the same range as the command a script would use; a layer's settings go to the active layer.
+- A new row in a panel needs an id for its tick: its command, or a control in `controls.json` with `noKey` (the reason) and, where a
+  value can be set, `setValue`.
 
 ## What Simplified tucks away
 
@@ -103,7 +128,7 @@ Panels, behind **+ N more settings**:
 | Panel | Rows |
 |---|---|
 | Playback and Recording | Clock; Format, Pixels, keyframes and the Timelines strip; Bundle source data with export; Record live changes |
-| Image Layers, a layer's options | Spacecraft and Outside; Blend; Pixels (only with beta on); Channels; Fourier (only with beta on); FITS clipping and scaling |
+| Image Layers, a layer's options | Spacecraft; Outside; Blend; Pixels (only with beta on); Channels; Fourier (only with beta on); FITS clipping and scaling |
 | Projection | Surface; Surface from; Disk; Each image at its observer; Observer sky |
 
 ### Calls that could go either way

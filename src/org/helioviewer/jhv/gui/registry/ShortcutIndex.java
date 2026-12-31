@@ -65,6 +65,9 @@ public final class ShortcutIndex {
             ControlRegistry.Entry reg = ControlRegistry.get(e.id());
             out.add(new Row(group(e.menuPath()), reg != null ? reg.title() : e.id(), caps(kb, mac)));
         }
+        for (SetValues.Entry s : SetValues.entries())
+            if (KeyBindings.currentBinding(s.id()) instanceof KeyBinding kb)
+                out.add(new Row("Set to a Value", s.title(), caps(kb, mac)));
         for (CanvasKeys.Cmd c : CanvasKeys.ALL) {
             int code = CanvasKeys.key(c.id());
             if (code < 0)

@@ -203,8 +203,8 @@ final class ImageLayerManagePanel extends JPanel {
 
     /** The two buttons the Simplified interface tucks away. */
     void tuckAdvanced(MoreSettings more) {
-        more.add(() -> org.helioviewer.jhv.layers.ObserverModels.isShown(layer) || org.helioviewer.jhv.layers.ObserverModels.isOutside(),
-                spacecraftButton, outsideButton);
+        more.add("toggleSpacecraft", () -> org.helioviewer.jhv.layers.ObserverModels.isShown(layer), spacecraftButton);
+        more.add("toggleOutsideView", org.helioviewer.jhv.layers.ObserverModels::isOutside, outsideButton);
     }
 
     private JButton refreshButton;
