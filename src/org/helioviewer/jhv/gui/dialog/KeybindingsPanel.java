@@ -32,6 +32,8 @@ import org.helioviewer.jhv.app.Platform;
 import org.helioviewer.jhv.display.interaction.CanvasKeys;
 import org.helioviewer.jhv.gui.ActionCatalog;
 import org.helioviewer.jhv.gui.DesktopIntegration;
+import org.helioviewer.jhv.gui.InterfaceMode;
+import org.helioviewer.jhv.gui.component.MenuModes;
 import org.helioviewer.jhv.gui.registry.ControlRegistry;
 import org.helioviewer.jhv.gui.registry.KeyBindings;
 import org.helioviewer.jhv.gui.registry.Shortcuts;
@@ -41,6 +43,9 @@ import org.helioviewer.jhv.gui.search.ControlIndex;
  * Settings > Keybindings: every catalogued command with its keybinding. Search by name, change
  * a keybinding, remove it, or put it back to the default; a clash with another command or with the
  * system is refused with the reason. Changes apply at once (see {@link KeyBindings}).
+ *
+ * <p>The last column says what the Simplified interface hides, and a tick changes that for one command:
+ * its menu item and its toolbar button (see {@link InterfaceMode#setTucked}).
  *
  * <p>A keybinding is chosen with the modifier boxes and a key list rather than by pressing it: on a
  * Mac the menu bar can take a key combination before this window sees it, and pressing Cmd+Q to
@@ -57,20 +62,36 @@ public final class KeybindingsPanel extends JPanel {
     private final List<Row> shown = new ArrayList<>();
     private final JTextField filter = new JTextField();
     private final JLabel status = new JLabel(" ");
+    private final JCheckBox onlyHidden = new JCheckBox("Only hidden");
+    private final JCheckBox quiet = new JCheckBox("Quiet: in Simplified, leave out the + more rows, the Advanced menus and the hidden buttons in More too");
+    private static final int HIDE = 3;
     private final AbstractTableModel model = new AbstractTableModel() {
         @Override public int getRowCount() { return shown.size(); }
-        @Override public int getColumnCount() { return 3; }
-        @Override public String getColumnName(int c) { return switch (c) { case 0 -> "Command"; case 1 -> "Where"; default -> "Keybinding"; }; }
+        @Override public int getColumnCount() { return 4; }
+        @Override public Class<?> getColumnClass(int c) { return c == HIDE ? Boolean.class : Object.class; }
+        @Override public boolean isCellEditable(int r, int c) { return c == HIDE && MenuModes.canHide(shown.get(r).id()); }
+        @Override public String getColumnName(int c) { return switch (c) { case 0 -> "Command"; case 1 -> "Where"; case HIDE -> "Hide in Simplified"; default -> "Keybinding"; }; }
+        @Override public void setValueAt(Object value, int r, int c) { // api: simplifiedSet.hide
+            if (c == HIDE)
+                hide(shown.get(r), Boolean.TRUE.equals(value));
+        }
         @Override public Object getValueAt(int r, int c) {
             Row row = shown.get(r);
             return switch (c) {
                 case 0 -> row.title();
                 case 1 -> row.where();
+                case HIDE -> InterfaceMode.tucks(row.id());
                 default -> text(row.id());
             };
         }
     };
-    private final JTable table = new JTable(model);
+    private final JTable table = new JTable(model) {
+        @Override
+        public String getToolTipText(java.awt.event.MouseEvent e) {
+            int r = rowAtPoint(e.getPoint());
+            return r >= 0 && columnAtPoint(e.getPoint()) == HIDE ? hideTip(shown.get(r).id()) : super.getToolTipText(e);
+        }
+    };
 
     public KeybindingsPanel() {
         super(new BorderLayout(0, 6));
@@ -92,42 +113,55 @@ public final class KeybindingsPanel extends JPanel {
         table.getColumnModel().getColumn(0).setPreferredWidth(240);
         table.getColumnModel().getColumn(1).setPreferredWidth(160);
         table.getColumnModel().getColumn(2).setPreferredWidth(120);
+        table.getColumnModel().getColumn(HIDE).setPreferredWidth(110);
+        javax.swing.table.TableCellRenderer tick = table.getDefaultRenderer(Boolean.class);
+        javax.swing.table.TableCellRenderer none = new javax.swing.table.DefaultTableCellRenderer();
+        table.getColumnModel().getColumn(HIDE).setCellRenderer((t, value, selected, focus, r, c) -> // no box where there is nothing to tick
+                t.isCellEditable(r, c) ? tick.getTableCellRendererComponent(t, value, selected, focus, r, c)
+                        : none.getTableCellRendererComponent(t, "", selected, focus, r, c));
         table.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mouseClicked(java.awt.event.MouseEvent e) {
-                if (e.getClickCount() == 2)
+                if (e.getClickCount() == 2 && table.columnAtPoint(e.getPoint()) != HIDE)
                     change();
             }
         });
 
         JButton changeBtn = button("Change...", "Choose a new keybinding for the selected command", this::change);
         JButton removeBtn = button("Remove", "Give the selected command no keybinding", () -> apply(null, true));
-        JButton resetBtn = button("Reset", "Back to the keybinding the program came with", () -> {
+        JButton resetBtn = button("Reset", "Back to the keybinding the program came with, and to whether it is hidden", () -> {
             Row r = selected();
             if (r != null) {
                 KeyBindings.reset(r.id());
+                InterfaceMode.resetTucked(r.id());
                 done("Reset " + r.title() + ".");
             }
         });
-        JButton resetAllBtn = button("Reset All", "Put every keybinding back to the default", () -> {
-            if (JOptionPane.showConfirmDialog(this, "Put every keybinding back to the default?", "Reset All", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-                KeyBindings.resetAll();
-                done("Every keybinding is back to the default.");
-            }
-        });
+        JButton resetAllBtn = button("Reset All...", "Put every keybinding, or every choice of what is hidden, back to the default", this::resetAll);
 
         JButton canvasBtn = button("Canvas keys...", "The bare keys the picture answers to while it has focus: W A S D Q E turn the scene, [ and ] zoom, comma and period warp, apostrophe and semicolon crop, G shows or hides the grid, R resets the view and fits the zoom, / puts zoom, warp and crop back as last saved (or to their defaults)", this::canvasKeys);
 
         JPanel top = new JPanel(new BorderLayout(6, 0));
         top.add(new JLabel("Search:"), BorderLayout.LINE_START);
         top.add(filter, BorderLayout.CENTER);
+        onlyHidden.setToolTipText("List only what the Simplified interface hides");
+        onlyHidden.addActionListener(e -> refilter()); // api: none: filters this table
+        top.add(onlyHidden, BorderLayout.LINE_END);
+        quiet.setToolTipText("The footer's Hidden controls, Search Controls and this table still reach everything, and shortcuts keep working");
+        quiet.setSelected(InterfaceMode.quiet());
+        quiet.addActionListener(e -> InterfaceMode.setQuiet(quiet.isSelected())); // api: quietInterface
+        InterfaceMode.addListener(() -> { // the footer, a command or imported preferences may have changed either
+            quiet.setSelected(InterfaceMode.quiet());
+            table.repaint();
+        });
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
         buttons.add(changeBtn);
         buttons.add(removeBtn);
         buttons.add(resetBtn);
         buttons.add(resetAllBtn);
         buttons.add(canvasBtn);
-        JPanel bottom = new JPanel(new GridLayout(2, 1, 0, 4));
+        JPanel bottom = new JPanel(new GridLayout(3, 1, 0, 4));
+        bottom.add(quiet);
         bottom.add(buttons);
         bottom.add(status);
         add(top, BorderLayout.PAGE_START);
@@ -135,6 +169,47 @@ public final class KeybindingsPanel extends JPanel {
         add(bottom, BorderLayout.PAGE_END);
         setPreferredSize(new Dimension(640, 420));
         refilter();
+    }
+
+    /** Only what Simplified hides, with nothing else narrowing the list. */
+    void showOnlyHidden() {
+        filter.setText("");
+        onlyHidden.setSelected(true);
+        refilter();
+        status.setText(InterfaceMode.simplified() ? "Untick a command to bring it back." : "The Advanced interface shows every one of these. Untick one to keep it in Simplified too.");
+    }
+
+    private void hide(Row r, boolean on) {
+        String problem = InterfaceMode.setTucked(r.id(), on);
+        status.setText(problem != null ? problem : r.title() + (on ? " is hidden in Simplified." : " shows in Simplified.")
+                + (InterfaceMode.simplified() ? "" : " This is the Advanced interface, which shows everything."));
+        table.repaint(); // the row stays, unticked, until the list is asked for again: a slip is undone where it was made
+    }
+
+    private static String hideTip(String id) {
+        if (!InterfaceMode.mayHide(id))
+            return "Always on screen: it is a way back to what is hidden";
+        if (!MenuModes.canHide(id))
+            return "It has no menu item or button of its own to hide";
+        return (InterfaceMode.tucks(id) ? "Hidden in the Simplified interface" : "On screen in the Simplified interface")
+                + (InterfaceMode.isChosen(id) ? ", by your choice" : ", as the program came") + ". Search Controls and its shortcut work either way.";
+    }
+
+    private void resetAll() {
+        JCheckBox keys = new JCheckBox("Every keybinding", true);
+        JCheckBox hidden = new JCheckBox("What Simplified hides", false);
+        JPanel p = new JPanel(new GridLayout(0, 1, 0, 4));
+        p.add(new JLabel("Put back to the default:"));
+        p.add(keys);
+        p.add(hidden);
+        if (JOptionPane.showConfirmDialog(this, p, "Reset All", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION || !keys.isSelected() && !hidden.isSelected())
+            return;
+        if (keys.isSelected())
+            KeyBindings.resetAll();
+        if (hidden.isSelected())
+            InterfaceMode.resetAllTucked();
+        done(keys.isSelected() && hidden.isSelected() ? "Keybindings and hidden controls are back to the default."
+                : keys.isSelected() ? "Every keybinding is back to the default." : "What Simplified hides is back to the default.");
     }
 
     /** The canvas keys: not accelerators (they are bare keys), so they have their own small table. */
@@ -252,9 +327,13 @@ public final class KeybindingsPanel extends JPanel {
         String q = filter.getText();
         shown.clear();
         for (Row r : all)
-            if (ControlIndex.matches(q, r.title(), r.where(), r.id()) || (!q.isBlank() && text(r.id()).toLowerCase().contains(q.strip().toLowerCase())))
+            if ((!onlyHidden.isSelected() || MenuModes.canHide(r.id()) && InterfaceMode.tucks(r.id())) && matches(q, r))
                 shown.add(r);
         model.fireTableDataChanged();
+    }
+
+    private static boolean matches(String q, Row r) {
+        return ControlIndex.matches(q, r.title(), r.where(), r.id()) || (!q.isBlank() && text(r.id()).toLowerCase().contains(q.strip().toLowerCase()));
     }
 
     private void done(String message) {

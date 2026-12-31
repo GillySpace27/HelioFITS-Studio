@@ -79,6 +79,7 @@ public final class SettingsDialog extends StandardDialog implements Interfaces.S
     private DefaultsSelectionPanel defaultsPanel;
     private final JTabbedPane tabs = new JTabbedPane();
     private final FitsLibrarySettings library = new FitsLibrarySettings();
+    private final KeybindingsPanel keybindings = new KeybindingsPanel();
 
     public SettingsDialog() {
         super(MainFrame.get(), "Settings", true);
@@ -129,7 +130,7 @@ public final class SettingsDialog extends StandardDialog implements Interfaces.S
         tabs.addTab("Layers", layersTab());
         tabs.addTab("Plugins", pluginsTab());
         tabs.addTab("Network", networkTab());
-        tabs.addTab("Keybindings", new KeybindingsPanel());
+        tabs.addTab("Keybindings", keybindings);
         tabs.addTab("Identify", identifyTab());
         tabs.addTab("FITS Library", library);
         StorageTab storage = new StorageTab();
@@ -149,8 +150,17 @@ public final class SettingsDialog extends StandardDialog implements Interfaces.S
         return null;
     }
 
+    /** The Keybindings tab with only what the Simplified interface hides in it. */
+    public void showHiddenControls() {
+        keybindings.showOnlyHidden();
+        selectTab("Keybindings");
+        showDialog();
+    }
+
     /** Bring the named tab to the front, if there is one by that name. */
     public void selectTab(String title) {
+        if (tabs.getTabCount() == 0)
+            pack(); // the first pack builds the tabs
         int i = tabs.indexOfTab(title);
         if (i >= 0)
             tabs.setSelectedIndex(i);

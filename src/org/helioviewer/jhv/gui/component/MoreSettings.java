@@ -183,7 +183,7 @@ public final class MoreSettings {
         row.setText(open ? "Fewer settings" : "+ " + hidden + " more setting" + (hidden == 1 ? "" : "s"));
         row.setToolTipText(open ? "Tuck the advanced settings of this panel away again"
                 : "Show the advanced settings of this panel. They stay until you close them; a setting that is in use is always shown.");
-        ComponentUtils.hold(row, !InterfaceMode.simplified() || (!open && hidden == 0));
+        ComponentUtils.hold(row, !InterfaceMode.simplified() || (!open && (hidden == 0 || InterfaceMode.quiet()))); // open, it stays: it closes them again
     }
 
     /** The mode was switched: a setting back at its usual value may go. */
@@ -217,7 +217,7 @@ public final class MoreSettings {
      * panel shown. For a tour or a search about to point at it. True when that changed something.
      */
     public static boolean bringOut(Container root, String name) {
-        boolean changed = false;
+        boolean changed = ToolBar.bring(name);
         for (Component c = ActionCatalog.find(root, name); c != null; c = c.getParent()) {
             if (c instanceof CollapsiblePane pane)
                 changed |= MorePanels.bring(pane);

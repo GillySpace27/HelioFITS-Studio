@@ -346,13 +346,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
             comp.getAccessibleContext().setAccessibleName(text.text());
         built.put(id, new Tool(id, text.text(), text.icon(), text.tip(), comp));
         // The toolbar toggles' commands have names of their own; the rest share the toolbar id.
-        var command = org.helioviewer.jhv.gui.ActionCatalog.get(switch (id) {
-            case "track" -> "toggleTracking";
-            case "diffRotation" -> "toggleDiffRotation";
-            case "corona" -> "toggleCorona";
-            case "multiview" -> "toggleMultiview";
-            default -> id;
-        });
+        var command = org.helioviewer.jhv.gui.ActionCatalog.get(org.helioviewer.jhv.gui.InterfaceMode.commandOf(id));
         if (command != null)
             shortcutTips.add(ShortcutTip.follow(comp, command.action()));
     }
@@ -382,26 +376,46 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
     }
 
     private java.util.Set<String> tuckedAway = java.util.Set.of(); // as last laid out
+    private boolean silent; // the same: whether what is tucked away is in More, or nowhere on the bar
 
-    /** The tools Simplified keeps in More: its list, less any switch that is not at its usual setting. */
-    private static java.util.Set<String> tuckedAway() {
-        if (!org.helioviewer.jhv.gui.InterfaceMode.simplified())
-            return java.util.Set.of();
-        java.util.Set<String> ids = new java.util.HashSet<>(org.helioviewer.jhv.gui.InterfaceMode.tools());
-        if (ViewState.isTracking())
-            ids.remove("track");
-        if (ViewState.isDifferentialRotation())
-            ids.remove("diffRotation");
-        if (!ViewState.isShowCorona())
-            ids.remove("corona");
-        if (ViewState.isRefresh())
-            ids.remove("refresh");
+    /** The tools Simplified takes off the bar: its list and the person's, less any switch that is not at its usual setting. */
+    private java.util.Set<String> tuckedAway() {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        if (org.helioviewer.jhv.gui.InterfaceMode.simplified())
+            for (String id : built.keySet())
+                if (org.helioviewer.jhv.gui.InterfaceMode.tucksTool(id) && !inUse(id) && !org.helioviewer.jhv.gui.InterfaceMode.isOpen(broughtId(id)))
+                    ids.add(id);
         return ids;
+    }
+
+    private static boolean inUse(String id) {
+        Boolean on = id.equals("refresh") ? Boolean.valueOf(ViewState.isRefresh())
+                : org.helioviewer.jhv.gui.ActionCatalog.state(org.helioviewer.jhv.gui.InterfaceMode.commandOf(id));
+        Boolean usual = org.helioviewer.jhv.gui.InterfaceMode.usualTool(id);
+        return on != null && usual != null && !on.equals(usual);
+    }
+
+    private static String broughtId(String tool) {
+        return "tool:" + tool;
+    }
+
+    /** Put the button {@code id} on the bar for a tour or a search about to point at it, when nothing on screen leads to it. */
+    static boolean bring(String id) {
+        if (current == null || !current.silent || !current.tuckedAway.contains(id))
+            return false;
+        org.helioviewer.jhv.gui.InterfaceMode.bring(broughtId(id)); // the listeners lay the bar out
+        return true;
+    }
+
+    /** The tools Simplified has taken off the bar right now. */
+    static java.util.Set<String> awayIds() {
+        return current == null ? java.util.Set.of() : java.util.Set.copyOf(current.tuckedAway);
     }
 
     /** Lay the bar out again when the interface mode, or a tucked-away switch, has changed what belongs on it. */
     static void syncInterfaceMode() {
-        if (current != null && !current.overflowOpen && !tuckedAway().equals(current.tuckedAway))
+        if (current != null && !current.overflowOpen
+                && (!current.tuckedAway().equals(current.tuckedAway) || current.silent != org.helioviewer.jhv.gui.InterfaceMode.silent()))
             current.recreate();
     }
 
@@ -409,6 +423,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
     private void layOutTools(Dimension dim) {
         java.util.List<String> ids = order(built.keySet());
         tuckedAway = tuckedAway();
+        silent = org.helioviewer.jhv.gui.InterfaceMode.silent();
         if (!tuckedAway.isEmpty())
             ids = ToolbarOrder.simplified(ids, tuckedAway);
         for (String id : barIds(ids)) {
@@ -424,7 +439,7 @@ public final class ToolBar extends JToolBar implements ViewState.ModeListener {
         parked.clear();
         for (String id : moreIds(ids)) {
             Tool tool = built.get(id);
-            if (tool != null)
+            if (tool != null && !(silent && tuckedAway.contains(id)))
                 parked.add(tool.comp());
         }
     }

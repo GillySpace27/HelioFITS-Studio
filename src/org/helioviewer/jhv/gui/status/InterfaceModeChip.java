@@ -7,12 +7,14 @@ import java.awt.event.MouseEvent;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
 
 import org.helioviewer.jhv.display.interaction.CanvasKeys;
 import org.helioviewer.jhv.gui.InterfaceMode;
 import org.helioviewer.jhv.gui.UIGlobals;
+import org.helioviewer.jhv.gui.component.MenuBar;
 import org.helioviewer.jhv.gui.component.StatusPanel;
 
 /**
@@ -42,19 +44,21 @@ public final class InterfaceModeChip extends StatusPanel.StatusPlugin {
 
     private void update() {
         String label = InterfaceMode.label();
-        if (label.equals(shown))
-            return;
         boolean first = shown.isEmpty();
+        boolean same = label.equals(shown);
         shown = label;
         setText(label);
-        setToolTipText(InterfaceMode.simplified()
+        setToolTipText(InterfaceMode.silent()
+                ? "<html><b>Simplified</b>, quiet: the least-used controls are out of sight. Search Controls finds them, and so does Hidden controls here.<br>Click to change.</html>"
+                : InterfaceMode.simplified()
                 ? "<html><b>Simplified</b>: the least-used controls are tucked away, in each menu's Advanced, the toolbar's More, and the + rows of the panels.<br>Click to change.</html>"
                 : "<html><b>Advanced</b>: every control is on screen.<br>Click to change.</html>");
-        if (!first) // said once on the picture too: the footer is easy to miss in the moment everything moves
+        if (!first && !same) // said once on the picture too: the footer is easy to miss in the moment everything moves
             CanvasKeys.toast(label + " interface");
     }
 
-    static JPopupMenu menu() {
+    /** What a click on the chip lists. */
+    public static JPopupMenu menu() {
         JPopupMenu menu = new JPopupMenu();
         ButtonGroup group = new ButtonGroup();
         for (boolean simplified : new boolean[]{true, false}) {
@@ -64,6 +68,14 @@ public final class InterfaceModeChip extends StatusPanel.StatusPlugin {
             group.add(item);
             menu.add(item);
         }
+        JCheckBoxMenuItem quiet = new JCheckBoxMenuItem("Quiet: leave out the + rows and Advanced menus too", InterfaceMode.quiet());
+        quiet.setEnabled(InterfaceMode.simplified());
+        quiet.addActionListener(e -> InterfaceMode.setQuiet(quiet.isSelected())); // api: quietInterface
+        menu.add(quiet);
+        JMenuItem hidden = new JMenuItem("Hidden controls...");
+        hidden.setToolTipText("What Simplified hides, in the Keybindings Manager: bring one back, or hide more");
+        hidden.addActionListener(e -> MenuBar.openHiddenControls()); // api: hiddenControls
+        menu.add(hidden);
         menu.addSeparator();
         JCheckBoxMenuItem beta = new JCheckBoxMenuItem("Beta features: show unfinished ones too", InterfaceMode.beta());
         beta.addActionListener(e -> InterfaceMode.setBeta(beta.isSelected())); // api: betaFeatures

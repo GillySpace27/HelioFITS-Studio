@@ -52,6 +52,13 @@ public final class MenuBar extends JMenuBar {
         dialog.showDialog();
     }
 
+    /** Open Settings on the Keybindings Manager with only what Simplified hides in it; nothing until the menu bar exists. */
+    public static void openHiddenControls() {
+        SettingsDialog dialog = SETTINGS_DIALOG.get();
+        if (dialog != null)
+            dialog.showHiddenControls();
+    }
+
     private JMenu layersMenu;
 
     public JMenu getLayersMenu() {
@@ -81,8 +88,10 @@ public final class MenuBar extends JMenuBar {
                 // inventory. Rebuilt on each open because both the list and the toggles' states
                 // move underneath it.
                 java.util.Set<String> onBar = ToolBar.shownIds();
+                java.util.Set<String> away = org.helioviewer.jhv.gui.InterfaceMode.silent() ? ToolBar.awayIds() : java.util.Set.of();
                 for (ToolBar.Tool tool : ToolBar.allTools())
-                    toolsMenu.add(toolItem(tool, onBar.contains(tool.id())));
+                    if (!away.contains(tool.id()))
+                        toolsMenu.add(toolItem(tool, onBar.contains(tool.id())));
                 // Nothing else: the managers (Toolbar included) are in the Managers menu and Find
                 // CMEs / Find Comets are in Layers. Settings stays here off macOS, which has no
                 // application menu to hold it.

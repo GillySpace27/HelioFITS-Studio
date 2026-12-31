@@ -135,6 +135,14 @@ public final class InterfaceModeCheck {
                 out.add(indent + "  " + (c instanceof JMenuItem i ? i.getText() : "--"));
     }
 
+    /** The first place two dumps part, for the message. */
+    private static String differ(List<String> a, List<String> b) {
+        for (int i = 0; i < Math.max(a.size(), b.size()); i++)
+            if (i >= a.size() || i >= b.size() || !a.get(i).equals(b.get(i)))
+                return a.subList(Math.max(0, i - 2), Math.min(a.size(), i + 3)) + " and " + b.subList(Math.max(0, i - 2), Math.min(b.size(), i + 3));
+        return "";
+    }
+
     private static JMenu menu(JMenuBar bar, String title) {
         for (int i = 0; i < bar.getMenuCount(); i++)
             if (bar.getMenu(i) instanceof JMenu m && title.equals(m.getText()))
@@ -151,7 +159,8 @@ public final class InterfaceModeCheck {
 
     private static Map<String, String> stored() {
         Map<String, String> out = new TreeMap<>(Settings.own());
-        out.keySet().removeAll(List.of("ui.interfaceMode", "ui.betaFeatures", "ui.simplifiedKeeps"));
+        out.keySet().removeAll(List.of("ui.interfaceMode", "ui.betaFeatures", "ui.simplifiedKeeps", "ui.simplifiedQuiet"));
+        out.entrySet().removeIf(e -> e.getKey().startsWith(InterfaceMode.HIDE_PREFIX) && e.getValue().isEmpty()); // put back
         return out;
     }
 
@@ -254,6 +263,8 @@ public final class InterfaceModeCheck {
         rows();
         inUse(bar, layer);
         beta(bar, layer);
+        chosen(bar);
+        quiet(bar);
 
         Settings.setProperty("ui.betaFeatures", "true"); // as an imported preferences file writes it
         InterfaceMode.settingsReplaced();
@@ -266,7 +277,7 @@ public final class InterfaceModeCheck {
         expect("and More holds what it held", ToolBar.parkedIds().equals(parkedBefore));
         Map<String, String> changed = new TreeMap<>(stored());
         changed.entrySet().removeAll(storedBefore.entrySet());
-        changed.keySet().removeIf(k -> k.startsWith("ui.section.") || k.startsWith("display.")); // the headers clicked and the values set above
+        changed.keySet().removeIf(k -> k.startsWith("ui.section.") || k.startsWith("display.") || k.startsWith("identify.")); // the headers clicked and the values set above
         expect("and no stored layout was rewritten " + changed.keySet(), changed.isEmpty());
         expect("Advanced is one click on the footer and one on its name", new org.helioviewer.jhv.gui.status.InterfaceModeChip().getName().equals("interfaceMode")
                 && all(MainFrame.get().getContentPane()).stream().anyMatch(c -> "interfaceMode".equals(c.getName())));
@@ -274,6 +285,193 @@ public final class InterfaceModeCheck {
             expect(id + " is a command, in the menu its description names", ActionCatalog.get(id) != null
                     && item(menu(bar, ActionCatalog.get(id).menuPath().split("/")[0]), id) instanceof JCheckBoxMenuItem);
         toolInUse();
+    }
+
+    // ---- the person's own choice of what is hidden (Settings > Keybindings, Hide in Simplified) ----
+
+    private static JMenu advanced(JMenuBar bar, String menu) {
+        return item(menu(bar, menu), "Advanced") instanceof JMenu a ? a : new JMenu();
+    }
+
+    private static javax.swing.JTable table(org.helioviewer.jhv.gui.dialog.KeybindingsPanel panel) {
+        return (javax.swing.JTable) all(panel).stream().filter(javax.swing.JTable.class::isInstance).findFirst().orElseThrow();
+    }
+
+    private static int row(javax.swing.JTable table, String title) {
+        for (int r = 0; r < table.getRowCount(); r++)
+            if (title.equals(table.getValueAt(r, 0)))
+                return r;
+        return -1;
+    }
+
+    private static String title(String id) {
+        return ControlRegistry.get(id).title();
+    }
+
+    private static void chosen(JMenuBar bar) {
+        List<String> before = dump(bar);
+        List<String> parked = ToolBar.parkedIds();
+        org.helioviewer.jhv.gui.dialog.KeybindingsPanel panel = new org.helioviewer.jhv.gui.dialog.KeybindingsPanel();
+        javax.swing.JTable table = table(panel);
+        int hide = table.getColumnCount() - 1;
+        int save = row(table, title("saveSession"));
+        expect("the Keybindings Manager has a Hide column", "Hide in Simplified".equals(table.getColumnName(hide)));
+        expect("which shows what the program hides", Boolean.TRUE.equals(table.getValueAt(row(table, title("study")), hide)) && Boolean.FALSE.equals(table.getValueAt(save, hide)));
+
+        table.setValueAt(true, save, hide);
+        expect("a tick moves an everyday item to its menu's Advanced", item(menu(bar, "File"), "saveSession") == null && item(advanced(bar, "File"), "saveSession") != null
+                && "hide".equals(Settings.getProperty("hide.saveSession")));
+        table.setValueAt(false, save, hide);
+        expect("unticked, it is back in its place and nothing is stored", dump(bar).equals(before) && Settings.getProperty("hide.saveSession").isEmpty());
+
+        table.setValueAt(false, row(table, title("study")), hide);
+        expect("a shipped one can be brought back too", item(menu(bar, "Managers"), "study") != null && "show".equals(Settings.getProperty("hide.study")));
+        InterfaceMode.resetTucked("study");
+        expect("and Reset hides it again", dump(bar).equals(before));
+
+        InterfaceMode.setTucked("present", true);
+        expect("one tick hides a command's menu item and its toolbar button", item(menu(bar, "View"), "present") == null && ToolBar.parkedIds().contains("present"));
+        InterfaceMode.setTucked("toggleMultiview", true);
+        expect("also where the button has a name of its own", ToolBar.parkedIds().contains("multiview"));
+        org.helioviewer.jhv.app.state.ViewState.setMultiview(true);
+        tick();
+        expect("a switch the person hid comes back when it is no longer as they left it", !ToolBar.parkedIds().contains("multiview"));
+        org.helioviewer.jhv.app.state.ViewState.setMultiview(false);
+        tick();
+        expect("and goes when it is", ToolBar.parkedIds().contains("multiview"));
+        InterfaceMode.resetTucked("toggleMultiview");
+        org.helioviewer.jhv.app.state.ViewState.setMultiview(true);
+        InterfaceMode.setTucked("toggleMultiview", true);
+        expect("one hidden while it is on stays hidden while it is on", ToolBar.parkedIds().contains("multiview"));
+        org.helioviewer.jhv.app.state.ViewState.setMultiview(false);
+        tick();
+        expect("and comes back when it goes off", !ToolBar.parkedIds().contains("multiview"));
+        boolean under = ActionCatalog.state("identifyUnderCursor");
+        InterfaceMode.setTucked("identifyUnderCursor", true);
+        expect("a ticked item hides as it stands", item(menu(bar, "View"), "identifyUnderCursor") == null);
+        ActionCatalog.get("identifyUnderCursor").action().actionPerformed(new java.awt.event.ActionEvent(panel, 0, ""));
+        tick();
+        expect("and comes back when something changes it", ActionCatalog.state("identifyUnderCursor") != under && item(menu(bar, "View"), "identifyUnderCursor") != null);
+        ActionCatalog.get("identifyUnderCursor").action().actionPerformed(new java.awt.event.ActionEvent(panel, 0, ""));
+
+        for (String id : List.of("simplifiedInterface", "betaFeatures", "quietInterface", "hiddenControls", "keybindingsManager", "searchControls"))
+            expect(id + " cannot be hidden: it is a way back", InterfaceMode.setTucked(id, true) != null && !InterfaceMode.tucks(id) && !table.isCellEditable(row(table, title(id)), hide));
+        Settings.setProperty("hide.keybindingsManager", "hide"); // a settings file from somewhere else
+        Settings.setProperty("hide.noSuchCommand", "hide");
+        Settings.setProperty("hide.openSession", "a value of a later version");
+        InterfaceMode.settingsReplaced();
+        expect("not from a settings file either, and what it cannot read is left out", item(menu(bar, "Managers"), "keybindingsManager") != null && item(menu(bar, "File"), "openSession") != null);
+        expect("a command that is not there is refused", InterfaceMode.setTucked("noSuchCommand", true) != null);
+        expect("one with no item or button of its own has no box", !table.isCellEditable(row(table, title("foldLeftPanel1")), hide) && table.isCellEditable(save, hide));
+        for (String id : List.of("hide.keybindingsManager", "hide.noSuchCommand", "hide.openSession"))
+            Settings.setProperty(id, "");
+
+        InterfaceMode.resetAllTucked();
+        expect("Reset All puts menus and toolbar back as the program came", dump(bar).equals(before) && ToolBar.parkedIds().equals(parked));
+        expect("Global Preferences carries the choices", org.helioviewer.jhv.app.GlobalPreferences.classify("hide.study", "show") == org.helioviewer.jhv.app.GlobalPreferences.Kind.SETTING);
+
+        Dispatch.Result r = Dispatch.invoke("simplifiedSet", new JSONObject().put("hide", new JSONArray().put("saveSession")).put("show", new JSONArray().put("study")));
+        List<Object> hidden = r.value() == null ? List.of() : r.value().getJSONArray("hidden").toList();
+        expect("simplifiedSet does what the column does", r.ok() && hidden.contains("saveSession") && !hidden.contains("study") && item(menu(bar, "File"), "saveSession") == null);
+        expect("and refuses what the column has no box for, changing nothing", !Dispatch.invoke("simplifiedSet", new JSONObject().put("reset", new JSONArray().put("study")).put("hide", new JSONArray().put("searchControls"))).ok()
+                && InterfaceMode.isChosen("study"));
+        InterfaceMode.resetAllTucked();
+    }
+
+    // The quiet setting: no row, menu or button leads to what is hidden, and everything still has a way back
+    private static void quiet(JMenuBar bar) {
+        List<String> before = dump(bar);
+        List<String> parked = ToolBar.parkedIds();
+        Set<String> away = ToolBar.awayIds();
+        expect("toolbar buttons are hidden to begin with", !away.isEmpty() && parked.containsAll(away.stream().filter(id -> ToolBar.shownIds().contains(id)).toList()));
+        InterfaceMode.setQuiet(true);
+        List<String> now = dump(bar);
+        expect("quiet: no Advanced submenu", now.stream().noneMatch(s -> s.strip().equals("Advanced")));
+        List<String> untidy = new ArrayList<>();
+        for (int i = 0; i < bar.getMenuCount(); i++) {
+            Component[] items = bar.getMenu(i) == null ? new Component[0] : bar.getMenu(i).getMenuComponents();
+            for (int k = 0; k < items.length; k++)
+                if (items[k] instanceof javax.swing.JSeparator && (k == 0 || k == items.length - 1 || items[k - 1] instanceof javax.swing.JSeparator))
+                    untidy.add(bar.getMenu(i).getText());
+        }
+        expect("quiet: no rule left at an end or beside another " + untidy, untidy.isEmpty());
+        expect("quiet: no + row in a panel or a sidebar", MoreSettings.groups().stream().filter(g -> g.id() != null).noneMatch(g -> g.row().isVisible()) && footers().stream().noneMatch(Component::isVisible));
+        expect("quiet: none of them in More", ToolBar.parkedIds().stream().noneMatch(away::contains) && !away.isEmpty());
+        JMenu tools = menu(bar, "Tools");
+        tools.setSelected(true); // opens it as far as its listener is concerned
+        for (javax.swing.event.MenuListener l : tools.getMenuListeners())
+            l.menuSelected(new javax.swing.event.MenuEvent(tools));
+        expect("quiet: nor in Tools, which still has the others", item(tools, "Grid") == null && item(tools, "Projection") != null);
+        tools.setSelected(false);
+        tools.removeAll(); // as it was before anybody opened it
+
+        // Shortcuts: no menu holds these now, so CommandKeys has to
+        int tried = 0;
+        List<String> dead = new ArrayList<>();
+        for (ActionCatalog.Entry e : ActionCatalog.all()) {
+            javax.swing.KeyStroke ks = org.helioviewer.jhv.gui.registry.KeyBindings.current(e.id());
+            if (ks == null || !InterfaceMode.tucksItem(e.id()))
+                continue;
+            tried++;
+            if (CommandKeys.commandFor(press(bar, ks)) != e.action())
+                dead.add(e.id());
+        }
+        expect("quiet: the shortcuts of all " + tried + " hidden commands that have one still run them " + dead, tried > 0 && dead.isEmpty());
+        InterfaceMode.setTucked("paste", true);
+        InterfaceMode.setTucked("copyFrame", true);
+        javax.swing.KeyStroke paste = org.helioviewer.jhv.gui.registry.KeyBindings.current("paste");
+        expect("quiet: but a key the text field with the keyboard uses itself stays its own", paste != null
+                && CommandKeys.commandFor(press(bar, paste)) == ActionCatalog.get("paste").action() && CommandKeys.commandFor(press(new javax.swing.JTextField(), paste)) == null);
+
+        for (String id : List.of("undo", "redo", "clearAnnotations"))
+            InterfaceMode.setTucked(id, true);
+        expect("quiet: a menu with nothing left in it goes", !menu(bar, "Edit").isVisible());
+        InterfaceMode.resetAllTucked();
+        expect("and comes back with its items " + differ(now, dump(bar)), menu(bar, "Edit").isVisible() && dump(bar).equals(now));
+
+        // The ways back
+        List<String> footer = java.util.Arrays.stream(org.helioviewer.jhv.gui.status.InterfaceModeChip.menu().getComponents())
+                .filter(JMenuItem.class::isInstance).map(c -> ((JMenuItem) c).getText()).toList();
+        expect("the footer lists Hidden controls and the quiet switch " + footer, footer.contains("Hidden controls...") && footer.stream().anyMatch(s -> s.startsWith("Quiet")));
+        org.helioviewer.jhv.gui.dialog.SettingsDialog settings = new org.helioviewer.jhv.gui.dialog.SettingsDialog();
+        settings.selectTab("Keybindings");
+        javax.swing.JTabbedPane tabs = (javax.swing.JTabbedPane) all(settings.getContentPane()).stream().filter(javax.swing.JTabbedPane.class::isInstance).findFirst().orElse(null);
+        expect("Settings opens on the Keybindings tab the first time too", tabs != null && "Keybindings".equals(tabs.getTitleAt(tabs.getSelectedIndex())));
+        org.helioviewer.jhv.gui.dialog.KeybindingsPanel panel = new org.helioviewer.jhv.gui.dialog.KeybindingsPanel();
+        javax.swing.JTable table = table(panel);
+        AbstractButton only = (AbstractButton) all(panel).stream().filter(c -> c instanceof AbstractButton b && "Only hidden".equals(b.getText())).findFirst().orElseThrow();
+        only.doClick(0);
+        List<String> lost = new ArrayList<>();
+        int listed = 0;
+        for (ActionCatalog.Entry e : ActionCatalog.all())
+            if (InterfaceMode.tucks(e.id())) {
+                listed++;
+                int r = row(table, title(e.id()));
+                if (r < 0 || !table.isCellEditable(r, table.getColumnCount() - 1))
+                    lost.add(e.id());
+            }
+        expect("Only hidden lists every hidden command, with its box, and nothing else (" + listed + ") " + lost, lost.isEmpty() && table.getRowCount() == listed);
+        table.setValueAt(false, row(table, title("activityWindow")), table.getColumnCount() - 1);
+        expect("unticked there, it is back in its menu", item(menu(bar, "Managers"), "activityWindow") != null);
+        InterfaceMode.resetAllTucked();
+        expect("a tour or a search that points at a hidden button brings it to the bar", MoreSettings.bringOut(MainFrame.get(), "grid") && !ToolBar.awayIds().contains("grid"));
+
+        boolean dither = Display.isDitherEnabled();
+        Dispatch.Result r = Dispatch.invoke("displaySet", new JSONObject().put("dither", !dither));
+        expect("the API sets a View switch wherever it is hidden " + (r.ok() ? "" : r.message()), r.ok() && Display.isDitherEnabled() != dither);
+        tick();
+        expect("which then shows, as anything in use does", item(menu(bar, "View"), "Dither Colour Banding") != null);
+        Dispatch.invoke("displaySet", new JSONObject().put("dither", dither));
+
+        InterfaceMode.setQuiet(false);
+        InterfaceMode.setSimplified(false); // so that what was brought out goes
+        InterfaceMode.setSimplified(true);
+        expect("quiet off: the menus, More and the rows are as they were " + differ(before, dump(bar)), dump(bar).equals(before) && ToolBar.parkedIds().equals(parked) && footers().stream().allMatch(Component::isVisible));
+        expect("and the API reaches a View switch in Advanced too", Dispatch.invoke("displaySet", new JSONObject().put("dither", dither)).ok());
+    }
+
+    private static java.awt.event.KeyEvent press(Component on, javax.swing.KeyStroke ks) {
+        return new java.awt.event.KeyEvent(on, java.awt.event.KeyEvent.KEY_PRESSED, 0, ks.getModifiers(), ks.getKeyCode(), java.awt.event.KeyEvent.CHAR_UNDEFINED);
     }
 
     // Somebody who has Track on the bar: gone while it is off, back while it is on. Last, because it writes an order.

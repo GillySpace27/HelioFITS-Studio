@@ -322,6 +322,14 @@ public final class ActionCatalog {
                 "Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen");
         put("betaFeatures", new ModeSwitch("Show Beta Features", InterfaceMode::beta, InterfaceMode::setBeta), "Help/Show Beta Features",
                 "Show unfinished features, marked (beta), and a Beta menu before Help that lists them");
+        put("quietInterface", new ModeSwitch("Quiet Simplified Interface", InterfaceMode::quiet, InterfaceMode::setQuiet), "",
+                "In Simplified, also leave out the ways to what is tucked away: the + rows, the Advanced menus and the buttons in More. The footer, Search Controls and the Keybindings Manager still reach everything");
+        put("hiddenControls", new AbstractAction("Hidden Controls...") {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                org.helioviewer.jhv.gui.component.MenuBar.openHiddenControls();
+            }
+        }, "", "What the Simplified interface hides, in the Keybindings Manager, to bring back or hide more");
         // The window's layout and the interface scale: Cmd+[ Cmd+] Cmd+\, Cmd+Shift+= - 0 (LayoutKeys)
         org.helioviewer.jhv.gui.component.LayoutKeys.register(ActionCatalog::put);
         // Default keys for commands whose actions are built without one (Gilly, 2026-11-11), before the person's own
@@ -364,6 +372,25 @@ public final class ActionCatalog {
             // A menu check box has already changed its own state; anything else (search, a command) toggles
             set.accept(e.getSource() instanceof javax.swing.AbstractButton b ? b.isSelected() : !get.getAsBoolean());
         }
+    }
+
+    /** Switches whose Action does not carry their state. */
+    private static final Map<String, java.util.function.BooleanSupplier> STATES = Map.of(
+            "toggleTracking", org.helioviewer.jhv.app.state.ViewState::isTracking,
+            "toggleDiffRotation", org.helioviewer.jhv.app.state.ViewState::isDifferentialRotation,
+            "toggleCorona", org.helioviewer.jhv.app.state.ViewState::isShowCorona,
+            "toggleMultiview", org.helioviewer.jhv.app.state.ViewState::isMultiview,
+            "separateMultiviewZoom", () -> org.helioviewer.jhv.display.Display.separateViewportZoom,
+            "fitNewMultiviewLayers", org.helioviewer.jhv.app.DisplaySettings::getFitNewMultiviewLayers);
+
+    /** Whether the switch {@code id} is on now, or null for a command that is not a switch. */
+    @Nullable
+    public static Boolean state(String id) {
+        java.util.function.BooleanSupplier s = STATES.get(id);
+        if (s != null)
+            return s.getAsBoolean();
+        Entry e = get(id);
+        return e != null && e.action().getValue(Action.SELECTED_KEY) instanceof Boolean b ? b : null;
     }
 
     private static void defaultKey(String id, int key, int modifiers) {
