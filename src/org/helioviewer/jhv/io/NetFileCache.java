@@ -83,6 +83,8 @@ public class NetFileCache {
         // One store per computer (OneStore): a file an older install downloaded into its own cache is copied from there.
         Path old = OneStore.cached(cacheNames(uri));
         if (old != null) {
+            if (!OneStore.roomFor(old))
+                return new DataUri(uri, old.toUri(), old.toFile()); // a drive nearly full: no second copy, read it where it is
             try {
                 OneStore.copy(old, cached.toPath(), "dl", false); // "dl": swept above when a copy was cut off
                 File stored = LibraryStore.adopt(uri, cached);

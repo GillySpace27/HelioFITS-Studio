@@ -113,9 +113,11 @@ def main():
         if subprocess.run([str(py), "-s", "-m", "pip", "install", "--quiet", "--no-cache-dir", "--no-compile",
                            "--disable-pip-version-check", f"{src}[archives,mcp]"]).returncode:
             die("installing HelioFITS Core failed")
-        # The trim the Mac bundle gets too (pyHelioFITS app/tools/trim_python.py, from #43 on): test
+        # The trim the Mac bundle gets too (pyHelioFITS tools/trim_python.py; app/tools/ from #43 to 597841c): test
         # suites, pip, IDLE, headers. Older pins have no script and ship untrimmed.
-        trim = Path(src) / "app" / "tools" / "trim_python.py"
+        trim = Path(src) / "tools" / "trim_python.py"
+        if not trim.is_file():
+            trim = Path(src) / "app" / "tools" / "trim_python.py"
         if trim.is_file() and subprocess.run([sys.executable, str(trim), str(out)]).returncode:
             die("trimming the bundled Python failed")
 

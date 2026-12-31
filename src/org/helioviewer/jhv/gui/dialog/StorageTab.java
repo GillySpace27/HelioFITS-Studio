@@ -69,7 +69,7 @@ final class StorageTab extends JPanel {
         javax.swing.JCheckBox on = new javax.swing.JCheckBox("Include other installs' sessions and older downloads (read-only)",
                 !"false".equalsIgnoreCase(org.helioviewer.jhv.app.Settings.getProperty(org.helioviewer.jhv.io.Siblings.ENABLED_KEY)));
         JLabel found = new JLabel();
-        Runnable show = () -> found.setText(org.helioviewer.jhv.io.Siblings.homes().stream()
+        Runnable show = () -> found.setText(org.helioviewer.jhv.io.Siblings.listed().stream()
                 .map(org.helioviewer.jhv.io.Siblings::name).collect(java.util.stream.Collectors.joining(", ")));
         on.addActionListener(e -> {
             org.helioviewer.jhv.app.Settings.setProperty(org.helioviewer.jhv.io.Siblings.ENABLED_KEY, String.valueOf(on.isSelected()));

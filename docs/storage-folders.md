@@ -4,7 +4,7 @@ Three folders can be large: the exports (`~/HFStudio/Exports`, movies, screensho
 folders and their `.hfrec` records), the persistent download cache (`~/HFStudio/FileCache`) and the
 Helioviewer frames (`~/HFStudio/JPEG2000`, below). There is one of each on a computer, whatever Studio
 writes to it ("One data folder per computer", below).
-Settings, sessions and the log always stay in the install's own home (`~/HFStudio` for a release).
+Settings, sessions and the log are one set per install, inside the same `~/HFStudio` ("Settings and sessions", below).
 
 Settings > Storage chooses another place for any of them, for every Studio on the computer. The choice is kept in
 `~/HFStudio/storage.properties` (keys `exports`, `filecache` and `jpeg2000`), a file of its own because the
@@ -31,12 +31,37 @@ following it, alone, until the folder is changed or reset in its Settings.
 
 Every Studio on a computer (release, development, debug, whatever version or branch) keeps what it downloads and what it
 exports in one place, `Directories.dataHome()` (Gilly, 2026-12-25; issue 451): `~/HFStudio`, also when
-`HFS_HOME` gives the install another home. `HFS_DATA` (or `-Dhfs.data`) names another folder, for a run that must not
+`HFS_HOME` names another install. `HFS_DATA` (or `-Dhfs.data`) names another folder, for a run that must not
 touch the real one.
 
 | Shared | One per install |
 |---|---|
 | `Exports` (with the `.hfrec` records), `FileCache`, `JPEG2000`, `Models`, `Catalogs`, `storage.properties` | Settings, `States` and their Recovery snapshots, Templates, Studies, Timelines, kernels, Backups, Logs, the list of imported models |
+
+### Settings and sessions
+
+Each install has its own, but all of them are inside the one data folder (Gilly, 2026-12-30), never in a temporary
+or other folder on the disk (`InstallHome`):
+
+```
+~/HFStudio/Settings, States, Templates, ...         the released Studio, as always
+~/HFStudio/Installs/debug/Settings, States, ...     release/debug-build.sh
+~/HFStudio/Installs/dev-<branch>/...                extra/dev-run.sh
+```
+
+`HFS_HOME` (or `-Dhfs.home`) names the install. A folder inside the data folder is used as it is. Any other folder only
+gives its name, so `HFS_HOME=~/HFStudio-debug` means `Installs/debug`, and a folder somewhere else gets `Installs/<name>-<a few
+digits of its path>`. The one exception is a run that also sets `HFS_DATA`, which keeps wholly to the folders it is given (a
+test, the smoke launch of a build).
+
+What an install had in its earlier folder (`~/HFStudio-debug`) is copied at its first launch: settings, sessions and their
+Recovery snapshots, templates, studies, timelines, kernels, reports not sent yet and the list of imported models. The
+settings that point to one of those files (the open session, recent ones, the sessions folder) point to the copy. The
+originals stay as they were; logs and backups are not copied. When a file cannot be copied (a full disk), Studio goes on with
+the earlier folder and tries again at the next launch. `brought-from.txt` in the new folder says where the files came
+from, and that it is done. Check: `extra/test/InstallHomeCheck.java`.
+
+### What is shared
 
 The left column holds only things every version reads the same way and that are added to, never rewritten. The right
 column is not shared on purpose: a session or setting written by a newer build may not be readable by an older one
@@ -47,7 +72,8 @@ originals are never changed, moved or deleted; a copy is compared with its origi
 name; and nothing already in the shared folder is replaced.
 
 - **Downloads, catalogues:** one file at a time, when Studio asks for one that is not in the shared folder and an older cache on
-  the computer has it (this install's own, or another's). A cache nobody uses again takes no space. The Cache
+  the computer has it (this install's own, or another's). A cache nobody uses again takes no space, and with
+  less than 2 GB left a file is read where it is instead of copied. The Cache
   Manager's list shows the shared cache only, so an older one's files appear there as they are used. 3D models are read
   where they are.
 - **Exports:** once, in the background at launch, into a folder named after the install (`Exports/From HFStudio-debug`),
@@ -64,7 +90,7 @@ name; and nothing already in the shared folder is replaced.
 
 ## The Cache Manager app
 
-Studio does not use the separate HelioFITS Cache Manager app any more (issue 451). What it did is in Studio: New Image
+It is retired (Gilly, 2026-12-30). Studio does not use the separate HelioFITS Cache Manager app any more (issue 451). What it did is in Studio: New Image
 Layer finds and downloads, and the Cache Manager window shows, verifies, imports and deletes. Every Studio package
 carries its own HelioFITS Core. The library the app made is the same library and is used as it is. A
 build from source, which carries no core, takes in this order: `HFCORE_CORE`, the core in the installed Studio
@@ -144,7 +170,7 @@ development and debug builds, whatever home each has (Gilly, 2026-12-25). `JPIPS
 
 Each install keeps its own home (see `Directories.HOME`), but the FITS library is shared, so only the
 index of what was moved into it differs. `io/Siblings` reads, never writes, the other installs found at
-`~/HFStudio*`, `~/hfs-rc/*`, the shared data folder and the folders listed in `siblings.paths`: the older ones' own
+`~/HFStudio/Installs/*`, `~/HFStudio*`, `~/hfs-rc/*`, the shared data folder and the folders listed in `siblings.paths`: the older ones' own
 `FileCache` with its `library-moves.tsv`
 (so a download another build has, or moved into the same library, is found, not fetched again), their
 `recentSessions` and `States/` (File > Open Recent > From Other Installs; opened with no save target).

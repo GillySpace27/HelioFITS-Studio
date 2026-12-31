@@ -73,6 +73,7 @@ public final class OneStoreCheck {
         write(own.resolve("Catalogs/stars.csv"), "stars");
         write(own.resolve("Catalogs/Comets/c.json"), "{}");
         Map<String, String> before = contents(own), beforeOlder = contents(older);
+        Path home = data.resolve("Installs/debug"); // where its settings and sessions are now (InstallHomeCheck)
 
         Directories.createPersistentDirs();
         Directories.createCacheDirs();
@@ -81,7 +82,7 @@ public final class OneStoreCheck {
                 {Directories.JPEG2000, "JPEG2000"}, {Directories.MODELS, "Models"}, {Directories.CATALOGS, "Catalogs"}})
             expect(d[0] + " is in the shared folder", ((Directories) d[0]).getPath().equals(data + sep + d[1] + sep));
         for (Directories d : new Directories[]{Directories.SETTINGS, Directories.STATES, Directories.TEMPLATES, Directories.LOGS})
-            expect(d + " stays in this install's own home", Path.of(d.getPath()).startsWith(own));
+            expect(d + " is in this install's own folder, inside the data folder", Path.of(d.getPath()).startsWith(home));
 
         // Downloads: what any install has is not fetched again (these addresses do not exist).
         expect("a download an older build has is found where it is", NetFileCache.cachedFile(inOlder).toPath().startsWith(older));
@@ -123,44 +124,44 @@ public final class OneStoreCheck {
         expect("one that is there already is not replaced", Files.readString(OneStore.catalog("names.txt")).equals("shared"));
         Files.delete(own.resolve("Catalogs/names.txt"));
 
-        exports(own, data);
-        expect("nothing in this install's old folders changed", sameApartFrom(before, contents(own)));
+        exports(own, home, data);
+        expect("nothing in this install's old folder changed", before.equals(contents(own)));
         expect("nor in the older build's", beforeOlder.equals(contents(older)));
 
-        choices(own, data);
-        cap(own, data, older);
+        choices(home, data);
+        cap(data, older);
         legacy(user);
 
         System.out.println(failures == 0 ? "OneStoreCheck: all passed" : "OneStoreCheck: " + failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }
 
-    private static void exports(Path own, Path data) throws IOException {
+    private static void exports(Path own, Path home, Path data) throws IOException {
         Path from = own.resolve("Exports"), exports = data.resolve("Exports"), to = exports.resolve("From HFStudio-debug");
         boolean threw = false;
         try {
-            OneStore.bringExports(from, own, exports, Long.MAX_VALUE / 2);
+            OneStore.bringExports(from, home, exports, Long.MAX_VALUE / 2);
         } catch (IOException e) {
             threw = e.getMessage().contains("not enough room");
         }
         expect("with too little room nothing is copied, and it says so", threw && !Files.exists(to));
         threw = false;
         try {
-            OneStore.bringExports(from, own, data.resolve("not-connected"), 0);
+            OneStore.bringExports(from, home, data.resolve("not-connected"), 0);
         } catch (IOException e) {
             threw = true;
         }
         expect("a folder that is not there is not made", threw && !Files.exists(data.resolve("not-connected")));
 
         // A run that was killed: one file written down, one copied but not written down, one half copied.
-        write(own.resolve(OneStore.BROUGHT), "folder\tFrom HFStudio-debug\nfile\tpython-1/x.fits\nfile\tpyth");
+        write(home.resolve(OneStore.BROUGHT), "folder\tFrom HFStudio-debug\nfile\tpython-1/x.fits\nfile\tpyth");
         write(to.resolve("python-1/x.fits"), "fits");
         write(to.resolve("movie.mp4.hfrec"), "{\"of\":\"movie.mp4\"}");
         write(to.resolve("hfs-copy-123.tmp"), "ha");
-        try (FileChannel c = FileChannel.open(own.resolve(OneStore.BROUGHT), StandardOpenOption.WRITE); FileLock held = c.lock()) {
-            expect("two at once: the second leaves it to the first", held.isValid() && OneStore.bringExports(from, own, exports, 0) == null);
+        try (FileChannel c = FileChannel.open(home.resolve(OneStore.BROUGHT), StandardOpenOption.WRITE); FileLock held = c.lock()) {
+            expect("two at once: the second leaves it to the first", held.isValid() && OneStore.bringExports(from, home, exports, 0) == null);
         }
-        OneStore.Brought b = OneStore.bringExports(from, own, exports, 0);
+        OneStore.Brought b = OneStore.bringExports(from, home, exports, 0);
         expect("it goes on where it stopped, got " + b, b != null && b.copied() == 2 && b.failed() == 0 && b.left() == 0);
         expect("each export is beside its record, in a folder named after the install", Files.readString(to.resolve("movie.mp4")).equals("the debug one")
                 && Files.exists(to.resolve("movie.mp4.hfrec")) && Files.exists(to.resolve("python-1/hfrecord.json")));
@@ -169,14 +170,14 @@ public final class OneStoreCheck {
         expect("no unfinished copy is left, and a download in flight is not an export", names(to).equals(List.of("movie.mp4", "movie.mp4.hfrec", "python-1")));
 
         Files.delete(to.resolve("movie.mp4"));
-        b = OneStore.bringExports(from, own, exports, 0);
+        b = OneStore.bringExports(from, home, exports, 0);
         expect("an export deleted from the shared folder stays deleted", b != null && b.copied() == 0 && !Files.exists(to.resolve("movie.mp4")));
         write(from.resolve("later.png"), "later");
         write(to.resolve("later.png"), "another");
-        b = OneStore.bringExports(from, own, exports, 0);
+        b = OneStore.bringExports(from, home, exports, 0);
         expect("a file that has the name already is not replaced", b != null && b.left() == 1 && Files.readString(to.resolve("later.png")).equals("another"));
         Files.delete(from.resolve("later.png"));
-        expect("a folder is never copied into itself", OneStore.bringExports(from, own, from.resolve("python-1"), 0) == null);
+        expect("a folder is never copied into itself", OneStore.bringExports(from, home, from.resolve("python-1"), 0) == null);
     }
 
     private static void choices(Path own, Path data) throws IOException {
@@ -201,7 +202,7 @@ public final class OneStoreCheck {
         Files.delete(own.resolve("storage.properties"));
     }
 
-    private static void cap(Path own, Path data, Path older) throws IOException {
+    private static void cap(Path data, Path older) throws IOException {
         Settings.setProperty(CacheCap.KEY, "0.000001");
         expect("a cap in this install's own settings does not empty the shared cache", CacheCap.capBytes() == 0);
         URI used = URI.create("https://x.example/used.txt");
@@ -226,7 +227,7 @@ public final class OneStoreCheck {
     private static void legacy(Path user) throws Exception {
         Path home = Files.createTempDirectory("hfs-onestore-legacy").toRealPath();
         write(home.resolve("JHelioviewer-SWHV/Settings/user.properties"), "a=b\n");
-        for (String shared : new String[]{"JPEG2000", "Exports", "FileCache", "Models", "Catalogs"})
+        for (String shared : new String[]{"JPEG2000", "Exports", "FileCache", "Models", "Catalogs", "Installs/debug/Settings"})
             Files.createDirectories(home.resolve("HFStudio").resolve(shared));
         write(home.resolve("HFStudio/storage.properties"), "");
         other(home);
@@ -279,16 +280,6 @@ public final class OneStoreCheck {
                 out.put(dir.relativize(p).toString(), Files.getLastModifiedTime(p) + " " + Files.readString(p, StandardCharsets.ISO_8859_1));
         }
         return out;
-    }
-
-    /** Whether everything that was in the old data folders is there unchanged. */
-    private static boolean sameApartFrom(Map<String, String> before, Map<String, String> after) {
-        for (Map.Entry<String, String> e : before.entrySet())
-            if (!e.getKey().startsWith("Settings") && !e.getValue().equals(after.get(e.getKey()))) {
-                System.out.println("       changed: " + e.getKey());
-                return false;
-            }
-        return true;
     }
 
     private OneStoreCheck() {}

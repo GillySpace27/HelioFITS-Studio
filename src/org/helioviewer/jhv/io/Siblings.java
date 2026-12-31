@@ -29,7 +29,8 @@ import org.helioviewer.jhv.app.Settings;
  * {@code States} folder. {@link #importState} and {@link LibraryStore#importMoves} copy the other
  * way, into this install, and never overwrite.
  *
- * <p>Found by looking: {@code ~/HFStudio*}, and each folder under {@code ~/hfs-rc}, that has a
+ * <p>Found by looking: each folder in {@code Installs} of the data folder ({@link InstallHome}), {@code ~/HFStudio*} and each
+ * folder under {@code ~/hfs-rc}, where earlier builds had theirs, that has a
  * {@code Settings/user.properties}; plus {@value #PATHS_KEY} (one folder per line) for anywhere
  * else. {@value #ENABLED_KEY}=false turns all of it off.
  */
@@ -50,6 +51,7 @@ public final class Siblings {
     static List<Path> all() {
         Path userHome = Path.of(System.getProperty("user.home"));
         Set<Path> found = new LinkedHashSet<>();
+        scan(installs(), found, false);
         scan(userHome, found, true);
         scan(userHome.resolve("hfs-rc"), found, false);
         found.add(Path.of(Directories.dataHome())); // the regular install, for a build run with another user.home
@@ -87,6 +89,23 @@ public final class Siblings {
         }
     }
 
+    private static Path installs() {
+        return Path.of(Directories.dataHome(), InstallHome.INSTALLS);
+    }
+
+    /** The other installs for the menus: without the former folder of one that has its files in the data folder now, or each session would show twice. */
+    public static List<Path> listed() {
+        List<Path> out = new ArrayList<>(homes());
+        Set<Path> installs = new LinkedHashSet<>();
+        scan(installs(), installs, false);
+        for (Path p : installs) {
+            Path from = InstallHome.broughtFrom(p);
+            if (from != null)
+                out.remove(real(from));
+        }
+        return out;
+    }
+
     /** The name the menus show for an install: its folder name. */
     public static String name(Path home) {
         return home.getFileName().toString();
@@ -96,7 +115,7 @@ public final class Siblings {
     public static List<Entry> recents() {
         List<Entry> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        for (Path home : homes()) {
+        for (Path home : listed()) {
             try {
                 for (File f : recents(home))
                     if (seen.add(f.getAbsolutePath()))
@@ -145,7 +164,7 @@ public final class Siblings {
     /** Their States folders' sessions (not the autosaves under Recovery), newest first. */
     public static List<Entry> states() {
         List<Entry> out = new ArrayList<>();
-        for (Path home : homes()) {
+        for (Path home : listed()) {
             File[] files = home.resolve("States").toFile().listFiles(f -> f.isFile() && f.getName().endsWith(".jhv"));
             if (files != null)
                 for (File f : files)

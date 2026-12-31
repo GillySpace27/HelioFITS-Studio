@@ -2,7 +2,9 @@
 # A new target (Peek, pyHelioFITS) is one file like this: set the four variables, define target_build.
 TARGET_REPO=GillySpace27/HelioFITS-Studio
 TARGET_NAME="HelioFITS Studio"
-TARGET_DATA="${HFS_DEBUG_HOME:-$HOME/HFStudio-debug}"   # survives rebuilds; the app bundle does not
+# Settings and sessions, in the one data folder (docs/storage-folders.md); survives rebuilds, the app bundle does not.
+# Studio copies what an earlier debug build had in ~/HFStudio-debug at its first launch here.
+TARGET_DATA="$HOME/HFStudio/Installs/${HFS_DEBUG_NAME:-debug}"
 TARGET_ENV="HFS_HOME=$TARGET_DATA"                      # Directories.homeOverride reads this
 TARGET_READY='ls "$TARGET_DATA"/Logs/*.log'   # evidence the app came up against its data folder
 

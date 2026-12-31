@@ -238,16 +238,17 @@ Run the jar you just built, with a throwaway home, so nothing touches Gilly's `~
 
 ```sh
 ant jar
-extra/dev-run.sh            # or DEV_HOME=/tmp/somehome extra/dev-run.sh to reuse a home
+extra/dev-run.sh            # settings and sessions in ~/HFStudio/Installs/dev-<branch>
 ```
 
-`extra/dev-run.sh` gives the build a `mktemp -d` home but still points it at Gilly's HelioFITS Core
-library (`HFCORE_HOME`) and the data folder every Studio shares (`HFS_DATA`: downloads, Helioviewer frames, exports;
-`docs/storage-folders.md`), so a
-test build sees the FITS already fetched (Gilly, 2026-12-05), and what it exports lands in `~/HFStudio/Exports`. A bare
-`JAVA_TOOL_OPTIONS="-Duser.home=$(mktemp -d)" ./run.sh` sees none of them. `HFS_HOME` alone moves only the
-install's own home: exports and downloads still go to `~/HFStudio`, so set `HFS_DATA` too for a run that
-must leave the real folder alone.
+`extra/dev-run.sh` gives the branch settings and sessions of its own inside the one data folder, `~/HFStudio`, not in a
+temporary folder (Gilly, 2026-12-30), and shares the rest with every other Studio (HelioFITS Core's library, downloads,
+Helioviewer frames, exports; `docs/storage-folders.md`), so a
+test build sees the FITS already fetched (Gilly, 2026-12-05), and what it exports lands in `~/HFStudio/Exports`.
+`DEV_NAME=x` gives another folder, for a clean start. A bare
+`JAVA_TOOL_OPTIONS="-Duser.home=$(mktemp -d)" ./run.sh` sees none of them. `HFS_HOME` alone only
+names the install: its own folder is in `~/HFStudio/Installs`, and exports and downloads still go to `~/HFStudio`, so set
+`HFS_DATA` too for a run that must leave the real folder alone.
 
 That is what `extra/launch-shot.sh` does on CI. Never launch `/Applications/HelioFITS Studio.app`
 and never `open -a "HelioFITS Studio"`: both start the installed release, not your build

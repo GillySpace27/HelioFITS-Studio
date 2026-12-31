@@ -652,8 +652,8 @@ retry_codesign() {
 }
 
 # The FITS library engine (HelioFITS Core) at the commit release/fits-core.txt pins, as a
-# relocatable Python built by that commit's own app/tools/bundle_python.sh, put at $1. Studio
-# finds it there (FitsCoreIngest.studioCore) and uses it before any installed Cache Manager, so
+# relocatable Python built by that commit's own tools/bundle_python.sh (app/tools/ up to 597841c), put at $1. Studio
+# finds it there (FitsCoreIngest.studioCore) and uses it before any other, so
 # Use FITS never depends on which one, if any, is on the computer. HFCORE_REPO (or HELIAD_REPO,
 # its name before the rename) may name a local clone that has the commit; the default is the
 # GitHub repository, GillySpace27/pyHelioFITS. The module the core runs as (pyheliofits.core from
@@ -672,7 +672,9 @@ bundle_fits_core() {
         || { echo "!! could not clone HelioFITS Core from $_repo (set HFCORE_REPO to a local clone)" >&2; exit 1; }
     git -C "$_src/core" -c advice.detachedHead=false checkout --quiet "$_pin" \
         || { echo "!! HelioFITS Core commit $_pin is not in $_repo" >&2; exit 1; }
-    OUT="$_out" "$_src/core/app/tools/bundle_python.sh" || { echo "!! bundling HelioFITS Core failed" >&2; exit 1; }
+    _bundle="$_src/core/tools/bundle_python.sh"
+    [ -f "$_bundle" ] || _bundle="$_src/core/app/tools/bundle_python.sh" # a commit from before the Cache Manager app was retired
+    OUT="$_out" "$_bundle" || { echo "!! bundling HelioFITS Core failed" >&2; exit 1; }
     _module=
     for _m in pyheliofits.core heliofits_core; do
         if "$_out/bin/python3" -B -s -P -m "$_m" --help 2>/dev/null | grep -q 'layer-upgrade'; then _module=$_m; break; fi

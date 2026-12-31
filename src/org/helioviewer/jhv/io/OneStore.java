@@ -52,6 +52,8 @@ public final class OneStore {
     static final String BROUGHT = "exports-brought.tsv";
     /** Left free on the drive of the shared exports. */
     private static final long KEEP_FREE = 5L << 30;
+    /** Left free on the drive of the shared downloads, as JPIPStore does for the frames. */
+    private static final long KEEP_FREE_CACHE = 2L << 30;
 
     private static final AtomicReference<String> NOTE = new AtomicReference<>();
 
@@ -64,7 +66,8 @@ public final class OneStore {
     /** This install's folder of that name from before it was shared; null when that is the shared folder itself. */
     @Nullable
     static Path own(Directories shared) {
-        Path own = Path.of(Directories.HOME.getPath(), Path.of(shared.defaultPath()).getFileName().toString());
+        Path former = Directories.formerHome();
+        Path own = (former != null ? former : Path.of(Directories.HOME.getPath())).resolve(Path.of(shared.defaultPath()).getFileName().toString());
         return same(own, Path.of(shared.getPath())) ? null : own;
     }
 
@@ -105,6 +108,15 @@ public final class OneStore {
                 }
             }
         return null;
+    }
+
+    /** Whether there is room for a copy of an older download in the shared cache. Without, it is read where it is. */
+    static boolean roomFor(Path old) {
+        try {
+            return Files.getFileStore(Path.of(Directories.FILECACHE.getPath())).getUsableSpace() - Files.size(old) >= KEEP_FREE_CACHE;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     // ---- catalogues ----
@@ -262,7 +274,7 @@ public final class OneStore {
                 throw new IOException("copying them takes " + (bytes[0] >> 20) + " MB, and there is not enough room for that at " + exports);
 
             if (name == null) {
-                name = folderName(home, exports);
+                name = folderName(source.getParent(), exports);
                 append(list, "folder\t" + name + "\n");
             }
             Path target = exports.resolve(name);

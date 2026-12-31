@@ -21,14 +21,11 @@ public enum Directories {
      * not start from nothing.
      */
     HOME {
-        private final String path = System.getProperty("user.home");
-        private final String override = homeOverride();
+        private final String path = home();
 
         @Override
         public String getPath() {
-            if (override != null)
-                return override;
-            return path + File.separator + NAME + File.separator;
+            return path;
         }
     },
     CACHE {
@@ -305,10 +302,39 @@ public enum Directories {
     // the migration itself runs before logging exists, so its own Log.info reaches only the console.
     public static String migrationNote;
 
+    /** The folder of this install's own things: ~/HFStudio, or the one HFS_HOME asks for (InstallHome). */
+    private static String home() {
+        String named = homeOverride();
+        if (named == null)
+            return System.getProperty("user.home") + File.separator + NAME + File.separator;
+        java.nio.file.Path asked = java.nio.file.Path.of(named), data = java.nio.file.Path.of(dataHome()), user = java.nio.file.Path.of(System.getProperty("user.home"));
+        java.nio.file.Path home = InstallHome.folder(asked, data, user, folderOverride("HFS_DATA", "hfs.data") != null);
+        java.nio.file.Path former = InstallHome.former(asked, home, data, user);
+        if (former != null)
+            try {
+                String done = InstallHome.bring(former, home);
+                if (done != null)
+                    migrationNote = done;
+            } catch (java.io.IOException e) { // a full disk, say: carry on where the sessions are, never with an empty install
+                migrationNote = "Could not copy this install's settings and sessions from " + former + " to " + home + " (" + e
+                        + "); it goes on using them where they are, and tries again at the next launch";
+                home = former;
+            }
+        return home + File.separator;
+    }
+
+    /** Where this install kept its things before they were in the data folder; null for one that always did. */
+    @javax.annotation.Nullable
+    static java.nio.file.Path formerHome() {
+        String named = homeOverride();
+        return InstallHome.former(named == null ? null : java.nio.file.Path.of(named), java.nio.file.Path.of(HOME.getPath()),
+                java.nio.file.Path.of(dataHome()), java.nio.file.Path.of(System.getProperty("user.home")));
+    }
+
     /**
-     * A debug build keeps its files somewhere of its own, so it never touches the real ~/HFStudio and
-     * survives being rebuilt: HFS_HOME in the environment, or -Dhfs.home, names that folder (release/debug-build.sh
-     * sets it). The environment is inherited by Session.restart; the property is not, so prefer the variable.
+     * A debug build keeps settings and sessions of its own, which survive being rebuilt: HFS_HOME in the environment, or
+     * -Dhfs.home, names its folder in the data folder (release/debug-build.sh sets it; {@link InstallHome} says where it is).
+     * The environment is inherited by Session.restart; the property is not, so prefer the variable.
      * Null (the normal case) means ~/HFStudio.
      */
     static String homeOverride() {
@@ -351,6 +377,7 @@ public enum Directories {
             java.util.Set<String> names = s.map(p -> p.getFileName().toString()).filter(n -> !n.startsWith(".")).collect(java.util.stream.Collectors.toSet());
             java.util.Set<String> shared = SHARED.stream().map(d -> new File(d.defaultPath()).getName()).collect(java.util.stream.Collectors.toSet());
             shared.add(StorageFolders.FILE_NAME);
+            shared.add(InstallHome.INSTALLS);
             return names.contains("JPEG2000") && shared.containsAll(names);
         } catch (java.io.IOException e) {
             return false;
@@ -359,7 +386,7 @@ public enum Directories {
 
     public static void migrateLegacyHome() {
         if (homeOverride() != null)
-            return; // a debug home starts empty; it never copies the real install's settings
+            return; // a debug install never copies the real one's settings, only its own from where they were (home())
         java.nio.file.Path home = java.nio.file.Path.of(System.getProperty("user.home"));
         java.nio.file.Path target = home.resolve(NAME);
         if (java.nio.file.Files.exists(target) && !onlySharedData(target))
