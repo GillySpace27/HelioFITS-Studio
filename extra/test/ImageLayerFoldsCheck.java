@@ -80,6 +80,7 @@ public final class ImageLayerFoldsCheck {
             List<String> cmd = new ArrayList<>();
             cmd.add(System.getProperty("java.home") + "/bin/java");
             cmd.add("-Dhfs.foldsChild=1");
+            cmd.add("-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"));
             if (Boolean.getBoolean("java.awt.headless"))
                 cmd.add("-Djava.awt.headless=true");
             cmd.addAll(org.helioviewer.jhv.app.JvmExports.flags());

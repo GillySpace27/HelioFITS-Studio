@@ -112,7 +112,8 @@ public class Settings {
         } else
             fresh.set(loaded = true); // nothing there to lose
 
-        if (getProperty("path.local") == null)
+        String local = getProperty("path.local"); // where the Open dialogs start: the downloads folder until another one is used
+        if (local == null || Directories.isOwnDownloads(local))
             setProperty("path.local", Directories.DOWNLOADS.getPath());
         if (getProperty("path.state") == null)
             setProperty("path.state", Directories.STATES.getPath());

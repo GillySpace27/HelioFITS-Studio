@@ -49,7 +49,7 @@ install's settings is skipped. The launcher passes it with
 `open --env`, and `Session.restart` inherits the environment. Delete the folder to start from nothing.
 
 Not covered by `HFS_HOME`, on purpose: the data every Studio on the computer shares in `~/HFStudio`
-(`docs/storage-folders.md`): the exports and their records, the downloads, the Helioviewer (JPEG 2000) frames, the 3D
+(`docs/storage-folders.md`): the exports and their records, the downloads (the cache, and `Downloads`), the Helioviewer (JPEG 2000) frames, the 3D
 models and the catalogues. So **what a debug build exports is in `~/HFStudio/Exports`**, beside the release's, and what
 one of them downloaded is there for the other. Exports a debug build made before this are copied to
 `~/HFStudio/Exports/From HFStudio-debug` at its next launch; the originals stay in `~/HFStudio-debug/Exports`. `HFS_DATA`

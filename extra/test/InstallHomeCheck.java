@@ -11,6 +11,8 @@ import java.util.Properties;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
+import org.helioviewer.jhv.app.Platform;
+
 /**
  * Every install's settings and sessions are in a folder of its own inside the one data folder (InstallHome, issue 451), on a
  * made-up home: which folder an install gets, and that a debug build's earlier ~/HFStudio-debug is copied there once,
@@ -108,7 +110,15 @@ public final class InstallHomeCheck {
         expect("the open session is the copy", home.resolve("States/mine.jhv").toString().equals(now.getProperty("session.mainFile")));
         expect("so is a recent one, and one kept elsewhere stays there", (home.resolve("States/mine.jhv") + "\n" + outside).equals(now.getProperty("recentSessions")));
         expect("new sessions are saved in the new folder", Path.of(now.getProperty("path.state")).equals(home.resolve("States")));
-        expect("a path to something that was not copied is as it was", old.resolve("Downloads").toString().equals(now.getProperty("path.local")));
+        Path downloads = Path.of(Directories.DOWNLOADS.getPath());
+        expect("downloads are in one folder for every Studio, got " + downloads, Platform.isWindows() || downloads.equals(data.resolve("Downloads")));
+        DataSources.initSources(); // as HFStudio.main: before the settings
+        org.helioviewer.jhv.app.Settings.load();
+        expect("the Open dialogs start there, not in the old folder's, got " + org.helioviewer.jhv.app.Settings.getProperty("path.local"),
+                downloads.equals(Path.of(org.helioviewer.jhv.app.Settings.getProperty("path.local"))));
+        expect("nor in the one a first test build made", Directories.isOwnDownloads(home.resolve("Downloads") + java.io.File.separator));
+        expect("a folder the person opened files from stays", !Directories.isOwnDownloads(old.resolve("Downloads/mine").toString())
+                && !Directories.isOwnDownloads(user.resolve("Downloads").toString()) && !Directories.isOwnDownloads(downloads.toString()));
         expect("nothing in the old folder changed", before.equals(contents(old)));
         expect("its older exports are found where they are", old.resolve("Exports").equals(OneStore.own(Directories.EXPORTS)));
         expect("the old folder is not listed as another install", Siblings.listed().isEmpty() && Siblings.states().isEmpty());

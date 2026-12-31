@@ -174,7 +174,8 @@ public final class InterfaceModeCheck {
     public static void main(String[] args) throws Exception {
         // The Levels row needs java.desktop/sun.swing exported, as in ImageLayerFoldsCheck.
         if (System.getProperty("hfs.modeChild") == null) {
-            List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1"));
+            List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1",
+                    "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir")));
             if (Boolean.getBoolean("java.awt.headless"))
                 cmd.add("-Djava.awt.headless=true");
             cmd.addAll(org.helioviewer.jhv.app.JvmExports.flags());

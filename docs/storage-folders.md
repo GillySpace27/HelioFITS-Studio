@@ -36,7 +36,7 @@ touch the real one.
 
 | Shared | One per install |
 |---|---|
-| `Exports` (with the `.hfrec` records), `FileCache`, `JPEG2000`, `Models`, `Catalogs`, `storage.properties` | Settings, `States` and their Recovery snapshots, Templates, Studies, Timelines, kernels, Backups, Logs, the list of imported models |
+| `Exports` (with the `.hfrec` records), `FileCache`, `JPEG2000`, `Downloads`, `Models`, `Catalogs`, `storage.properties` | Settings, `States` and their Recovery snapshots, Templates, Studies, Timelines, kernels, Backups, Logs, the list of imported models |
 
 ### Settings and sessions
 
@@ -76,6 +76,9 @@ name; and nothing already in the shared folder is replaced.
   less than 2 GB left a file is read where it is instead of copied. The Cache
   Manager's list shows the shared cache only, so an older one's files appear there as they are used. 3D models are read
   where they are.
+- **Downloads by hand** (a layer's or a timeline's download button) go to `~/HFStudio/Downloads`. The Open dialogs start there
+  until a file was opened from another folder (`path.local`). Files in an install's earlier `Downloads` stay there, and
+  a session that names one still opens it. On Windows this folder is in the temporary folder, as before.
 - **Exports:** once, in the background at launch, into a folder named after the install (`Exports/From HFStudio-debug`),
   each beside its record. What was copied is listed in `exports-brought.tsv` in the install's own home: a copy that was
   interrupted goes on at the next launch, and an export deleted from the shared folder stays deleted. Nothing is copied when

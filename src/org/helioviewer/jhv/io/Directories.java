@@ -142,11 +142,11 @@ public enum Directories {
             return dataHome() + "Catalogs" + File.separator;
         }
     },
-    // The downloads directory
+    // Layers and timelines the user downloaded by hand (DownloadLayer), one folder for every Studio on this computer
     DOWNLOADS {
         @Override
         public String getPath() {
-            return transientRoot() + "Downloads" + File.separator;
+            return (Platform.isWindows() ? transientRoot() : dataHome()) + "Downloads" + File.separator;
         }
     };
 
@@ -331,6 +331,14 @@ public enum Directories {
                 java.nio.file.Path.of(dataHome()), java.nio.file.Path.of(System.getProperty("user.home")));
     }
 
+    /** Whether {@code path} is the downloads folder this install had for itself, before there was one for every Studio (issue 451). */
+    public static boolean isOwnDownloads(String path) {
+        File f = new File(path);
+        java.nio.file.Path former = formerHome();
+        return !f.equals(DOWNLOADS.getFile())
+                && (f.equals(new File(HOME.getPath(), "Downloads")) || (former != null && f.equals(new File(former.toFile(), "Downloads"))));
+    }
+
     /**
      * A debug build keeps settings and sessions of its own, which survive being rebuilt: HFS_HOME in the environment, or
      * -Dhfs.home, names its folder in the data folder (release/debug-build.sh sets it; {@link InstallHome} says where it is).
@@ -355,7 +363,7 @@ public enum Directories {
     }
 
     /** The folders every Studio on this computer shares. */
-    private static final java.util.Set<Directories> SHARED = java.util.EnumSet.of(EXPORTS, FILECACHE, JPEG2000, MODELS, CATALOGS);
+    private static final java.util.Set<Directories> SHARED = java.util.EnumSet.of(EXPORTS, FILECACHE, JPEG2000, MODELS, CATALOGS, DOWNLOADS);
 
     /** Whether this install's own home is the shared data folder, as a released Studio's is. */
     static boolean homeIsShared() {
