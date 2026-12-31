@@ -20,7 +20,7 @@ import javax.annotation.Nullable;
 
 import org.helioviewer.jhv.app.AppInfo;
 import org.helioviewer.jhv.app.Log;
-import org.helioviewer.jhv.io.Directories;
+import org.helioviewer.jhv.io.OneStore;
 
 /**
  * Star names for the cursor identifier, keyed by Hipparcos number: the IAU Catalog of Star Names
@@ -64,7 +64,7 @@ public final class StarNames {
     }
 
     public static Path cacheFile() {
-        return Directories.CATALOGS.getFile().toPath().resolve(FILE_NAME);
+        return OneStore.catalog(FILE_NAME);
     }
 
     /** The cached copy, or null when there is none yet or it cannot be read. */
@@ -98,7 +98,7 @@ public final class StarNames {
             throw new IOException("The IAU star names table had no rows with a Hipparcos number");
         Path file = cacheFile();
         Files.createDirectories(file.getParent());
-        Path tmp = file.resolveSibling(FILE_NAME + ".part");
+        Path tmp = OneStore.partial(file);
         Files.writeString(tmp, body, StandardCharsets.UTF_8);
         try {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

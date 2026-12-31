@@ -242,11 +242,11 @@ extra/dev-run.sh            # or DEV_HOME=/tmp/somehome extra/dev-run.sh to reus
 ```
 
 `extra/dev-run.sh` gives the build a `mktemp -d` home but still points it at Gilly's HelioFITS Core
-library (`HFCORE_HOME`), download cache (`filecache` in the home's `storage.properties`) and Helioviewer
-frames (`HFS_DATA`, `docs/storage-folders.md`), so a
-test build sees the FITS the Cache Manager already fetched (Gilly, 2026-12-05). A bare
+library (`HFCORE_HOME`) and the data folder every Studio shares (`HFS_DATA`: downloads, Helioviewer frames, exports;
+`docs/storage-folders.md`), so a
+test build sees the FITS already fetched (Gilly, 2026-12-05), and what it exports lands in `~/HFStudio/Exports`. A bare
 `JAVA_TOOL_OPTIONS="-Duser.home=$(mktemp -d)" ./run.sh` sees none of them. `HFS_HOME` alone moves only the
-install's own home: Helioviewer frames still go to `~/HFStudio/JPEG2000`, so set `HFS_DATA` too for a run that
+install's own home: exports and downloads still go to `~/HFStudio`, so set `HFS_DATA` too for a run that
 must leave the real folder alone.
 
 That is what `extra/launch-shot.sh` does on CI. Never launch `/Applications/HelioFITS Studio.app`

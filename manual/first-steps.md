@@ -24,8 +24,7 @@ Direct (FITS)
 : A mission's own archive, such as LASCO C2 and C3 from NRL.
 
 Local FITS Library
-: FITS files already on this computer, when HelioFITS Core or the HelioFITS Cache Manager keeps a
-  library here (see {ref}`fits-library`).
+: FITS files already on this computer, when there is a FITS library here (see {ref}`fits-library`).
 
 Pick a dataset, for example SDO/AIA 171 on the HV tab, and click **Add**. The layer covers the
 movie's time range, one frame per time step. You can also drop FITS or JPEG 2000 files anywhere on

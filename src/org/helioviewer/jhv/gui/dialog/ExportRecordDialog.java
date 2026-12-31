@@ -291,7 +291,7 @@ public final class ExportRecordDialog {
             status.setText(" ");
             String msg = String.valueOf(t.getMessage());
             if (msg.contains("invalid choice: 'record'")) // a core from before record show (pyHelioFITS, 2026-11)
-                msg = "The HelioFITS Core found here is older than its record command. Update the HelioFITS Cache Manager, "
+                msg = "The HelioFITS Core found here is older than its record command. Update Studio, "
                         + "or name a newer core in HFCORE_CORE.";
             Message.err("HelioFITS Core could not " + what, msg, t);
         });

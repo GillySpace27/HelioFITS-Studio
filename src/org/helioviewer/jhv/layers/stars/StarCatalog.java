@@ -21,7 +21,7 @@ import javax.annotation.Nullable;
 
 import org.helioviewer.jhv.app.AppInfo;
 import org.helioviewer.jhv.app.Log;
-import org.helioviewer.jhv.io.Directories;
+import org.helioviewer.jhv.io.OneStore;
 
 /**
  * The background stars: the Hipparcos catalogue down to V = 9, fetched once from ESA and kept on
@@ -89,7 +89,7 @@ public final class StarCatalog {
     }
 
     public static Path cacheFile() {
-        return Directories.CATALOGS.getFile().toPath().resolve(FILE_NAME);
+        return OneStore.catalog(FILE_NAME);
     }
 
     /** The cached copy, or null when there is none yet or it cannot be read. */
@@ -121,7 +121,7 @@ public final class StarCatalog {
         StarCatalog catalog = parse(all.toString());
         Path file = cacheFile();
         Files.createDirectories(file.getParent());
-        Path tmp = file.resolveSibling(FILE_NAME + ".part");
+        Path tmp = OneStore.partial(file);
         Files.writeString(tmp, all, StandardCharsets.UTF_8);
         try {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

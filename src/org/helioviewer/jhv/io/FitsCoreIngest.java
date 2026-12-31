@@ -62,14 +62,13 @@ import org.json.JSONObject;
  * offers every FITS file the library has not been offered yet, which is all of them the first
  * time and afterwards only those that arrived while HelioFITS Core was absent.
  *
- * <p>The core is found by the rules the HelioFITS Cache Manager uses, minus its development fallback:
+ * <p>The core is found in this order:
  * {@code HFCORE_CORE} or, from before the rename, {@code HELIAD_CORE} (the {@code hfcore} command, or a
  * Python with HelioFITS Core installed), then the core this Studio was packaged with
- * ({@link #studioCore}), then the Python inside an installed HelioFITS Cache Manager (or Heliad.app).
- * By default (setting {@link #CORE_KEY} {@code auto}) Studio's own core comes before the app's, so a Studio
- * speaks to the core it was released with, whatever app is installed; the setting can pin
- * {@code studio} or {@code app} instead, and {@code HFCORE_CORE} wins over all three. The setting
- * governs the core that serves the library, not {@link #runCommand}, which always runs the auto choice.
+ * ({@link #studioCore}). A build tree has none of its own, so it takes the one in the installed Studio
+ * ({@link #installedCore}), and only where that is missing the Python inside an installed HelioFITS Cache Manager
+ * (or Heliad.app), the separate app Studio no longer needs (issue 451). The setting {@code fits.core}, which chose between
+ * them up to 0.9.4, is left in the settings file and no longer read.
  */
 public final class FitsCoreIngest {
 
@@ -89,7 +88,6 @@ public final class FitsCoreIngest {
         return t;
     });
     private static final AtomicReference<Core> CORE = new AtomicReference<>(); // touched only on QUEUE
-    private static final AtomicReference<String> CORE_CHOICE = new AtomicReference<>(); // the setting CORE was started under
     private static final AtomicBoolean NO_CORE = new AtomicBoolean(); // looked once and found none
     /** Whether this session's core takes ingest.path's consume (pyHelioFITS schema 6); cleared at its first refusal. */
     private static final AtomicBoolean CONSUME = new AtomicBoolean(true);
@@ -345,7 +343,7 @@ public final class FitsCoreIngest {
 
     /** Whether a HelioFITS Core can be found to run a command line ({@link #runCommand}), without starting one. */
     public static boolean coreFound() {
-        return command(Path.of(System.getProperty("user.home")), CORE_AUTO) != null;
+        return command(Path.of(System.getProperty("user.home"))) != null;
     }
 
     /**
@@ -355,7 +353,7 @@ public final class FitsCoreIngest {
      * the event thread.
      */
     public static String runCommand(Duration wait, String... args) throws IOException {
-        List<String> serve = command(Path.of(System.getProperty("user.home")), CORE_AUTO); // command-line work needs the newest core
+        List<String> serve = command(Path.of(System.getProperty("user.home")));
         if (serve == null)
             throw new IOException("no HelioFITS Core was found");
         List<String> line = new ArrayList<>(serve.subList(0, serve.size() - 3)); // without --library <root> serve
@@ -403,35 +401,26 @@ public final class FitsCoreIngest {
 
     @Nullable
     private static List<String> command(Path root) {
-        return command(root, Settings.getProperty(CORE_KEY));
+        String appPath = System.getProperty("jpackage.app-path"), os = System.getProperty("os.name", "");
+        Path home = Path.of(System.getProperty("user.home"));
+        Path studio = studioCore(appPath, os);
+        if (studio == null || !Files.isExecutable(studio))
+            studio = installedCore(os, home, Files::isExecutable);
+        return command(System.getenv("HFCORE_CORE"), System.getenv("HELIAD_CORE"), studio,
+                FitsLibrary.app(), home, root, Files::isExecutable, FitsCoreIngest::moduleOf);
     }
 
+    /** The core inside the Studio installed on this Mac, for a Studio that carries none (a build tree); null when there is none. */
     @Nullable
-    private static List<String> command(Path root, @Nullable String choice) {
-        return command(System.getenv("HFCORE_CORE"), System.getenv("HELIAD_CORE"),
-                studioCore(System.getProperty("jpackage.app-path"), System.getProperty("os.name", "")),
-                FitsLibrary.app(), Path.of(System.getProperty("user.home")), root, p -> Files.isExecutable(p), FitsCoreIngest::moduleOf,
-                choice);
-    }
-
-    /** The setting that says which core serves the FITS library: {@link #CORE_AUTO}, {@link #CORE_STUDIO} or {@link #CORE_APP}. */
-    public static final String CORE_KEY = "fits.core";
-    /** Studio's own core, else the one in an installed HelioFITS Cache Manager. */
-    public static final String CORE_AUTO = "auto";
-    /** Only the core packaged with this Studio. */
-    public static final String CORE_STUDIO = "studio";
-    /** Only the core in the installed HelioFITS Cache Manager. */
-    public static final String CORE_APP = "app";
-
-    /** After the core setting changed: drop the running core, so the next call starts the one now chosen. */
-    public static void coreChoiceChanged() {
-        NO_CORE.set(false); // at once, so a download finishing meanwhile is not skipped
-        CONSUME.set(true); // the chosen core is asked afresh whether it takes files over
-        QUEUE.execute(() -> {
-            Core core = CORE.getAndSet(null);
-            if (core != null)
-                core.close();
-        });
+    static Path installedCore(String osName, Path home, Predicate<Path> executable) {
+        if (!osName.startsWith("Mac"))
+            return null;
+        for (Path dir : List.of(Path.of("/Applications"), home.resolve("Applications"))) {
+            Path core = studioCore(dir.resolve("HelioFITS Studio.app").resolve("Contents").resolve("MacOS").resolve("HelioFITS Studio").toString(), osName);
+            if (core != null && executable.test(core))
+                return core;
+        }
+        return null;
     }
 
     /**
@@ -760,8 +749,7 @@ public final class FitsCoreIngest {
     @Nullable
     private static Core core(Path root) {
         Core core = CORE.get();
-        String choice = Settings.getProperty(CORE_KEY);
-        if (core != null && core.alive() && core.root.equals(root) && java.util.Objects.equals(CORE_CHOICE.get(), choice))
+        if (core != null && core.alive() && core.root.equals(root))
             return core;
         if (core != null)
             core.close();
@@ -769,7 +757,7 @@ public final class FitsCoreIngest {
         List<String> command = command(root);
         if (command == null) {
             NO_CORE.set(true);
-            Log.info("FITS library found but no HelioFITS Core (install the HelioFITS Cache Manager or set HFCORE_CORE); Studio downloads stay in its own cache");
+            Log.info("FITS library found but no HelioFITS Core (Studio's packages carry one; from a source build, set HFCORE_CORE); Studio downloads stay in its own cache");
             return null;
         }
         try {
@@ -780,7 +768,6 @@ public final class FitsCoreIngest {
             return null;
         }
         CORE.set(core);
-        CORE_CHOICE.set(choice);
         NO_CORE.set(false); // found after all (Settings asked again, say), so downloads go to it too
         return core;
     }
@@ -791,7 +778,7 @@ public final class FitsCoreIngest {
      * @param coreVar       the {@code HFCORE_CORE} variable
      * @param legacyCoreVar {@code HELIAD_CORE}, its name before the rename, read when coreVar is unset; a
      *                      Python named there runs {@code -m heliad}, which cores from before the rename have
-     * @param studioCore    the Python of the core packaged with this Studio ({@link #studioCore}), if any
+     * @param studioCore    the Python of the core packaged with this Studio, or with the installed one ({@link #studioCore}, {@link #installedCore}), if any
      * @param app           the installed HelioFITS Cache Manager (or Heliad.app from before the rename), if any
      * @param executable    whether a path is a program that can be run
      * @param moduleOf      the module a Python runs the core as ({@link #moduleOf}; a constant in checks)
@@ -799,18 +786,6 @@ public final class FitsCoreIngest {
     @Nullable
     static List<String> command(@Nullable String coreVar, @Nullable String legacyCoreVar, @Nullable Path studioCore, @Nullable Path app,
                                 Path home, Path root, Predicate<Path> executable, Function<Path, String> moduleOf) {
-        return command(coreVar, legacyCoreVar, studioCore, app, home, root, executable, moduleOf, CORE_AUTO);
-    }
-
-    /**
-     * As above, with the user's choice of core ({@code CORE_*}, null or unknown meaning auto) for when no
-     * environment variable names one: {@code studio} and {@code app} look only at that core, and find none
-     * when it is missing, so the choice is never silently overridden.
-     */
-    @Nullable
-    static List<String> command(@Nullable String coreVar, @Nullable String legacyCoreVar, @Nullable Path studioCore, @Nullable Path app,
-                                Path home, Path root, Predicate<Path> executable, Function<Path, String> moduleOf, @Nullable String choice) {
-        boolean onlyApp = CORE_APP.equals(choice), onlyStudio = CORE_STUDIO.equals(choice);
         List<String> command = new ArrayList<>();
         boolean legacy = coreVar == null || coreVar.isEmpty();
         String named = legacy ? legacyCoreVar : coreVar;
@@ -825,9 +800,9 @@ public final class FitsCoreIngest {
                     command.addAll(List.of("-s", "-P", "-m", legacy ? LEGACY_MODULE : moduleOf.apply(path)));
             }
         }
-        if (command.isEmpty() && !onlyApp && studioCore != null && executable.test(studioCore))
+        if (command.isEmpty() && studioCore != null && executable.test(studioCore))
             command.addAll(List.of(studioCore.toString(), "-B", "-s", "-P", "-m", moduleOf.apply(studioCore)));
-        if (command.isEmpty() && !onlyStudio && app != null) {
+        if (command.isEmpty() && app != null) {
             Path python = app.resolve("Contents").resolve("Resources").resolve("python").resolve("bin").resolve("python3");
             boolean oldApp = app.getFileName().toString().equals(FitsLibrary.LEGACY_APP);
             if (executable.test(python))

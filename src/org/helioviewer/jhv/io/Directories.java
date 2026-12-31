@@ -44,7 +44,7 @@ public enum Directories {
             return HOME.getPath() + "States" + File.separator;
         }
     },
-    // The exports directory (movies, screenshots, metadata)
+    // The exports directory (movies, screenshots, metadata), one for every Studio on this computer
     EXPORTS {
         @Override
         public String getPath() {
@@ -53,7 +53,7 @@ public enum Directories {
 
         @Override
         public String defaultPath() {
-            return HOME.getPath() + "Exports" + File.separator;
+            return dataHome() + "Exports" + File.separator;
         }
     },
     // The log directory
@@ -77,7 +77,7 @@ public enum Directories {
             return HOME.getPath() + "kernels" + File.separator;
         }
     },
-    // Persistent content-addressed download cache: survives relaunch (unlike the transient
+    // Persistent content-addressed download cache, one for every Studio on this computer: survives relaunch (unlike the transient
     // per-session fileCacheDir under CACHE), so a saved session reloads from disk.
     FILECACHE {
         @Override
@@ -87,7 +87,7 @@ public enum Directories {
 
         @Override
         public String defaultPath() {
-            return HOME.getPath() + "FileCache" + File.separator;
+            return dataHome() + "FileCache" + File.separator;
         }
     },
     // The Helioviewer (JPEG 2000) frames, one store for every Studio on this computer (JPIPStore), whichever
@@ -131,18 +131,18 @@ public enum Directories {
             return HOME.getPath() + "Timelines" + File.separator;
         }
     },
-    // 3D models the 3D Model Manager downloaded (ModelAssets): checked against their SHA-256, never evicted.
+    // 3D models the 3D Model Manager downloaded (ModelAssets): checked against their SHA-256, never evicted. Shared.
     MODELS {
         @Override
         public String getPath() {
-            return HOME.getPath() + "Models" + File.separator;
+            return dataHome() + "Models" + File.separator;
         }
     },
-    // Reference catalogues fetched at first use and kept (the background stars: StarCatalog)
+    // Reference catalogues fetched at first use and kept (the background stars: StarCatalog). Shared (OneStore.catalog).
     CATALOGS {
         @Override
         public String getPath() {
-            return HOME.getPath() + "Catalogs" + File.separator;
+            return dataHome() + "Catalogs" + File.separator;
         }
     },
     // The downloads directory
@@ -198,7 +198,7 @@ public enum Directories {
 
             File f = dir.getFile();
             if (!f.isDirectory() && !f.mkdirs()) {
-                if (dir == Directories.EXPORTS || dir == Directories.FILECACHE || dir == Directories.JPEG2000) {
+                if (SHARED.contains(dir)) {
                     // A link to a drive that is not connected, say: not a reason to refuse to start. The
                     // folder is tried again when something needs it, and the exports folder reports it.
                     migrationNote = (migrationNote == null ? "" : migrationNote + "; ") + "Could not create " + f + ", carrying on without it";
@@ -321,11 +321,19 @@ public enum Directories {
      * for a run that must not touch the real one (a smoke test).
      *
      * <p>Shared are only things that every version reads the same way and that are added to, never rewritten:
-     * JPEG2000 so far. The reason {@link #HOME} is not shared with JHelioviewer holds for settings and sessions.
+     * {@link #SHARED}. The reason {@link #HOME} is not shared with JHelioviewer holds for settings and sessions.
      */
     public static String dataHome() {
         String override = folderOverride("HFS_DATA", "hfs.data");
         return override != null ? override : System.getProperty("user.home") + File.separator + NAME + File.separator;
+    }
+
+    /** The folders every Studio on this computer shares. */
+    private static final java.util.Set<Directories> SHARED = java.util.EnumSet.of(EXPORTS, FILECACHE, JPEG2000, MODELS, CATALOGS);
+
+    /** Whether this install's own home is the shared data folder, as a released Studio's is. */
+    static boolean homeIsShared() {
+        return new File(HOME.getPath()).equals(new File(dataHome()));
     }
 
     private static String folderOverride(String variable, String property) {
@@ -341,7 +349,9 @@ public enum Directories {
     private static boolean onlySharedData(java.nio.file.Path home) {
         try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(home)) {
             java.util.Set<String> names = s.map(p -> p.getFileName().toString()).filter(n -> !n.startsWith(".")).collect(java.util.stream.Collectors.toSet());
-            return names.contains("JPEG2000") && java.util.Set.of("JPEG2000", StorageFolders.FILE_NAME).containsAll(names);
+            java.util.Set<String> shared = SHARED.stream().map(d -> new File(d.defaultPath()).getName()).collect(java.util.stream.Collectors.toSet());
+            shared.add(StorageFolders.FILE_NAME);
+            return names.contains("JPEG2000") && shared.containsAll(names);
         } catch (java.io.IOException e) {
             return false;
         }

@@ -53,12 +53,12 @@ public final class UseFits {
     private static final long POLL_MS = 3000;
     private static final Set<String> ENDED = Set.of("done", "partial", "failed", "cancelled");
 
-    /** No HelioFITS Core could be started (none packaged with Studio, no Cache Manager and no HFCORE_CORE). */
+    /** No HelioFITS Core could be started (none packaged with Studio, no installed one and no HFCORE_CORE). */
     public static final class NoCore extends IOException {
         private static final long serialVersionUID = 1L;
         /** Why there is none, in words for a dialog. */
         public static final String TEXT = "Use FITS needs the FITS library engine (HelioFITS Core), and this Studio has none: it was not packaged with one, "
-                + "no HelioFITS Cache Manager is installed and HFCORE_CORE is not set. Studio's release downloads carry their own (on Windows "
+                + "and HFCORE_CORE is not set. Studio's release downloads carry their own (on Windows "
                 + "and Linux from 0.9.2); a Studio built from source needs HFCORE_CORE set to a Python that has HelioFITS Core installed.";
 
         NoCore() {
@@ -72,8 +72,7 @@ public final class UseFits {
 
         TooOld() {
             super("The program serving your FITS library is older than this Studio and cannot answer Use FITS. "
-                    + "If the HelioFITS Cache Manager (or Heliad) is open, it serves the library for every program: quit it or update it, "
-                    + "or pick Studio's own core in Settings, FITS library, then try again.");
+                    + "If the separate HelioFITS Cache Manager app (or Heliad) is open, it serves the library for every program: quit it, then try again.");
         }
     }
 

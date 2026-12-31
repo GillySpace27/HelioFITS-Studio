@@ -124,9 +124,9 @@ the folds open up; double-click to reset); **Wireframe** and **Surface** with an
 (fits-library)=
 ## The FITS library
 
-HelioFITS Core is the FITS library engine shared by the HelioFITS Suite programs; the HelioFITS Cache
-Manager is the Mac app that downloads solar data into that library. The macOS build of Studio
-carries its own copy of HelioFITS Core.
+HelioFITS Core is the FITS library engine shared by the HelioFITS Suite programs. Studio's packages for
+macOS, Windows and Linux carry their own copy, so no other program is needed: Studio finds and downloads the
+data (the other tabs of New Image Layer), and {menuselection}`Managers --> Cache Manager...` shows what is on disk.
 
 - When a library is on this computer, every FITS file Studio downloads is also added to it, and the
   **Local FITS Library** tab lists its datasets with how much of the time range each reaches. Its

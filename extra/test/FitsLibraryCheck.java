@@ -224,22 +224,6 @@ public final class FitsLibraryCheck {
         sql(db, "DELETE FROM meta WHERE key = 'reader_compat'");
         expect("an index without reader_compat reads as 1", FitsLibrary.datasets(loc, from, to).size() == 3);
 
-        // -- the link that hands a search to HelioFITS Cache Manager ---------------------------
-        long s = t("2025-09-21T16:00:00"), e = t("2025-09-21T16:05:00");
-        expect("the link is written as the core's Query.to_url writes it",
-                FitsLibrary.link("hfcore", s, e, aia).equals("hfcore://search?end=2025-09-21T16%3A05%3A00&instrument=AIA"
-                        + "&start=2025-09-21T16%3A00%3A00&wavelength=193"));
-        expect("with no dataset it carries the range alone",
-                FitsLibrary.link("hfcore", s, e, null).equals("hfcore://search?end=2025-09-21T16%3A05%3A00&start=2025-09-21T16%3A00%3A00"));
-        expect("and widens a range to whole seconds",
-                FitsLibrary.link("hfcore", s + 500, e + 1, null).equals("hfcore://search?end=2025-09-21T16%3A05%3A01&start=2025-09-21T16%3A00%3A00"));
-        expect("an app from before the rename gets its own scheme",
-                FitsLibrary.link("heliad", s, e, null).startsWith("heliad://search?end="));
-        expect("with no app installed here the link uses the new scheme",
-                FitsLibrary.app() != null || FitsLibrary.link(s, e, null).startsWith("hfcore://search?"));
-        FitsLibrary.Dataset fsi = new FitsLibrary.Dataset("k", "l", null, "EUI", null, null, null, 30.4, 1, 1, 0, 0, 0, 0);
-        expect("a fractional wavelength keeps its decimals", FitsLibrary.link(s, e, fsi).endsWith("&wavelength=30.4"));
-
         if (failures > 0) {
             System.out.println(failures + " failed");
             System.exit(1);

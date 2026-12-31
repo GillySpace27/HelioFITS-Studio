@@ -3,7 +3,6 @@ package org.helioviewer.jhv.io;
 import java.awt.EventQueue;
 import java.io.File;
 import java.io.IOException;
-import java.io.Writer;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.annotation.Nullable;
@@ -53,7 +53,8 @@ public final class LibraryStore {
     /** Where a moved file went: its path in the library, and that library's root. */
     private record Move(String relpath, String root) {}
 
-    private record Moves(Path file, Map<String, Move> byName) {}
+    /** The list as read; {@code size} is how long the file was, so lines another Studio adds to it are seen. */
+    private record Moves(Path file, Map<String, Move> byName, AtomicLong size) {}
 
     private static final AtomicReference<Moves> MOVES_READ = new AtomicReference<>();
 
@@ -74,8 +75,9 @@ public final class LibraryStore {
             if (f != null)
                 return f;
         }
-        for (String name : cacheNames) { // then what the other installs on this computer moved (read-only)
-            File f = resolve(lib, root, siblingMoves().get(name));
+        Map<String, Move> others = siblingMoves();
+        for (String name : cacheNames) { // then what older installs on this computer moved (read-only)
+            File f = resolve(lib, root, others.get(name));
             if (f != null)
                 return f;
         }
@@ -91,13 +93,13 @@ public final class LibraryStore {
         return f.isFile() ? f : null;
     }
 
-    /** Sibling installs' moves, re-read when a file's size or time changes. */
+    /** The moves listed in the older caches ({@link OneStore#caches}), re-read when a file's size or time changes. */
     private static final Map<Path, Object[]> SIBLING_READ = new ConcurrentHashMap<>();
 
     private static Map<String, Move> siblingMoves() {
         Map<String, Move> all = new java.util.HashMap<>();
-        for (Path home : Siblings.homes()) {
-            Path file = home.resolve("FileCache").resolve(MOVES);
+        for (Path dir : OneStore.caches()) {
+            Path file = dir.resolve(MOVES);
             try {
                 String stamp = Files.size(file) + ":" + Files.getLastModifiedTime(file).toMillis();
                 Object[] cached = SIBLING_READ.get(file);
@@ -193,9 +195,12 @@ public final class LibraryStore {
         String rootText = root.toAbsolutePath().toString();
         m.byName().put(name, new Move(relpath, rootText));
         synchronized (LibraryStore.class) {
-            try (Writer w = Files.newBufferedWriter(m.file(), StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-                w.write(name + '\t' + relpath + '\t' + rootText + '\n');
+            String line = name + '\t' + relpath + '\t' + rootText + '\n';
+            try {
+                Files.writeString(m.file(), line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                long before = m.size().get(), after = Files.size(m.file());
+                if (after == before + line.getBytes(StandardCharsets.UTF_8).length)
+                    m.size().set(after); // nobody else wrote: what is in memory is the whole list
             } catch (IOException e) {
                 Log.warn("Could not record where " + name + " went in the FITS library", e); // the index by URL still finds it
             }
@@ -205,9 +210,10 @@ public final class LibraryStore {
     private static Moves moves() {
         Path file = Directories.FILECACHE.getFile().toPath().resolve(MOVES);
         Moves m = MOVES_READ.get();
-        if (m != null && m.file().equals(file))
+        long size = file.toFile().length();
+        if (m != null && m.file().equals(file) && m.size().get() == size)
             return m;
-        Moves fresh = new Moves(file, readMoves(file));
+        Moves fresh = new Moves(file, readMoves(file), new AtomicLong(size));
         MOVES_READ.set(fresh);
         return fresh;
     }

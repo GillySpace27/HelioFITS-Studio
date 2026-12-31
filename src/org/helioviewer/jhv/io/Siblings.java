@@ -23,7 +23,7 @@ import org.helioviewer.jhv.app.Settings;
  *
  * <p>Each install keeps its own home ({@link Directories#HOME}) on purpose: builds diverge on
  * settings keys and on what a saved session holds, and a shared folder means each quietly rewrites
- * the other's state. So nothing here writes to a sibling. It reads three things: the
+ * the other's state. What they share is the data that is only ever added to ({@link OneStore}). So nothing here writes to a sibling. It reads three things: the
  * {@code library-moves.tsv} that says where a download went in the FITS library
  * ({@link LibraryStore}), the {@code recentSessions} in its {@code user.properties}, and its
  * {@code States} folder. {@link #importState} and {@link LibraryStore#importMoves} copy the other
@@ -43,12 +43,16 @@ public final class Siblings {
 
     /** The other installs' homes, this one excluded; empty when switched off. */
     public static List<Path> homes() {
-        if ("false".equalsIgnoreCase(Settings.getProperty(ENABLED_KEY)))
-            return List.of();
+        return "false".equalsIgnoreCase(Settings.getProperty(ENABLED_KEY)) ? List.of() : all();
+    }
+
+    /** As {@link #homes}, also when switched off: for not deleting what another install still uses. */
+    static List<Path> all() {
         Path userHome = Path.of(System.getProperty("user.home"));
         Set<Path> found = new LinkedHashSet<>();
         scan(userHome, found, true);
         scan(userHome.resolve("hfs-rc"), found, false);
+        found.add(Path.of(Directories.dataHome())); // the regular install, for a build run with another user.home
         String extra = Settings.getProperty(PATHS_KEY);
         if (extra != null)
             for (String p : extra.split("\n"))
@@ -75,7 +79,7 @@ public final class Siblings {
         }
     }
 
-    private static Path real(Path p) {
+    static Path real(Path p) {
         try {
             return p.toRealPath();
         } catch (IOException e) {
@@ -93,21 +97,49 @@ public final class Siblings {
         List<Entry> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
         for (Path home : homes()) {
-            Properties p = new Properties();
-            try (Reader r = Files.newBufferedReader(home.resolve("Settings").resolve("user.properties"), StandardCharsets.UTF_8)) {
-                p.load(r);
-            } catch (IOException | IllegalArgumentException e) {
-                continue; // being rewritten, or not readable: skip this round
-            }
-            String v = p.getProperty("recentSessions", "");
-            for (String path : v.split("\n")) {
-                File f = new File(path.trim());
-                if (!path.isBlank() && f.isFile() && seen.add(f.getAbsolutePath()))
-                    out.add(new Entry(name(home), f, f.lastModified()));
+            try {
+                for (File f : recents(home))
+                    if (seen.add(f.getAbsolutePath()))
+                        out.add(new Entry(name(home), f, f.lastModified()));
+            } catch (IOException e) {
+                // being rewritten, or not readable: skip this round
             }
         }
         out.sort(Comparator.comparingLong(Entry::modified).reversed());
         return out;
+    }
+
+    /** One install's recent sessions that still exist. */
+    private static List<File> recents(Path home) throws IOException {
+        Properties p = new Properties();
+        try (Reader r = Files.newBufferedReader(home.resolve("Settings").resolve("user.properties"), StandardCharsets.UTF_8)) {
+            p.load(r);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("cannot read the settings in " + home, e);
+        }
+        List<File> out = new ArrayList<>();
+        for (String path : p.getProperty("recentSessions", "").split("\n")) {
+            File f = new File(path.trim());
+            if (!path.isBlank() && f.isFile())
+                out.add(f);
+        }
+        return out;
+    }
+
+    /** Every session file another install may open again: States, its Recovery snapshots, recents. Throws when one cannot be listed. */
+    static List<File> sessions(Path home) throws IOException {
+        List<File> out = new ArrayList<>(recents(home));
+        for (Path dir : List.of(home.resolve("States"), home.resolve("States").resolve("Recovery")))
+            out.addAll(filesIn(dir.toFile()));
+        return out;
+    }
+
+    /** The files in a folder; none when it is not there. Unreadable is not empty: that throws. */
+    static List<File> filesIn(File dir) throws IOException {
+        File[] files = dir.listFiles(File::isFile);
+        if (files == null && dir.isDirectory())
+            throw new IOException("cannot list " + dir);
+        return files == null ? List.of() : List.of(files);
     }
 
     /** Their States folders' sessions (not the autosaves under Recovery), newest first. */

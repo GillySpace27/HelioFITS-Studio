@@ -383,8 +383,9 @@ final class ImageLayerManagePanel extends JPanel {
 
     private void deleteCache() {
         java.util.List<java.io.File> found = cachedFiles();
+        found.removeIf(f -> !org.helioviewer.jhv.io.Directories.isInsideCache(f)); // in the FITS library, or in an older install's own cache
         if (found.isEmpty()) {
-            Message.info("Nothing Cached on Disk", "This layer has no cached files, so there is nothing to delete.");
+            Message.info("Nothing Cached on Disk", "This layer has no files in the download cache, so there is nothing to delete.");
             return;
         }
         long bytes = 0;

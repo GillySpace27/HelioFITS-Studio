@@ -2,9 +2,6 @@ package org.helioviewer.jhv.io;
 
 import java.io.File;
 import java.io.IOException;
-import java.math.BigDecimal;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -59,7 +56,6 @@ public final class FitsLibrary {
      * what lets the index answer "what is in the range" without parsing a row.
      */
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS");
-    private static final DateTimeFormatter LINK_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     /** Where the library is: its folder, which relpaths resolve against, and its index. */
     public record Location(Path root, Path db) {}
@@ -503,42 +499,11 @@ public final class FitsLibrary {
         }
     }
 
-    /**
-     * A search link that opens HelioFITS Cache Manager's search with this range and, when a dataset
-     * is given, its instrument and wavelength filled in: {@code hfcore://search?...}, or
-     * {@code heliad://search?...} when the app installed is one from before the rename, which
-     * knows only that scheme. Parameters are sorted and encoded as the core's {@code Query.to_url}
-     * writes them, so the same search gives the same link from either side. The range is widened
-     * to whole seconds.
-     */
-    public static String link(long rangeStart, long rangeEnd, @Nullable Dataset set) {
-        Path app = app();
-        return link(app != null && app.getFileName().toString().equals(LEGACY_APP) ? "heliad" : "hfcore", rangeStart, rangeEnd, set);
-    }
-
-    static String link(String scheme, long rangeStart, long rangeEnd, @Nullable Dataset set) {
-        StringBuilder url = new StringBuilder(scheme).append("://search?end=").append(encode(linkTime(rangeEnd + 999)));
-        if (set != null && set.instrument() != null && !set.instrument().isEmpty())
-            url.append("&instrument=").append(encode(set.instrument()));
-        url.append("&start=").append(encode(linkTime(rangeStart)));
-        if (set != null && set.wavelength() != null)
-            url.append("&wavelength=").append(BigDecimal.valueOf(set.wavelength()).stripTrailingZeros().toPlainString());
-        return url.toString();
-    }
-
-    private static String linkTime(long millis) {
-        return LINK_TIME.format(Instant.ofEpochMilli(Math.floorDiv(millis, 1000L) * 1000L).atOffset(ZoneOffset.UTC));
-    }
-
-    private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
-    }
-
     /** The Mac app's bundle name, and its name before the rename (Heliad), still found. */
     static final String APP = "HelioFITS Cache Manager.app";
     static final String LEGACY_APP = "Heliad.app";
 
-    /** The installed HelioFITS Cache Manager on macOS (or Heliad.app from before the rename), which opens these links, or null. */
+    /** The installed HelioFITS Cache Manager on macOS (or Heliad.app from before the rename), or null. A build tree may borrow its core. */
     @Nullable
     public static Path app() {
         if (!System.getProperty("os.name", "").startsWith("Mac"))

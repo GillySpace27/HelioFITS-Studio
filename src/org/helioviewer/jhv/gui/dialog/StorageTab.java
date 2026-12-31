@@ -24,13 +24,14 @@ import org.helioviewer.jhv.thread.Task;
 
 /**
  * Settings > Storage: where the exports and the download cache are kept, how big they are, and a
- * button that moves what is already there. The choice lives in StorageFolders and applies at once.
+ * button that moves what is already there. The choice lives in StorageFolders, is for every Studio on
+ * this computer, and applies at once.
  */
 final class StorageTab extends JPanel {
 
-    private final Row exports = new Row("Exports", "Movies, screenshots and their .hfrec records.",
+    private final Row exports = new Row("Exports", "Movies, screenshots and their .hfrec records, from every Studio on this computer.",
             StorageFolders.EXPORTS, Directories.EXPORTS, true);
-    private final Row cache = new Row("Download cache", "Downloaded data. Safe to delete: it downloads again when needed.",
+    private final Row cache = new Row("Download cache", "Downloaded data, shared by every Studio on this computer. Safe to delete: it downloads again when needed.",
             StorageFolders.FILECACHE, Directories.FILECACHE, false);
     private final Row jpeg2000 = new Row("Helioviewer frames (JPEG 2000)", "Shared by every Studio on this computer, and kept until you delete them in the Cache Manager.",
             StorageFolders.JPEG2000, Directories.JPEG2000, false);
@@ -65,7 +66,7 @@ final class StorageTab extends JPanel {
     /** Other Studio installs on this computer: seen read-only in Open Recent and the cache lookup (io/Siblings). */
     private static JPanel otherInstalls() {
         JPanel p = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
-        javax.swing.JCheckBox on = new javax.swing.JCheckBox("Include other installs on this computer (read-only)",
+        javax.swing.JCheckBox on = new javax.swing.JCheckBox("Include other installs' sessions and older downloads (read-only)",
                 !"false".equalsIgnoreCase(org.helioviewer.jhv.app.Settings.getProperty(org.helioviewer.jhv.io.Siblings.ENABLED_KEY)));
         JLabel found = new JLabel();
         Runnable show = () -> found.setText(org.helioviewer.jhv.io.Siblings.homes().stream()
@@ -96,7 +97,7 @@ final class StorageTab extends JPanel {
     private static JPanel cacheCap() {
         JPanel p = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT));
         p.setBorder(javax.swing.BorderFactory.createTitledBorder("Download cache limit"));
-        String now = org.helioviewer.jhv.app.Settings.getProperty(org.helioviewer.jhv.io.CacheCap.KEY);
+        String now = org.helioviewer.jhv.io.CacheCap.setting();
         javax.swing.JTextField gb = new javax.swing.JTextField(now == null ? "" : now, 5);
         JButton apply = new JButton("Apply");
         apply.addActionListener(e -> {
@@ -108,12 +109,17 @@ final class StorageTab extends JPanel {
                 org.helioviewer.jhv.app.Message.err("Download cache limit", "The limit must be a number of GB above zero, or blank for no limit.");
                 return;
             }
-            org.helioviewer.jhv.app.Settings.setProperty(org.helioviewer.jhv.io.CacheCap.KEY, v);
+            try {
+                org.helioviewer.jhv.io.CacheCap.set(v);
+            } catch (IOException ex) {
+                Message.err("Download cache limit", ex.getMessage());
+                return;
+            }
             Task.submitBackground("cache-cap", () -> { org.helioviewer.jhv.io.CacheCap.enforce(); return null; }, r -> {}, (ctx, t) -> {});
         });
         p.add(new JLabel("Keep at most"));
         p.add(gb);
-        p.add(new JLabel("GB (blank: no limit). Oldest files go first; files a saved session uses are kept."));
+        p.add(new JLabel("GB (blank: no limit). Oldest files go first; files a saved session uses, in any Studio here, are kept."));
         p.add(apply);
         return p;
     }
@@ -124,7 +130,9 @@ final class StorageTab extends JPanel {
         cache.refresh();
         jpeg2000.refresh();
         String fallback = StorageFolders.note();
-        note.setText(fallback == null ? " " : "<html>" + fallback + "</html>");
+        String older = org.helioviewer.jhv.io.OneStore.note();
+        note.setText(fallback == null && older == null ? " " : "<html>" + java.util.stream.Stream.of(fallback, older)
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining("<br>")) + "</html>");
     }
 
     private final class Row extends JPanel {

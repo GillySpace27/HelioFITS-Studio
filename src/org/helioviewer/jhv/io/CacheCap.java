@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.annotation.Nullable;
+
 import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.app.Session;
 import org.helioviewer.jhv.app.Settings;
@@ -20,8 +22,12 @@ import org.helioviewer.jhv.app.Settings;
  * Optional size cap on the download cache (Settings > Storage). Off unless the user sets one: saved
  * sessions restore offline because {@link NetFileCache} keeps what it downloaded.
  *
+ * <p>The cache is one for every Studio on this computer, so the cap is too: it is kept beside the shared folder
+ * choices ({@link StorageFolders#sharedValue}), and a cap a debug build has in its own settings does not count.
+ *
  * <p>Over the cap, the oldest files go first, except any file a saved session names (every session
- * in the states folder, its Recovery snapshots and Open Recent). If a session cannot be read, nothing is deleted: losing
+ * in the states folder, its Recovery snapshots and Open Recent, of this install and of every other one found:
+ * {@link Siblings#all}). If a session cannot be read, nothing is deleted: losing
  * a session's data is worse than a cache over its cap.
  */
 public final class CacheCap {
@@ -36,11 +42,25 @@ public final class CacheCap {
     /** The cap in bytes, or 0 for none. */
     public static long capBytes() {
         try {
-            double gb = Double.parseDouble(String.valueOf(Settings.getProperty(KEY)).trim());
+            double gb = Double.parseDouble(String.valueOf(setting()).trim());
             return gb > 0 ? (long) (gb * (1L << 30)) : 0;
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    /** The cap as it was typed, or null: the shared one, else what the regular install had in its settings before it was shared. */
+    @Nullable
+    public static String setting() {
+        String shared = StorageFolders.sharedValue(KEY);
+        return shared != null ? shared : Directories.homeIsShared() ? Settings.getProperty(KEY) : null;
+    }
+
+    /** Set the cap in GB for every Studio on this computer; blank for none. */
+    public static void set(String gb) throws IOException {
+        StorageFolders.setSharedValue(KEY, gb);
+        if (Directories.homeIsShared())
+            Settings.setProperty(KEY, gb); // for an older release, which reads it there
     }
 
     /** Apply the cap now, off the calling thread's critical path: cheap when there is no cap. */
@@ -51,15 +71,12 @@ public final class CacheCap {
         try {
             Set<String> keep = new HashSet<>();
             List<File> sessions = new ArrayList<>();
-            for (File dir : List.of(Directories.STATES.getFile(), org.helioviewer.jhv.app.Recovery.recoveryDir())) {
-                File[] states = dir.listFiles(File::isFile);
-                if (states == null && dir.isDirectory())
-                    throw new IOException("cannot list " + dir); // unreadable is not empty
-                if (states != null)
-                    sessions.addAll(List.of(states));
-            }
+            for (File dir : List.of(Directories.STATES.getFile(), org.helioviewer.jhv.app.Recovery.recoveryDir()))
+                sessions.addAll(Siblings.filesIn(dir));
             for (String p : Session.recentSessions())
                 sessions.add(new File(p));
+            for (java.nio.file.Path home : Siblings.all())
+                sessions.addAll(Siblings.sessions(home));
             for (File s : sessions)
                 keep.addAll(namesIn(Files.readString(s.toPath())));
             int n = evict(Directories.FILECACHE.getFile(), cap, keep);

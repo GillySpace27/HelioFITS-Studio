@@ -48,7 +48,7 @@ import com.jidesoft.dialog.StandardDialog;
  * <li>VSO (FITS): calibrated FITS through the Virtual Solar Observatory.</li>
  * <li>Direct (FITS): a mission's own archive, each with its own dialog (seeded from the master
  * range), and LASCO from NRL, which needs nothing more than the range.</li>
- * <li>Local FITS Library: what the HelioFITS Cache Manager has already downloaded to this computer.</li>
+ * <li>Local FITS Library: the FITS files already downloaded to this computer.</li>
  * </ul>
  *
  * <p>Every FITS route asks the FITS library first ({@link FitsLibraryFirst}), so data already on disk
@@ -148,7 +148,7 @@ public final class ImageDialog extends StandardDialog implements DataSources.Lis
         tabs.addTab(TAB_DIRECT, buildDirectTab());
         tabs.setToolTipTextAt(2, "Straight from a mission's own archive, for the ones VSO serves badly or not at all.");
         tabs.addTab(TAB_LIBRARY, libraryTab);
-        tabs.setToolTipTextAt(3, "FITS the HelioFITS Cache Manager has already downloaded to this computer. Nothing downloads.");
+        tabs.setToolTipTextAt(3, "FITS files already downloaded to this computer, by Studio or by HelioFITS Core. Nothing downloads.");
         tabs.addChangeListener(e -> {
             libraryTab.setFront(tabs.getSelectedComponent() == libraryTab);
             selectionChanged();

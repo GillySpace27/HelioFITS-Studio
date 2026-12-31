@@ -106,7 +106,7 @@ public final class BackgroundFiles {
             out.insertComment(result.note());
 
         File file = new File(outDir, name(frame, choice));
-        File partial = new File(outDir, file.getName() + ".part");
+        File partial = OneStore.partial(file.toPath()).toFile(); // the folder is shared: another Studio may be writing this one
         try (Fits fits = new Fits(); FitsFile stream = new FitsFile(partial, "rw")) {
             fits.addHDU(hdu);
             fits.write(stream);
