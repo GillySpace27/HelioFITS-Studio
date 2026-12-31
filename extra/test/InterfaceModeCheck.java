@@ -180,15 +180,24 @@ public final class InterfaceModeCheck {
         InterfaceMode.keep("nothing", !InterfaceMode.isOpen("nothing"));
     }
 
+    private static int child(boolean mac) throws Exception {
+        List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1", "-Dhfs.modeMac=" + mac));
+        if (Boolean.getBoolean("java.awt.headless"))
+            cmd.add("-Djava.awt.headless=true");
+        cmd.addAll(org.helioviewer.jhv.app.JvmExports.flags());
+        cmd.addAll(List.of("-cp", System.getProperty("java.class.path"), InterfaceModeCheck.class.getName()));
+        return new ProcessBuilder(cmd).inheritIO().start().waitFor();
+    }
+
     public static void main(String[] args) throws Exception {
         // The Levels row needs java.desktop/sun.swing exported, as in ImageLayerFoldsCheck.
         if (System.getProperty("hfs.modeChild") == null) {
-            List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1"));
-            if (Boolean.getBoolean("java.awt.headless"))
-                cmd.add("-Djava.awt.headless=true");
-            cmd.addAll(org.helioviewer.jhv.app.JvmExports.flags());
-            cmd.addAll(List.of("-cp", System.getProperty("java.class.path"), InterfaceModeCheck.class.getName()));
-            System.exit(new ProcessBuilder(cmd).inheritIO().start().waitFor());
+            int failed = child(false);
+            if (failed == 0 && !System.getProperty("os.name").startsWith("Mac")) {
+                System.out.println("The same with a Mac's menus:");
+                failed = child(true);
+            }
+            System.exit(failed);
         }
         java.nio.file.Path home = Files.createTempDirectory("hfs-interface-mode");
         System.setProperty("user.home", home.toString()); // never the real settings
@@ -225,10 +234,28 @@ public final class InterfaceModeCheck {
         });
     }
 
+    /** The menus a Mac gets, on another system: Window is there, and Live Log is in it. Not a stand-in for a run on a Mac. */
+    private static void macMenus() {
+        try {
+            java.lang.reflect.Field mac = org.helioviewer.jhv.app.Platform.class.getDeclaredField("isMacOS");
+            mac.setAccessible(true);
+            boolean was = mac.getBoolean(null);
+            mac.setBoolean(null, true);
+            List<Component> in = all(MainFrame.get().getContentPane());
+            MainFrame.get().setJMenuBar(new MenuBar((ToolBar) in.stream().filter(ToolBar.class::isInstance).findFirst().orElseThrow(),
+                    (org.helioviewer.jhv.gui.component.StatusPanel) in.stream().filter(org.helioviewer.jhv.gui.component.StatusPanel.class::isInstance).findFirst().orElseThrow()));
+            mac.setBoolean(null, was); // the rest of the program is on the system it is on
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static void window(String uri) {
         org.helioviewer.jhv.gui.UIGlobals.setLaf();
         MainFrame.prepare().pack();
         Palette.restoreOpen();
+        if (Boolean.getBoolean("hfs.modeMac"))
+            macMenus();
         JMenuBar bar = MainFrame.get().getJMenuBar();
         LayerOptionSections options = new LayerOptionSections(new JPanel(new BorderLayout()), new JPanel(new BorderLayout()), new JPanel(new BorderLayout()));
         ImageLayer layer = ImageLayer.createDetached(new JSONObject().put("uris", new JSONArray().put(uri)).put("imageParams", new JSONObject().put("pixelFootprint", true).put("pixelSampling", "BlockMean")).put("filter", "None"));
@@ -618,17 +645,13 @@ public final class InterfaceModeCheck {
             List<String> bad = new ArrayList<>();
             JMenu advanced = item(menu, "Advanced") instanceof JMenu a ? a : null;
             for (InterfaceMode.MenuEntry entry : e.getValue()) {
-                if (org.helioviewer.jhv.app.Platform.isMacOS() && entry.item().equals("Live Log...")) { // a Mac has it in Window, which nothing is tucked away from
-                    JMenu window = menu(bar, "Window");
-                    if (window == null || item(window, entry.item()) == null)
-                        bad.add(entry.item() + " (not in the Window menu)");
-                    continue;
-                }
                 int clicks = 1; // the menu
-                Component c = item(menu, entry.item());
-                if (c == null && advanced != null) {
+                JMenu window = entry.item().equals("liveLog") ? menu(bar, "Window") : null; // a Mac has it there
+                JMenu inside = window == null ? advanced : item(window, "Advanced") instanceof JMenu a ? a : null;
+                Component c = item(window == null ? menu : window, entry.item());
+                if (c == null && inside != null) {
                     clicks++;
-                    c = item(advanced, entry.item());
+                    c = item(inside, entry.item());
                 }
                 clicks++; // the item, or for a list of choices the one that opens it
                 if (c == null || clicks > LIMIT || clicks != LIMIT)
@@ -641,6 +664,36 @@ public final class InterfaceModeCheck {
                 tidy &= !(items[i] instanceof javax.swing.JSeparator && items[i - 1] instanceof javax.swing.JSeparator);
             expect(e.getKey() + ": Advanced comes last, and no two rules touch", tidy && !(items[0] instanceof javax.swing.JSeparator));
         }
+        if (menu(bar, "Window") instanceof JMenu window)
+            windowList(window);
+    }
+
+    // A Mac's Window menu lists the open windows anew each time it opens, also while something in it is tucked away
+    private static void windowList(JMenu window) {
+        List<String> fixed = texts(window);
+        expect("Window: Live Log is in Advanced, which comes last " + fixed, fixed.getLast().equals("Advanced") && !fixed.contains("Live Log..."));
+        List<org.helioviewer.jhv.app.Session.WindowInfo> two = List.of(new org.helioviewer.jhv.app.Session.WindowInfo(1, "One", true), new org.helioviewer.jhv.app.Session.WindowInfo(2, "Two", false));
+        for (int i = 0; i < 2; i++) // opened twice
+            MenuModes.relist(window, () -> MenuBar.rebuildWindowList(window, two));
+        List<String> listed = texts(window);
+        expect("Window: opened twice, each window is listed once and Advanced still comes last " + listed,
+                listed.stream().filter(List.of("One", "Two")::contains).toList().equals(List.of("One", "Two")) && listed.getLast().equals("Advanced") && !listed.contains("Live Log...") && !twoRules(listed));
+        InterfaceMode.setSimplified(false);
+        List<String> plain = texts(window);
+        expect("Window: in the Advanced interface Live Log is back above the list " + plain,
+                plain.subList(plain.size() - 5, plain.size()).equals(List.of("-", "Live Log...", "-", "One", "Two")) && !twoRules(plain));
+        MenuModes.relist(window, () -> MenuBar.rebuildWindowList(window, List.of()));
+        expect("Window: with none to list it ends in Live Log " + texts(window), texts(window).getLast().equals("Live Log..."));
+        InterfaceMode.setSimplified(true);
+        expect("Window: Simplified again, as it was", texts(window).equals(fixed));
+    }
+
+    private static List<String> texts(JMenu menu) {
+        return java.util.Arrays.stream(menu.getMenuComponents()).map(c -> c instanceof JMenuItem i ? i.getText() : "-").toList();
+    }
+
+    private static boolean twoRules(List<String> texts) {
+        return java.util.stream.IntStream.range(1, texts.size()).anyMatch(i -> texts.get(i).equals("-") && texts.get(i - 1).equals("-"));
     }
 
     // More, tool

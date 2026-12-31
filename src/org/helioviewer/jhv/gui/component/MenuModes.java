@@ -183,14 +183,14 @@ public final class MenuModes implements Interfaces.LazyComponent {
 
     private MenuModes() {}
 
-    /** Menus made anew each time they open: Tools leaves out what is hidden itself, and a Mac's Window lists the windows. */
-    private static final Set<String> REBUILT = Set.of("Tools", "Window");
+    /** Made anew each time it opens, and leaves out what is hidden itself. */
+    private static final String REBUILT = "Tools";
 
     /** The menus this follows, found on first use: they are complete only once the menu bar is. */
     private List<Arranged> menus() {
         if (menus.isEmpty())
             for (int i = 0; i < bar.getMenuCount(); i++)
-                if (bar.getMenu(i) instanceof JMenu menu && menu != betaMenu && !REBUILT.contains(menu.getText()))
+                if (bar.getMenu(i) instanceof JMenu menu && menu != betaMenu && !REBUILT.equals(menu.getText()))
                     menus.add(new Arranged(menu));
         return menus;
     }
@@ -255,13 +255,8 @@ public final class MenuModes implements Interfaces.LazyComponent {
             return;
         a.silent = silent;
 
+        restore(a);
         JPopupMenu popup = a.menu.getPopupMenu();
-        popup.remove(a.rule);
-        popup.remove(a.advanced);
-        for (Taken t : a.taken.reversed())
-            popup.insert(t.component(), Math.min(t.index(), popup.getComponentCount()));
-        a.taken.clear();
-        a.menu.setVisible(true);
         if (want.isEmpty())
             return;
 
@@ -287,6 +282,31 @@ public final class MenuModes implements Interfaces.LazyComponent {
         if (popup.getComponentCount() > 0 && !(popup.getComponent(popup.getComponentCount() - 1) instanceof JSeparator))
             popup.add(a.rule);
         popup.add(a.advanced);
+    }
+
+    /** The menu as it was built: every item in its own place and no Advanced. */
+    private static void restore(Arranged a) {
+        JPopupMenu popup = a.menu.getPopupMenu();
+        popup.remove(a.rule);
+        popup.remove(a.advanced);
+        for (Taken t : a.taken.reversed())
+            popup.insert(t.component(), Math.min(t.index(), popup.getComponentCount()));
+        a.taken.clear();
+        a.menu.setVisible(true);
+    }
+
+    /**
+     * {@code menu} is opening and {@code list} makes its tail anew (a Mac's Window lists the windows): that
+     * is done on the menu as it was built, so that places are remembered right and Advanced still comes last.
+     */
+    static void relist(JMenu menu, Runnable list) {
+        MenuModes modes = INSTALLED.get();
+        Arranged a = modes == null ? null : modes.menus().stream().filter(m -> m.menu == menu).findFirst().orElse(null);
+        if (a != null)
+            restore(a);
+        list.run();
+        if (a != null)
+            arrange(a);
     }
 
     private static void lift(Arranged a, JPopupMenu popup, Component c) {

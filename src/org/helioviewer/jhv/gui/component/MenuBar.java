@@ -454,12 +454,10 @@ public final class MenuBar extends JMenuBar {
             catalogItem(windowMenu, "windowZoom");
             windowMenu.addSeparator();
             catalogItem(windowMenu, "liveLog");
-            windowMenu.addSeparator();
-            int fixedCount = windowMenu.getItemCount(); // items above the live window list
             windowMenu.addMenuListener(new javax.swing.event.MenuListener() {
                 @Override
                 public void menuSelected(javax.swing.event.MenuEvent e) {
-                    rebuildWindowList(windowMenu, fixedCount);
+                    MenuModes.relist(windowMenu, () -> rebuildWindowList(windowMenu, org.helioviewer.jhv.app.Session.liveWindows()));
                 }
 
                 @Override public void menuDeselected(javax.swing.event.MenuEvent e) {}
@@ -641,15 +639,25 @@ public final class MenuBar extends JMenuBar {
         recent.add(other);
     }
 
-    // Replace the dynamic tail of the Window menu with one checkable item per open window.
-    private static void rebuildWindowList(JMenu windowMenu, int fixedCount) {
-        while (windowMenu.getItemCount() > fixedCount)
-            windowMenu.remove(windowMenu.getItemCount() - 1);
+    private static final String WINDOW_LIST = "hfs.windowList"; // on what rebuildWindowList added
 
-        for (org.helioviewer.jhv.app.Session.WindowInfo w : org.helioviewer.jhv.app.Session.liveWindows()) {
+    // Replace the dynamic tail of the Window menu, its rule included, with one checkable item per open window.
+    static void rebuildWindowList(JMenu windowMenu, java.util.List<org.helioviewer.jhv.app.Session.WindowInfo> windows) {
+        for (java.awt.Component c : windowMenu.getMenuComponents())
+            if (((javax.swing.JComponent) c).getClientProperty(WINDOW_LIST) != null)
+                windowMenu.remove(c);
+
+        java.util.List<javax.swing.JComponent> list = new java.util.ArrayList<>();
+        for (org.helioviewer.jhv.app.Session.WindowInfo w : windows) {
+            if (list.isEmpty())
+                list.add(new javax.swing.JPopupMenu.Separator());
             JCheckBoxMenuItem item = new JCheckBoxMenuItem(w.name(), w.current());
             item.addActionListener(e -> org.helioviewer.jhv.app.Session.raiseWindow(w.pid()));
-            windowMenu.add(item);
+            list.add(item);
+        }
+        for (javax.swing.JComponent c : list) {
+            c.putClientProperty(WINDOW_LIST, true);
+            windowMenu.add(c);
         }
     }
 
