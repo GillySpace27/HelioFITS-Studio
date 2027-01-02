@@ -53,12 +53,13 @@ public final class CacheCap {
     @Nullable
     public static String setting() {
         String shared = StorageFolders.sharedValue(KEY);
-        return shared != null ? shared : Directories.homeIsShared() ? Settings.getProperty(KEY) : null;
+        return shared != null ? shared.equals("0") ? null : shared : Directories.homeIsShared() ? Settings.getProperty(KEY) : null;
     }
 
     /** Set the cap in GB for every Studio on this computer; blank for none. */
     public static void set(String gb) throws IOException {
-        StorageFolders.setSharedValue(KEY, gb);
+        // no cap is written as 0 by a debug build: with nothing there, the regular install would go back to the one in its own settings
+        StorageFolders.setSharedValue(KEY, gb.isBlank() && !Directories.homeIsShared() ? "0" : gb);
         if (Directories.homeIsShared())
             Settings.setProperty(KEY, gb); // for an older release, which reads it there
     }

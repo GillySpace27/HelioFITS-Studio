@@ -177,6 +177,12 @@ public final class OneStoreCheck {
         b = OneStore.bringExports(from, home, exports, 0);
         expect("a file that has the name already is not replaced", b != null && b.left() == 1 && Files.readString(to.resolve("later.png")).equals("another"));
         Files.delete(from.resolve("later.png"));
+        write(from.resolve("whole.png"), "whole");
+        write(to.resolve("whole.png"), "whole");
+        b = OneStore.bringExports(from, home, exports, Long.MAX_VALUE / 2);
+        expect("one copied just before a kill needs no room to be written down", b != null && b.copied() == 0 && b.left() == 0
+                && Files.readString(home.resolve(OneStore.BROUGHT)).contains("file\twhole.png"));
+        Files.delete(from.resolve("whole.png"));
         expect("a folder is never copied into itself", OneStore.bringExports(from, home, from.resolve("python-1"), 0) == null);
     }
 
@@ -219,7 +225,8 @@ public final class OneStoreCheck {
         expect("and one nobody names goes", !Files.exists(data.resolve("FileCache/unused")));
         CacheCap.set("");
         Settings.setProperty(Siblings.ENABLED_KEY, "true");
-        expect("blank means no cap again", CacheCap.capBytes() == 0);
+        expect("blank means no cap again", CacheCap.capBytes() == 0 && CacheCap.setting() == null);
+        expect("also for the regular install, which may have one in its own settings", "0".equals(StorageFolders.sharedValue(CacheCap.KEY)));
         Files.delete(older.resolve("States/Recovery/autosave.jhv"));
     }
 

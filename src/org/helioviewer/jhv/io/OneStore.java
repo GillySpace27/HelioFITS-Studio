@@ -251,13 +251,15 @@ public final class OneStore {
 
             List<Path> todo = new ArrayList<>();
             long[] bytes = new long[1];
+            Path before = name == null ? null : exports.resolve(name);
             Files.walkFileTree(source, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     String n = file.getFileName().toString();
                     if (attrs.isRegularFile() && !n.endsWith(".tmp") && !n.equals(".DS_Store") && !brought.contains(key(source, file))) {
                         todo.add(file);
-                        bytes[0] += attrs.size();
+                        if (before == null || !Files.exists(before.resolve(source.relativize(file).toString())))
+                            bytes[0] += attrs.size(); // one copied just before a kill, and not written down, takes no more room
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -270,7 +272,7 @@ public final class OneStore {
             });
             if (todo.isEmpty())
                 return new Brought(0, 0, 0, name == null ? null : exports.resolve(name).toString());
-            if (Files.getFileStore(exports).getUsableSpace() - bytes[0] < keepFree)
+            if (bytes[0] > 0 && Files.getFileStore(exports).getUsableSpace() - bytes[0] < keepFree)
                 throw new IOException("copying them takes " + (bytes[0] >> 20) + " MB, and there is not enough room for that at " + exports);
 
             if (name == null) {

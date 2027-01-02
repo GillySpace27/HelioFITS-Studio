@@ -40,7 +40,8 @@ build keeps all of them in `~/HFStudio/Installs/debug`, a folder of its own that
 rebuild touches. `HFS_DEBUG_NAME=other release/debug-build.sh` uses `Installs/other` instead.
 
 Up to 2026-12-30 that folder was `~/HFStudio-debug`. The first launch copies the settings, sessions, autosaves and
-templates from there, once; the old folder stays as it was, and can be deleted by hand when no older build is used.
+templates from there, once; the old folder stays as it was. Do not delete it while a session still names a file in it:
+its `Downloads` and its imported 3D models (`Models/imported`) are not copied, and sessions open them where they are.
 
 How: `Directories.HOME` is `~/HFStudio`, and what is one install's own (Settings, States, Logs, Templates, Studies,
 Timelines, Backups) follows. The environment variable `HFS_HOME` (or the property `-Dhfs.home`) names another install, whose
