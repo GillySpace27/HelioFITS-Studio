@@ -9,6 +9,7 @@ import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
@@ -100,7 +101,9 @@ final class InstallHome {
                 OneStore.copy(file, to, "hfs-copy-", true);
         }
         Files.createDirectories(home);
-        Files.writeString(home.resolve(BROUGHT_FROM), from + "\n", StandardCharsets.UTF_8);
+        Path mark = home.resolve(BROUGHT_FROM), tmp = OneStore.partial(mark); // whole or not there: a cut-off path would hide the old folder
+        Files.writeString(tmp, from + "\n", StandardCharsets.UTF_8);
+        Files.move(tmp, mark, StandardCopyOption.REPLACE_EXISTING);
         return "Copied this install's settings, sessions and templates (" + files.size() + " files) from " + from + " to " + home + "; the originals are left as they were";
     }
 

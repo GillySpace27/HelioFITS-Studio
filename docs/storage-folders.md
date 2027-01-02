@@ -59,7 +59,8 @@ Recovery snapshots, templates, studies, timelines, kernels, reports not sent yet
 settings that point to one of those files (the open session, recent ones, the sessions folder) point to the copy. The
 originals stay as they were; logs and backups are not copied. When a file cannot be copied (a full disk), Studio goes on with
 the earlier folder and tries again at the next launch. `brought-from.txt` in the new folder says where the files came
-from, and that it is done. Check: `extra/test/InstallHomeCheck.java`.
+from, and that it is done. Files that a session opens from the earlier folder are not copied (its `Downloads`, 3D models imported into
+`Models/imported`), so keep that folder while a session names one. Check: `extra/test/InstallHomeCheck.java`.
 
 ### What is shared
 
