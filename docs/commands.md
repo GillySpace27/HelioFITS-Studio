@@ -76,6 +76,7 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `annotationSet` | write | The Annotation palette: the shape Shift-drag draws, its colour and thickness. |
 | `layerShow` | write | Any layer's checkbox in the sidebar, by the name it shows. |
 | `layerMaster` | write | An image layer's master radio in the sidebar, by `layer_id`: the movie and its export step by that layer. Answers with its `layerList` entry. |
+| `simplifiedSet` | write | What the Simplified interface hides, as the Keybindings Manager's Hide column: `hide`, `show` and `reset` take command ids, `quiet` leaves out the + rows, Advanced menus and hidden buttons in More as well. Answers with every command it hides (`hidden`). An id with no menu item or button of its own, or one that always stays, is refused and nothing is changed. |
 | `displaySet` | write | The View menu's switches (ticked through the menu items) and the HDR brightness, mapping, knee and in-range. |
 | `restoreScaling` | write | `/` on the canvas: zoom, warp and crop back as last loaded or saved. |
 | `layerAddPunch` | write | Adds a PUNCH layer from the public archive, as New PUNCH Layer does: `level` (`1`, `2`, `3`, `Q`), `product` (`PAM`, `CAM`, `PTM`, ...), `start`, `end`, `version` (`v0m` or `latest`, never a mix), `cadence_s`. The layer keeps its query and gets one shared display range. |
@@ -124,7 +125,7 @@ what the dialog starts. This is each one's standing. A row moves when its twin l
 | `sdoCutout`, `openUserManual`, `openChangeLog`, `reportBug`, `sendFeedback`, `checkForUpdates` | not needed: they open a browser page or a form |
 | Tours, `takeTour`, `welcome`, `tipOfTheDay`, `searchControls`, `keyboardShortcuts` | not needed: teaching the interface |
 | `show*`, `fold*`, `toggle*Sidebar`, `toggleTimeline`, `interfaceScale*`, `displaySettings`, `present`, `window*`, `newWindow` | not needed: window layout |
-| `taskManager`, `activityWindow`, `timelineManager`, `toolbarManager`, `themeManager`, `keybindingsManager`, `datasetFolders`, `openExportsFolder` | not needed: managers and folders a person browses (`ActivityCommands` reads activity) |
+| `taskManager`, `activityWindow`, `timelineManager`, `toolbarManager`, `themeManager`, `keybindingsManager`, `hiddenControls`, `datasetFolders`, `openExportsFolder` | not needed: managers and folders a person browses (`ActivityCommands` reads activity) |
 
 `cameraPan` moves the view by screen pixels; there is no command to centre it on a point. Tracking
 (`cmeTrack`, `cometTrack`) does the following that a pan would otherwise stand in for: `warp` and `crop`

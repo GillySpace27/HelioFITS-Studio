@@ -32,7 +32,8 @@ import org.helioviewer.jhv.gui.registry.ModifierSides;
  * <p>This cannot bring back a key the system takes before the application sees it (Ctrl+digit
  * switches desktops when Mission Control has that on); the Mac defaults avoid those instead.
  *
- * <p>Only the commands listed in {@link #ids()} are routed, and only while the main window has the
+ * <p>Only the commands listed in {@link #ids()} are routed, with any whose menu item the interface mode
+ * has left out of the menus ({@link MenuModes#offScreen}: a shortcut works whether or not its item shows), and only while the main window has the
  * focus, which is where the menu bar's own accelerators work.
  *
  * <p>Never a system key: Cmd+Tab, Cmd+Shift+Tab, Cmd+Q, Cmd+H, Cmd+M, Cmd+Space and Cmd+` are
@@ -149,10 +150,22 @@ public final class CommandKeys {
         }
         for (ActionCatalog.Entry entry : ActionCatalog.all()) {
             KeyBinding kb = KeyBindings.fromAction(entry.action());
-            if (kb != null && kb.isSided() && kb.matches(e, code, heldSides))
+            if (kb != null && kb.matches(e, code, heldSides) && (kb.isSided() || MenuModes.offScreen(entry.id()) && !taken(e)))
                 return entry.action();
         }
         return null;
+    }
+
+    /** Whether the control with the keyboard, or one around it, answers this press itself: a menu bar is only asked after those. */
+    private static boolean taken(KeyEvent e) {
+        javax.swing.KeyStroke ks = javax.swing.KeyStroke.getKeyStrokeForEvent(e);
+        int when = javax.swing.JComponent.WHEN_FOCUSED;
+        for (java.awt.Component c = e.getComponent(); c != null; c = c.getParent()) {
+            if (c instanceof javax.swing.JComponent jc && jc.isEnabled() && jc.getInputMap(when).get(ks) instanceof Object key && jc.getActionMap().get(key) != null)
+                return true;
+            when = javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT;
+        }
+        return false;
     }
 
     /**

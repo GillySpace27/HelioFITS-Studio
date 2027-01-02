@@ -2513,6 +2513,42 @@
         "type": "object",
         "properties": {}
       },
+      "name": "quietInterface",
+      "description": "In Simplified, also leave out the ways to what is tucked away: the + rows, the Advanced menus and the buttons in More. The footer, Search Controls and the Keybindings Manager still reach everything",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "name": "hiddenControls",
+      "description": "What the Simplified interface hides, in the Keybindings Manager, to bring back or hide more",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": true
+      },
+      "x-effect": "ui"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
       "name": "toggleLeftSidebar",
       "description": "Fold the left sidebar to its rail, or open it",
       "annotations": {
@@ -4970,6 +5006,48 @@
       },
       "name": "timestampSet",
       "description": "Set the on-canvas timestamp as its layer options do (size, place, clock, the master layer's name) and a caption line of your own under it, e.g. the instruments a composite shows; an empty caption removes it",
+      "annotations": {
+        "destructiveHint": false,
+        "readOnlyHint": false
+      },
+      "x-effect": "write"
+    },
+    {
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "hidden": {"type": "array"},
+          "quiet": {"type": "boolean"}
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "hide": {
+            "description": "Command ids to hide",
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "show": {
+            "description": "Command ids to keep on screen",
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "reset": {
+            "description": "Command ids to put back as the program came",
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "quiet": {
+            "description": "Leave out the + rows, the Advanced menus and the hidden buttons in More as well",
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "name": "simplifiedSet",
+      "description": "Choose what the Simplified interface hides, as the Hide column of the Keybindings Manager does: commands by id, each its menu item and its toolbar button. Answers with every command it hides now. No arguments only reads. simplifiedInterface switches the interface itself",
       "annotations": {
         "destructiveHint": false,
         "readOnlyHint": false

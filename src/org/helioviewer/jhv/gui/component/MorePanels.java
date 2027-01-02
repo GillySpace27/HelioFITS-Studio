@@ -176,7 +176,7 @@ public final class MorePanels {
                     p.setVisible(show);
             }
             row.setText(hidden == 0 ? "More panels" : "+ " + hidden + " more panel" + (hidden == 1 ? "" : "s"));
-            boolean wanted = InterfaceMode.simplified() && !panes.isEmpty();
+            boolean wanted = InterfaceMode.simplified() && !InterfaceMode.quiet() && !panes.isEmpty();
             if (isVisible() != wanted)
                 setVisible(wanted);
         }

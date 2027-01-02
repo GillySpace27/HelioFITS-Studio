@@ -112,7 +112,7 @@ public final class GlobalPreferences {
 
     /** Prefixes and exact keys that may travel. Order does not matter. */
     private static final String[] ALLOW_PREFIX = {
-            "display.", "ui.", "keys.", "canvasKeys.", "cme.", "identify.", "load.", "study.", "video.", "activity.", "playback.",
+            "display.", "ui.", "keys.", "hide.", "canvasKeys.", "cme.", "identify.", "load.", "study.", "video.", "activity.", "playback.",
             "player.", "plugins.", "export.", "preferences.", "presentation.keep", "api.glow", "record."};
     private static final java.util.Set<String> ALLOW_EXACT = java.util.Set.of(
             "dataSources.defaultServer", "startup.sampHub", "startup.mode", "startup.welcome", "startup.welcomeSeen", "startup.welcomeVersion",
@@ -349,6 +349,8 @@ public final class GlobalPreferences {
             String v = value.strip();
             return v.isEmpty() || v.equals("none") || keystroke(v) ? null : "'" + value + "' is not a keystroke";
         }
+        if (key.startsWith("hide.")) // gui/InterfaceMode
+            return value.isBlank() || java.util.Set.of("show", "hide", "hide on", "hide off").contains(value.strip()) ? null : "'" + value + "' is not show or hide";
         if (key.startsWith("canvasKeys.") && !key.equals("canvasKeys.invert") && !key.equals("canvasKeys.degreesPerSecond")
                 && !key.startsWith("canvasKeys.pan") && !key.equals("canvasKeys.toolMomentary")) {
             String v = value.strip();

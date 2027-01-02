@@ -58,15 +58,18 @@ public final class DesktopIntegration {
     }
 
     public static void setQuitHandler(QuitHandler handler) {
-        Desktop.getDesktop().setQuitHandler(handler);
+        if (Desktop.getDesktop().isSupported(Desktop.Action.APP_QUIT_HANDLER))
+            Desktop.getDesktop().setQuitHandler(handler);
     }
 
     public static void setPreferencesHandler(PreferencesHandler handler) {
-        Desktop.getDesktop().setPreferencesHandler(handler);
+        if (Desktop.getDesktop().isSupported(Desktop.Action.APP_PREFERENCES))
+            Desktop.getDesktop().setPreferencesHandler(handler);
     }
 
     public static void setAboutHandler(AboutHandler handler) {
-        Desktop.getDesktop().setAboutHandler(handler);
+        if (Desktop.getDesktop().isSupported(Desktop.Action.APP_ABOUT))
+            Desktop.getDesktop().setAboutHandler(handler);
     }
 
     private DesktopIntegration() {}
