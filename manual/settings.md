@@ -18,6 +18,15 @@ Where this manual names a menu item or a panel that you do not see, it is in one
 that is not at its usual setting stays on screen, whether you, a session or a script changed it, so nothing hidden
 is changing your picture. Sessions, exports and scripts work the same in both.
 
+You decide what Simplified hides. **Settings > Keybindings** has a **Hide in Simplified** column: tick a command you
+never use, untick one you want back. Its menu item and its toolbar button go together, and its shortcut keeps working. **Reset** puts
+one back as the program came, and **Reset All...** asks whether to do that for the keybindings, for what is hidden, or both.
+
+To leave even the ways to them out of sight, click the footer and tick **Quiet** (also in **Settings > Keybindings**). The **+ more** rows,
+the **Advanced** menus and the hidden buttons in **More** go as well, and a menu with nothing left in it goes too. Three things
+still reach everything: **Hidden controls...** in the same footer list, which shows only what is hidden,
+{menuselection}`Help --> Search Controls...`, and switching to Advanced.
+
 {menuselection}`Help --> Show Beta Features` shows features that are not finished yet. Each is marked **(beta)**
 where it stands, and a **Beta** menu before Help lists them and takes you there.
 
@@ -45,7 +54,7 @@ and Cmd with Left and Right) are not commands; **Canvas keys...** on the same ta
 ## Moving your configuration to another computer
 
 {menuselection}`File --> Save Global Preferences...` (also **Settings > General > Global preferences**) writes one
-readable JSON file with your settings: keybindings and Canvas keys, interface and text scale, the toolbar,
+readable JSON file with your settings: keybindings and Canvas keys, what Simplified hides, interface and text scale, the toolbar,
 sidebar and palette layout, Identify, the load guard limits, and the other options in the Settings dialog.
 It never holds a password, a proxy login, the install id, the local API key (`api.json`) or window
 positions. Folder paths (download, session and export folders, recent sessions) are left out unless you

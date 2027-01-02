@@ -21,6 +21,7 @@ makes the clicks on the real window.
 |---|---|---|
 | Simplified Interface | View | the footer, Search Controls, a key of your own (Settings > Keybindings) |
 | Show Beta Features | Help | the same three |
+| Quiet Simplified Interface | none | the footer, Settings > Keybindings, Search Controls, a key of your own |
 
 The footer always says which interface this is: Simplified, Advanced, and " + Beta" after either. A click
 on it lists the choices, so everything is two clicks away from anywhere. A switch is also said once, for a
@@ -36,7 +37,7 @@ installation starts in Simplified.
    - a toolbar button, to **More**;
    - a sidebar section, to the **+ N more panels** row at the foot of its sidebar;
    - a row in a panel, behind that panel's **+ N more settings** row.
-2. **Never more than three clicks.** Counted from the opening window with the section folded; the third click
+2. **Never more than three clicks**, unless the person asked for quiet (below). Counted from the opening window with the section folded; the third click
    is on the control itself or, for a list of choices, the one that opens the list. A control that cannot
    meet that is not tucked away.
 3. **A control in use is never hidden.** Anything away from its usual setting stays on screen, whoever
@@ -51,6 +52,32 @@ installation starts in Simplified.
    earlier versions had them, so the changelog says where they went, a layer that has one keeps showing it, and
    searching for one finds Show Beta Features.
 
+## Your own choice of what is hidden
+
+Gilly asked for this on Dec 30, 2026: hide the controls you will never use, and bring them back when you need them.
+
+- **Settings > Keybindings has a column, Hide in Simplified.** A tick is for one command: its menu item and its toolbar
+  button, which are one thing (`InterfaceMode.commandOf` pairs those whose names differ). Commands with neither have no box.
+- **Only what you change is stored**, one setting per command (`hide.<command id>`), so a later version's list still applies to
+  everything you never touched. Reset and Reset All clear them, and Global Preferences carries them.
+- **Rule 3 holds for a switch you hide.** It is hidden in the state it has at that moment and comes back when that changes.
+- **Six commands have no box**, because they are the ways back: Simplified Interface, Show Beta Features, Quiet Simplified
+  Interface, Hidden Controls, Keybindings Manager and Search Controls. A stored value for one is not read.
+- **Beta is separate.** A beta feature is not on screen while beta is off, whatever its tick says.
+
+**Quiet** is one more setting, off as shipped, for Simplified only. It leaves out what leads to the hidden controls: the
+"+ N more settings" and "+ N more panels" rows, the Advanced submenus, and the hidden buttons in More and in the Tools menu. A
+menu with nothing left in it goes too. More stays while it holds a button you put there or one the window is too narrow for.
+The three-click rule cannot hold then, so the rule is that everything has a way back that is always on screen:
+
+- the footer's **Hidden controls...** opens the Keybindings Manager with only the hidden commands listed; the third click unticks one;
+- the footer's Advanced or Quiet entry brings back everything at once, in two clicks. For the panels, settings and menu items that are not
+  commands these two, or the search where it lists them, are the ways;
+- Search Controls runs a hidden command, and points at a hidden button after putting it on the bar.
+
+A menu item that is on no menu loses its keyboard shortcut, so `CommandKeys` runs the shortcuts of those (`MenuModes.offScreen`), after
+the control with the keyboard has had its turn, as a menu bar would.
+
 ## What Simplified tucks away
 
 Menus, each item in **Advanced** at the foot of its own menu:
@@ -64,7 +91,7 @@ Menus, each item in **Advanced** at the foot of its own menu:
 | Managers | Study, Timeline, 3D Model, Task, Activity |
 | Help | Timeline Interaction, Show Log, Live Log (on a Mac it is in the Window menu and stays there), Report Clipped Controls, Report Controls Without Tooltips |
 
-Edit and Tools are as they were. Tools lists every toolbar button in any mode.
+Edit and Tools are as they were. Tools lists every toolbar button, except with quiet on.
 
 Toolbar, in **More**: Actual Size, Reset Axis, Axis, Rotate 90, Track, Differential, Corona, HDR, Grid,
 Compare, Pizza, Identify, Refresh, SDO Cutout, SAMP. (One that was already off the bar stays off it.)

@@ -200,6 +200,15 @@ final class GuiCommands {
                     return new JSONObject();
                 }, () -> true));
 
+        // ---- the interface mode: the Keybindings Manager's Hide column ----
+        CommandRegistry.add(new CommandSpec("simplifiedSet", "Choose what the Simplified interface hides, as the Hide column of the Keybindings Manager does: commands by id, "
+                + "each its menu item and its toolbar button. Answers with every command it hides now. No arguments only reads. simplifiedInterface switches the interface itself", Effect.WRITE,
+                object("{\"hide\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Command ids to hide\"},"
+                        + "\"show\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Command ids to keep on screen\"},"
+                        + "\"reset\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Command ids to put back as the program came\"},"
+                        + "\"quiet\":{\"type\":\"boolean\",\"description\":\"Leave out the + rows, the Advanced menus and the hidden buttons in More as well\"}}"),
+                out("{\"hidden\":{\"type\":\"array\"},\"quiet\":{\"type\":\"boolean\"}}"), GuiCommands::simplifiedSet, () -> true));
+
         // ---- the View menu's switches, and the Colour palette's HDR controls ----
         CommandRegistry.add(new CommandSpec("displaySet", "Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR "
                 + "brightness, mapping and knee of the View menu and the Colour palette", Effect.WRITE,
@@ -338,25 +347,34 @@ final class GuiCommands {
             {"show_clipping", "Show Clipped Pixels"}, {"pixel_density", "Show Pixel Density"}, {"dither", "Dither Colour Banding"}, {"hdr_canvas", "HDR Canvas"}};
 
     @Nullable
-    private static javax.swing.JCheckBoxMenuItem viewCheck(javax.swing.JMenuBar bar, String label) {
-        for (int i = 0; i < bar.getMenuCount(); i++)
-            if (bar.getMenu(i) != null)
-                for (java.awt.Component c : bar.getMenu(i).getMenuComponents())
-                    if (c instanceof javax.swing.JCheckBoxMenuItem item && label.equals(item.getText()))
-                        return item;
-        return null;
+    private static JSONObject simplifiedSet(JSONObject args) {
+        for (String how : new String[]{"hide", "show", "reset"}) // all of it checked before any of it is done
+            for (Object id : args.optJSONArray(how, new JSONArray()))
+                if (!org.helioviewer.jhv.gui.component.MenuModes.canHide(id.toString()))
+                    throw new IllegalArgumentException("'" + id + "' cannot be hidden: it is not a command with a menu item or button of its own, or it always stays");
+        for (Object id : args.optJSONArray("reset", new JSONArray()))
+            org.helioviewer.jhv.gui.InterfaceMode.resetTucked(id.toString());
+        for (Object id : args.optJSONArray("hide", new JSONArray()))
+            org.helioviewer.jhv.gui.InterfaceMode.setTucked(id.toString(), true);
+        for (Object id : args.optJSONArray("show", new JSONArray()))
+            org.helioviewer.jhv.gui.InterfaceMode.setTucked(id.toString(), false);
+        if (args.has("quiet"))
+            org.helioviewer.jhv.gui.InterfaceMode.setQuiet(args.getBoolean("quiet"));
+        JSONArray hidden = new JSONArray();
+        for (org.helioviewer.jhv.gui.ActionCatalog.Entry e : org.helioviewer.jhv.gui.ActionCatalog.all())
+            if (org.helioviewer.jhv.gui.InterfaceMode.tucks(e.id()))
+                hidden.put(e.id());
+        return new JSONObject().put("hidden", hidden).put("quiet", org.helioviewer.jhv.gui.InterfaceMode.quiet());
     }
 
     private static JSONObject displaySet(JSONObject args) {
         Object brightness = args.opt("hdr_brightness");
         if (brightness != null && !"auto".equals(brightness) && !(brightness instanceof Number n && n.doubleValue() >= 1))
             throw new IllegalArgumentException("hdr_brightness must be a factor of at least 1, or \"auto\"");
-        javax.swing.JMenuBar bar = org.helioviewer.jhv.gui.MainFrame.get() == null ? null : org.helioviewer.jhv.gui.MainFrame.get().getJMenuBar();
         for (String[] c : VIEW_CHECKS) {
             if (!args.has(c[0]))
                 continue;
-            javax.swing.JCheckBoxMenuItem item = bar == null ? null : viewCheck(bar, c[1]);
-            if (item == null)
+            if (!(org.helioviewer.jhv.gui.component.MenuModes.item(c[1]) instanceof javax.swing.JCheckBoxMenuItem item)) // wherever the interface mode keeps it
                 throw new IllegalStateException("the View menu item for " + c[0] + " is not there");
             item.setSelected(args.getBoolean(c[0])); // its item listener does what a click does
         }

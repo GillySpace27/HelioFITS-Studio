@@ -206,6 +206,7 @@ public enum Pref {
     UI_SIDEBAR_COLLAPSED("ui.sidebarCollapsed", Type.BOOL, Scope.SHARED),
     UI_SIDEBAR_WIDTH("ui.sidebarWidth", Type.INT, Scope.SHARED),
     UI_SIMPLIFIED_KEEPS("ui.simplifiedKeeps", Type.STRING, Scope.SHARED),
+    UI_SIMPLIFIED_QUIET("ui.simplifiedQuiet", Type.BOOL, Scope.SHARED),
     UI_TOOLBAR_ORDER("ui.toolbar.order", Type.STRING, Scope.SHARED),
     UI_TOOLBAR_SEEDED("ui.toolbar.seeded", Type.STRING, Scope.SHARED),
     UI_TOUR_OFFERED("ui.tourOffered", Type.BOOL, Scope.SHARED),
@@ -233,6 +234,8 @@ public enum Pref {
     // Prefix families: keys made at run time from an id or a title. Each ends with a dot.
     /** One key binding per canvas command id, CanvasKeys. */
     CANVAS_KEYS_FAMILY("canvasKeys.", Type.STRING, Scope.SHARED),
+    /** Whether Simplified hides a command, by action id: the person's own choice, InterfaceMode. */
+    HIDE_FAMILY("hide.", Type.STRING, Scope.SHARED),
     /** One key binding per action id, KeyBindings. */
     KEYS_FAMILY("keys.", Type.STRING, Scope.SHARED),
     /** Whether each plugin is on, by plugin name. */

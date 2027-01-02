@@ -5,6 +5,8 @@ import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import javax.annotation.Nullable;
@@ -36,11 +38,14 @@ import org.json.JSONArray;
  * its keyboard shortcut on a Mac (PanelKeys.menu found that out), and an item somebody knows by its
  * menu is still found there. In Advanced every item goes back to the place it came from.
  *
+ * <p>With the quiet setting the Advanced submenus are not in the menus either. Their items are then on
+ * no menu, so {@link CommandKeys} runs the shortcuts of those ({@link #offScreen}).
+ *
  * <p>The Beta menu stands before Help and is only there while Beta Features is on. A beta feature that
  * is a menu item is hidden rather than moved: with beta off it is meant to be nowhere, and none has a
  * shortcut of its own to lose.
  */
-final class MenuModes implements Interfaces.LazyComponent {
+public final class MenuModes implements Interfaces.LazyComponent {
 
     static final String SUBMENU = "Advanced";
     private static final String BETA_ITEM = "hfs.betaItem"; // on a beta feature's menu item: whether it is in use
@@ -51,20 +56,20 @@ final class MenuModes implements Interfaces.LazyComponent {
 
     private static final class Arranged {
         final JMenu menu;
-        final List<InterfaceMode.MenuEntry> entries;
+        boolean silent; // as last arranged: the submenu is not in the menu
         final JMenu advanced = new JMenu(SUBMENU);
         final JSeparator rule = new JPopupMenu.Separator();
         final List<Taken> taken = new ArrayList<>(); // in the order lifted: put back in reverse, each lands where it was
 
-        Arranged(JMenu _menu, List<InterfaceMode.MenuEntry> _entries) {
+        Arranged(JMenu _menu) {
             menu = _menu;
-            entries = _entries;
             advanced.setToolTipText("The items of this menu the Simplified interface tucks away");
         }
     }
 
     private final List<Arranged> menus = new ArrayList<>();
     private final JMenu betaMenu = betaMenu();
+    private static final AtomicReference<MenuModes> INSTALLED = new AtomicReference<>();
     private boolean simplified = InterfaceMode.simplified();
     private boolean beta = InterfaceMode.beta();
     private int tick;
@@ -79,6 +84,33 @@ final class MenuModes implements Interfaces.LazyComponent {
         UITimer.register(modes);
         modes.bar = bar;
         modes.holdBeta();
+        INSTALLED.set(modes);
+    }
+
+    /** Whether the command's menu item is on no menu now, so that no menu runs its shortcut. */
+    static boolean offScreen(String id) {
+        MenuModes modes = INSTALLED.get();
+        if (modes != null && InterfaceMode.silent())
+            for (Arranged a : modes.menus())
+                if (a.silent)
+                    for (Taken t : a.taken)
+                        if (id.equals(t.component().getName()))
+                            return true;
+        return false;
+    }
+
+    /** The menu item with this command id or, for one that has none, this text, wherever the mode keeps it now; or null. */
+    @Nullable
+    public static Component item(String item) {
+        MenuModes modes = INSTALLED.get();
+        return modes == null ? null : modes.menus().stream().map(a -> locate(a, item)).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** Whether hiding the command {@code id} does anything: it has an item of its own in a menu, or a toolbar button. */
+    public static boolean canHide(String id) {
+        MenuModes modes = INSTALLED.get();
+        return modes != null && InterfaceMode.mayHide(id)
+                && (item(id) != null || ToolBar.allTools().stream().anyMatch(t -> InterfaceMode.commandOf(t.id()).equals(id)));
     }
 
     /** Mark {@code item} as a beta feature's: "(beta)" in its text, and on screen only with Beta Features on, or while in use. */
@@ -133,12 +165,15 @@ final class MenuModes implements Interfaces.LazyComponent {
 
     private MenuModes() {}
 
+    /** Menus made anew each time they open: Tools leaves out what is hidden itself, and a Mac's Window lists the windows. */
+    private static final Set<String> REBUILT = Set.of("Tools", "Window");
+
     /** The menus this follows, found on first use: they are complete only once the menu bar is. */
     private List<Arranged> menus() {
         if (menus.isEmpty())
             for (int i = 0; i < bar.getMenuCount(); i++)
-                if (bar.getMenu(i) instanceof JMenu menu && InterfaceMode.menus().get(menu.getText()) instanceof List<InterfaceMode.MenuEntry> entries)
-                    menus.add(new Arranged(menu, entries));
+                if (bar.getMenu(i) instanceof JMenu menu && menu != betaMenu && !REBUILT.contains(menu.getText()))
+                    menus.add(new Arranged(menu));
         return menus;
     }
 
@@ -190,14 +225,15 @@ final class MenuModes implements Interfaces.LazyComponent {
     private static void arrange(Arranged a) {
         List<Component> want = new ArrayList<>();
         if (InterfaceMode.simplified())
-            for (InterfaceMode.MenuEntry entry : a.entries) {
-                Component c = locate(a, entry.item());
-                if (c != null && !inUse(c, entry.usual()))
-                    want.add(c);
-            }
+            for (JMenu in : new JMenu[]{a.menu, a.advanced})
+                for (Component c : in.getMenuComponents())
+                    if (c != a.advanced && c instanceof JMenuItem item && tucked(item))
+                        want.add(c);
+        boolean silent = InterfaceMode.silent();
         List<Component> have = a.taken.stream().map(Taken::component).filter(c -> !(c instanceof JSeparator)).toList();
-        if (new HashSet<>(have).equals(new HashSet<>(want)))
+        if (new HashSet<>(have).equals(new HashSet<>(want)) && a.silent == silent)
             return;
+        a.silent = silent;
 
         JPopupMenu popup = a.menu.getPopupMenu();
         popup.remove(a.rule);
@@ -205,6 +241,7 @@ final class MenuModes implements Interfaces.LazyComponent {
         for (Taken t : a.taken.reversed())
             popup.insert(t.component(), Math.min(t.index(), popup.getComponentCount()));
         a.taken.clear();
+        a.menu.setVisible(true);
         if (want.isEmpty())
             return;
 
@@ -221,6 +258,12 @@ final class MenuModes implements Interfaces.LazyComponent {
                 lift(a, popup, c);
             after = rule || (after && rule);
         }
+        if (silent) { // no submenu to stand below the last rule, and a menu with nothing left in it goes too
+            if (popup.getComponentCount() > 0 && popup.getComponent(popup.getComponentCount() - 1) instanceof JSeparator last)
+                lift(a, popup, last);
+            a.menu.setVisible(popup.getComponentCount() > 0);
+            return;
+        }
         if (popup.getComponentCount() > 0 && !(popup.getComponent(popup.getComponentCount() - 1) instanceof JSeparator))
             popup.add(a.rule);
         popup.add(a.advanced);
@@ -230,6 +273,11 @@ final class MenuModes implements Interfaces.LazyComponent {
         int index = popup.getComponentIndex(c);
         a.taken.add(new Taken(c, index));
         popup.remove(index);
+    }
+
+    private static boolean tucked(JMenuItem item) {
+        String id = item.getName() != null && InterfaceMode.tucksItem(item.getName()) ? item.getName() : item.getText();
+        return id != null && InterfaceMode.tucksItem(id) && !inUse(item, InterfaceMode.usual(id));
     }
 
     /** The item with this command id or, for one that has none, this text; in the menu or already in its Advanced. */

@@ -416,6 +416,12 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Open the Filters palette, wherever it is docked
   -
   - `showFilters`
+* - In Simplified, also leave out the ways to what is tucked away: the + rows, the Advanced menus and the buttons in More. The footer, Search Controls and the Keybindings Manager still reach everything
+  -
+  - `quietInterface`
+* - What the Simplified interface hides, in the Keybindings Manager, to bring back or hide more
+  -
+  - `hiddenControls`
 ```
 
 ## Help
@@ -700,6 +706,9 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Set the on-canvas timestamp as its layer options do (size, place, clock, the master layer's name) and a caption line of your own under it, e.g. the instruments a composite shows; an empty caption removes it
   - Arguments: `show_name`, `show_clock`, `caption`, `scale`, `offset_x`, `offset_y`
   - `timestampSet`
+* - Choose what the Simplified interface hides, as the Hide column of the Keybindings Manager does: commands by id, each its menu item and its toolbar button. Answers with every command it hides now. No arguments only reads. simplifiedInterface switches the interface itself
+  - Arguments: `hide`, `show`, `reset`, `quiet`
+  - `simplifiedSet`
 * - Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR brightness, mapping and knee of the View menu and the Colour palette
   - Arguments: `hdr_canvas`, `dither`, `hdr_mapping`, `status_bar`, `white_background`, `toolbar`, `hdr_knee`, `pixel_density`, `hdr_in_range`, `toolbar_text`, `auto_reset_view`, `show_clipping`, `hdr_brightness`
   - `displaySet`

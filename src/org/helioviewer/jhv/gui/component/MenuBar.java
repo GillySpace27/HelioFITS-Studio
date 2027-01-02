@@ -52,6 +52,13 @@ public final class MenuBar extends JMenuBar {
         dialog.showDialog();
     }
 
+    /** Open Settings on the Keybindings Manager with only what Simplified hides in it; nothing until the menu bar exists. */
+    public static void openHiddenControls() {
+        SettingsDialog dialog = SETTINGS_DIALOG.get();
+        if (dialog != null)
+            dialog.showHiddenControls();
+    }
+
     private JMenu layersMenu;
 
     public JMenu getLayersMenu() {
@@ -81,8 +88,10 @@ public final class MenuBar extends JMenuBar {
                 // inventory. Rebuilt on each open because both the list and the toggles' states
                 // move underneath it.
                 java.util.Set<String> onBar = ToolBar.shownIds();
+                java.util.Set<String> away = org.helioviewer.jhv.gui.InterfaceMode.silent() ? ToolBar.awayIds() : java.util.Set.of();
                 for (ToolBar.Tool tool : ToolBar.allTools())
-                    toolsMenu.add(toolItem(tool, onBar.contains(tool.id())));
+                    if (!away.contains(tool.id()))
+                        toolsMenu.add(toolItem(tool, onBar.contains(tool.id())));
                 // Nothing else: the managers (Toolbar included) are in the Managers menu and Find
                 // CMEs / Find Comets are in Layers. Settings stays here off macOS, which has no
                 // application menu to hold it.
@@ -508,12 +517,10 @@ public final class MenuBar extends JMenuBar {
             catalogItem(windowMenu, "windowZoom");
             windowMenu.addSeparator();
             windowMenu.add(new Actions.ShowDialog("Live Log...", LogWindow.get()));
-            windowMenu.addSeparator();
-            int fixedCount = windowMenu.getItemCount(); // items above the live window list
             windowMenu.addMenuListener(new javax.swing.event.MenuListener() {
                 @Override
                 public void menuSelected(javax.swing.event.MenuEvent e) {
-                    rebuildWindowList(windowMenu, fixedCount);
+                    rebuildWindowList(windowMenu);
                 }
 
                 @Override public void menuDeselected(javax.swing.event.MenuEvent e) {}
@@ -701,15 +708,25 @@ public final class MenuBar extends JMenuBar {
         recent.add(other);
     }
 
-    // Replace the dynamic tail of the Window menu with one checkable item per open window.
-    private static void rebuildWindowList(JMenu windowMenu, int fixedCount) {
-        while (windowMenu.getItemCount() > fixedCount)
-            windowMenu.remove(windowMenu.getItemCount() - 1);
+    private static final String WINDOW_LIST = "hfs.windowList"; // on what rebuildWindowList added
 
+    // Replace the dynamic tail of the Window menu, its rule included, with one checkable item per open window.
+    private static void rebuildWindowList(JMenu windowMenu) {
+        for (java.awt.Component c : windowMenu.getMenuComponents())
+            if (((javax.swing.JComponent) c).getClientProperty(WINDOW_LIST) != null)
+                windowMenu.remove(c);
+
+        java.util.List<javax.swing.JComponent> list = new java.util.ArrayList<>();
         for (org.helioviewer.jhv.app.Session.WindowInfo w : org.helioviewer.jhv.app.Session.liveWindows()) {
+            if (list.isEmpty())
+                list.add(new javax.swing.JPopupMenu.Separator());
             JCheckBoxMenuItem item = new JCheckBoxMenuItem(w.name(), w.current());
             item.addActionListener(e -> org.helioviewer.jhv.app.Session.raiseWindow(w.pid()));
-            windowMenu.add(item);
+            list.add(item);
+        }
+        for (javax.swing.JComponent c : list) {
+            c.putClientProperty(WINDOW_LIST, true);
+            windowMenu.add(c);
         }
     }
 

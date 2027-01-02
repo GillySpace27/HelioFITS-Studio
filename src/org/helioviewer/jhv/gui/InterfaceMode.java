@@ -34,8 +34,10 @@ import org.json.JSONTokener;
  * was. A control that has been changed from its usual state is never tucked away, whoever changed it
  * (a click, a scene, a script), because a picture must not depend on a setting nobody can see.
  *
- * <p>What is tucked away is data, resources/data/interface-mode.json. docs/interface-modes.md has the
- * reasons.
+ * <p>What is tucked away is data, resources/data/interface-mode.json, and the person's own choice over
+ * it: one setting per command, {@code hide.<command id>}, ticked in Settings > Keybindings. Only their
+ * changes are stored, so the list of a later version still applies to everything they never touched.
+ * docs/interface-modes.md has the reasons.
  */
 public final class InterfaceMode {
 
@@ -43,6 +45,10 @@ public final class InterfaceMode {
     static final String BETA = "ui.betaFeatures";
     /** What the person opened themselves in Simplified, so it is there next time: '|' between ids. */
     static final String KEPT = "ui.simplifiedKeeps";
+    /** Whether the rows and menus that lead to what is tucked away go too. */
+    static final String QUIET = "ui.simplifiedQuiet";
+    /** The person's own choice for one command: empty follows the shipped list. Values: {@link #choice}. */
+    public static final String HIDE_PREFIX = "hide.";
     private static final String SIMPLIFIED = "simplified";
     private static final String ADVANCED = "advanced";
 
@@ -54,6 +60,22 @@ public final class InterfaceMode {
 
     /** The settings of one "+ N more settings" group, as the documents and the search name them. */
     public record Rows(String panel, List<String> rows) {}
+
+    /**
+     * The ways back to everything else: always on screen, whatever is stored. Hiding the switch that
+     * brings a control back would be a one-way door.
+     */
+    private static final Set<String> ALWAYS = Set.of("simplifiedInterface", "betaFeatures", "quietInterface", "hiddenControls",
+            "keybindingsManager", "searchControls");
+
+    /** Toolbar buttons whose command has a name of its own: the button and the command are one thing to hide. */
+    private static final Map<String, String> TOOL_COMMANDS = Map.ofEntries(Map.entry("track", "toggleTracking"),
+            Map.entry("diffRotation", "toggleDiffRotation"), Map.entry("corona", "toggleCorona"), Map.entry("multiview", "toggleMultiview"),
+            Map.entry("timelines", "toggleTimeline"), Map.entry("sidebarLeft", "toggleLeftSidebar"), Map.entry("sidebarRight", "toggleRightSidebar"),
+            Map.entry("projection", "showProjection"), Map.entry("trackCme", "showTrackCme"), Map.entry("sequence", "showFilters"));
+
+    /** What the person chose for one command: whether it is tucked away, and the state its switch had then (null: it has none). */
+    private record Choice(boolean hide, @Nullable Boolean usual) {}
 
     private record Data(boolean read, Map<String, List<MenuEntry>> menus, Set<String> tools, Set<String> panels, Map<String, Rows> rows, List<Beta> beta) {}
 
@@ -127,6 +149,23 @@ public final class InterfaceMode {
         changed();
     }
 
+    /** Whether Simplified leaves out the ways to what it tucks away as well: the + rows, the Advanced menus, the buttons in More. */
+    public static boolean quiet() {
+        return Boolean.parseBoolean(Settings.getProperty(QUIET));
+    }
+
+    public static void setQuiet(boolean on) {
+        if (on == quiet())
+            return;
+        Settings.setProperty(QUIET, Boolean.toString(on));
+        changed();
+    }
+
+    /** Quiet and Simplified: nothing on screen leads to what is tucked away but the footer, the search and the Keybindings Manager. */
+    public static boolean silent() {
+        return simplified() && quiet();
+    }
+
     /**
      * A new installation starts Simplified; one that has settings already stays as it is. Called once
      * at startup, right after the settings are read.
@@ -186,6 +225,124 @@ public final class InterfaceMode {
         return stored == null || stored.isBlank() ? new LinkedHashSet<>() : new LinkedHashSet<>(Arrays.asList(stored.split("\\|")));
     }
 
+    // ---- the person's own choice, command by command ---------------------------------------------
+
+    /** The command a toolbar button runs or stands for: its own id unless the command has another name. */
+    public static String commandOf(String tool) {
+        return TOOL_COMMANDS.getOrDefault(tool, tool);
+    }
+
+    @Nullable
+    private static Choice choice(String id) {
+        String stored = ALWAYS.contains(id) ? null : Settings.getProperty(HIDE_PREFIX + id);
+        return switch (stored == null ? "" : stored) {
+            case "show" -> new Choice(false, null);
+            case "hide" -> new Choice(true, null);
+            case "hide on" -> new Choice(true, true);
+            case "hide off" -> new Choice(true, false);
+            default -> null; // nothing stored, or a value of a later version: the shipped list
+        };
+    }
+
+    /** Whether Simplified tucks the command {@code id} away, in any of its places. */
+    public static boolean tucks(String id) {
+        Choice c = choice(id);
+        return c == null ? listed(id) != null || listedTool(id) : c.hide;
+    }
+
+    /** Whether Simplified tucks the menu item away that has this command id or, for one that has none, this text. */
+    public static boolean tucksItem(String item) {
+        Choice c = choice(item);
+        return c == null ? listed(item) != null : c.hide;
+    }
+
+    /** Whether Simplified tucks the toolbar button {@code tool} away. */
+    public static boolean tucksTool(String tool) {
+        Choice c = choice(commandOf(tool));
+        return c == null ? DATA.tools.contains(tool) : c.hide;
+    }
+
+    /** The state in which the item or command {@code id} may be tucked away, or null when it has none: see {@link MenuEntry}. */
+    @Nullable
+    public static Object usual(String id) {
+        Choice c = choice(id);
+        if (c != null)
+            return c.usual;
+        MenuEntry e = listed(id);
+        return e == null ? null : e.usual();
+    }
+
+    /** The same for a toolbar button: the shipped list is for a switch as the program starts it. */
+    @Nullable
+    public static Boolean usualTool(String tool) {
+        Choice c = choice(commandOf(tool));
+        return c == null ? Boolean.valueOf("corona".equals(tool)) : c.usual;
+    }
+
+    @Nullable
+    private static MenuEntry listed(String item) {
+        return DATA.menus.values().stream().flatMap(List::stream).filter(e -> e.item().equals(item)).findFirst().orElse(null);
+    }
+
+    private static boolean listedTool(String id) {
+        return DATA.tools.stream().anyMatch(t -> commandOf(t).equals(id));
+    }
+
+    /** Whether the command may be hidden at all: never the ways back. */
+    public static boolean mayHide(String id) {
+        return !ALWAYS.contains(id) && ActionCatalog.get(id) != null;
+    }
+
+    /**
+     * Hide or show the command {@code id} in Simplified: its menu item and its toolbar button. A switch
+     * is hidden in the state it has now, and comes back when that changes. Returns why it was refused,
+     * or null when it was applied and kept.
+     */
+    @Nullable
+    public static String setTucked(String id, boolean hide) {
+        if (ActionCatalog.get(id) == null)
+            return "no command '" + id + "'";
+        if (ALWAYS.contains(id))
+            return "This one always stays: it is a way back to what is hidden.";
+        Boolean state = ActionCatalog.state(id);
+        Settings.setProperty(HIDE_PREFIX + id, asShipped(id, hide, state) ? "" : hide ? state == null ? "hide" : state ? "hide on" : "hide off" : "show");
+        changed();
+        return null;
+    }
+
+    private static boolean asShipped(String id, boolean hide, @Nullable Boolean state) {
+        MenuEntry item = listed(id);
+        if (!hide)
+            return item == null && !listedTool(id);
+        boolean button = listedTool(id);
+        ActionCatalog.Entry e = ActionCatalog.get(id);
+        if (item == null && (!button || e == null || !e.menuPath().isEmpty())) // not listed, or its button is and its menu item is not
+            return false;
+        Object usual = item != null && item.usual() != null ? item.usual() : button ? (Object) "toggleCorona".equals(id) : null;
+        return state == null || !(usual instanceof Boolean b) || b.equals(state);
+    }
+
+    /** Whether the person chose for this command, rather than the program. */
+    public static boolean isChosen(String id) {
+        return choice(id) != null;
+    }
+
+    /** Back to the shipped list, for one command. */
+    public static void resetTucked(String id) {
+        if (!isChosen(id))
+            return;
+        Settings.setProperty(HIDE_PREFIX + id, "");
+        changed();
+    }
+
+    /** Back to the shipped list, for all of them. */
+    public static void resetAllTucked() {
+        List<String> chosen = ActionCatalog.all().stream().map(ActionCatalog.Entry::id).filter(InterfaceMode::isChosen).toList();
+        chosen.forEach(id -> Settings.setProperty(HIDE_PREFIX + id, ""));
+        if (!chosen.isEmpty())
+            changed();
+    }
+
     // ---- the lists -----------------------------------------------------------------------------
 
     public static Map<String, List<MenuEntry>> menus() {
@@ -218,13 +375,14 @@ public final class InterfaceMode {
         return beta() ? "" : String.join(" ", DATA.beta.stream().map(b -> b.title() + " " + b.about()).toList());
     }
 
-    /** What the search adds after a result's place: " > Advanced", ", beta" or nothing. */
+    /** What the search adds after a result's place: " > Advanced", ", hidden", ", beta" or nothing. */
     public static String tag(String id) {
         if (DATA.beta.stream().anyMatch(b -> b.id().equals(id)))
             return ", beta";
-        if (simplified() && DATA.menus.values().stream().flatMap(List::stream).anyMatch(e -> e.item().equals(id)))
-            return " > Advanced";
-        return "";
+        if (silent() && tucks(id))
+            return ", hidden";
+        ActionCatalog.Entry e = ActionCatalog.get(id);
+        return simplified() && tucksItem(id) && e != null && !e.menuPath().isEmpty() ? " > Advanced" : "";
     }
 
     private InterfaceMode() {}
