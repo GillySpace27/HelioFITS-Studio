@@ -18,8 +18,8 @@ Where this manual names a menu item or a panel that you do not see, it is in one
 that is not at its usual setting stays on screen, whether you, a session or a script changed it, so nothing hidden
 is changing your picture. Sessions, exports and scripts work the same in both.
 
-You decide what Simplified hides. **Settings > Keybindings** has a **Hide in Simplified** column: tick a command you
-never use, untick one you want back. Its menu item and its toolbar button go together, and its shortcut keeps working. **Reset** puts
+You decide what Simplified hides. **Settings > Keybindings** has a **Hide in Simplified** column: tick what you
+never use, untick what you want back. A command's menu item, toolbar button, panel and setting go together, and its shortcut keeps working. **Reset** puts
 one back as the program came, and **Reset All...** asks whether to do that for the keybindings, for what is hidden, or both.
 
 To leave even the ways to them out of sight, click the footer and tick **Quiet** (also in **Settings > Keybindings**). The **+ more** rows,
@@ -50,6 +50,11 @@ slider use (J, K, L, I, O and the arrows), and one that clashes with another com
 text editing is refused with the reason. Changes apply at once, in the menus too. Every command and
 its id is listed in {doc}`generated/commands`. The bare keys the picture answers to (W A S D Q E, F, V, G, I, O, Home, End, R,
 and Cmd with Left and Right) are not commands; **Canvas keys...** on the same tab changes them (see {doc}`views`).
+
+Settings are commands too. A key on a switch turns it over, a key on a short list takes its next choice, and a key on a panel opens it.
+For a slider or a long list, press **Set a Value...**: choose the setting, the value and then the key, such as **Set Blend to 50%**. A
+setting can have as many as you like, and **Remove** takes one out. The picture says what each press did. Three controls say **N/A**
+in place of a key; hold the pointer there to read why. They can still be hidden.
 
 ## Moving your configuration to another computer
 

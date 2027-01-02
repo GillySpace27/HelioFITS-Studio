@@ -50,7 +50,7 @@ final class ProjectionPaletteContent {
     // values into the sliders. Guarded so that programmatic move does not look like a manual one
     // and disengage the very tracking that caused it.
     private boolean syncingFromTracker;
-    private boolean syncingFromKeys; // the canvas keys moved warp or crop: the sliders follow and do not write back
+    private boolean syncingFromKeys; // a key or a script moved warp, crop or the disk: the sliders follow and do not write back
 
     JPanel build() {
         JPanel content = new JPanel();
@@ -78,16 +78,16 @@ final class ProjectionPaletteContent {
         content.add(new javax.swing.JSeparator());
         // The settings the Simplified interface folds into the "more settings" row at the foot
         MoreSettings more = new MoreSettings("projection");
-        content.add(advanced(more, () -> Display.getSurfaceModel() != SurfaceModel.PlaneOfSky, createSurfaceModelPanel()));
-        content.add(advanced(more, Display::isSurfaceFromImage, createSurfaceFromPanel()));
+        content.add(advanced(more, "nextSurface", () -> Display.getSurfaceModel() != SurfaceModel.PlaneOfSky, createSurfaceModelPanel()));
+        content.add(advanced(more, "toggleSurfaceFrom", Display::isSurfaceFromImage, createSurfaceFromPanel()));
         content.add(createWarpLambdaPanel());
         content.add(createWarpCropPanel());
         content.add(createZoomPanel());
-        content.add(advanced(more, () -> Display.getDiskScale() != Display.DEFAULT_DISK_SCALE, createDiskPanel()));
+        content.add(advanced(more, "projectionDisk", () -> Display.getDiskScale() != Display.DEFAULT_DISK_SCALE, createDiskPanel()));
         content.add(createHelioradial3DPanel());
-        more.add(() -> !Display.isHelioradialPerObserver() && perObserverBox.isEnabled(), perObserverBox); // greyed, it acts on nothing
+        more.add("toggleEachObserver", () -> !Display.isHelioradialPerObserver() && perObserverBox.isEnabled(), perObserverBox); // greyed, it acts on nothing
         MoreSettings.beta(Display::isJhvScale, jhvScaleBox);
-        content.add(advanced(more, () -> ViewState.getProjection() == MapMode.ObserverSky, createSkyPanel())); // last, because it is applied last
+        content.add(advanced(more, "toggleObserverSky", () -> ViewState.getProjection() == MapMode.ObserverSky, createSkyPanel())); // last, because it is applied last
         content.add(MoreSettings.wrap(more.row()));
         setSkyPanelEnabled(ViewState.getProjection() == MapMode.ObserverSky);
         surfaceModelToggle.setEnabled(ViewState.getProjection().usesSurfaceModel());
@@ -99,9 +99,9 @@ final class ProjectionPaletteContent {
     }
 
     /** The row, wrapped: showSliderRows shows and hides some of them by projection, which is a separate question. */
-    private static JPanel advanced(MoreSettings more, java.util.function.BooleanSupplier inUse, JPanel row) {
+    private static JPanel advanced(MoreSettings more, String id, java.util.function.BooleanSupplier inUse, JPanel row) {
         JPanel wrapper = MoreSettings.wrap(row);
-        more.add(inUse, wrapper);
+        more.add(id, inUse, wrapper);
         return wrapper;
     }
 
@@ -205,7 +205,7 @@ final class ProjectionPaletteContent {
         // sphere: the two geometric references first, then the scattering placement.
         toggle.setPreferredSize(surfaceToggleSize(toggle));
         toggle.setName("projectionSurface");
-        toggle.addActionListener(e -> {
+        toggle.addActionListener(e -> { // api: nextSurface
             SurfaceModel[] cycle = SurfaceModel.values();
             SurfaceModel wanted = cycle[(Display.getSurfaceModel().ordinal() + 1) % cycle.length];
             // The other half of the Location/Thomson exclusivity; see
@@ -268,7 +268,7 @@ final class ProjectionPaletteContent {
         toggle.setToolTipText("Which observer the surface is measured from in the composed sky. Viewpoint: "
                 + "every layer on one surface, matching the grid and limb. Image observer: each layer on the "
                 + "surface of the observer who took it; the grid and limb follow the active layer.");
-        toggle.addActionListener(e -> {
+        toggle.addActionListener(e -> { // api: viewSet.surface_from_image
             Display.setSurfaceFromImage(toggle.isSelected());
             toggle.setText(surfaceFromLabel(toggle.isSelected()));
             DisplayController.display();
@@ -355,7 +355,7 @@ final class ProjectionPaletteContent {
         perObserverBox.setName("projectionPerObserver");
         perObserverBox.setToolTipText("In 3D, place each image as its own observer saw it, so a Solar Orbiter or STEREO frame "
                 + "stands at its real angle to an Earth-view one, as in Orthographic. Off: every image faces the viewpoint.");
-        perObserverBox.addItemListener(e -> {
+        perObserverBox.addItemListener(e -> { // api: viewSet.each_observer
             Display.setHelioradialPerObserver(perObserverBox.isSelected());
             org.helioviewer.jhv.display.DisplayController.display();
         });
@@ -413,6 +413,26 @@ final class ProjectionPaletteContent {
             jhvScaleNote.setVisible(tiny);
             Palette.repackAll();
         }
+    }
+
+    /** So can the disk, the third dimension and the images' observers: from a key or a script (ToolBar.paletteTick). */
+    void syncDiskAnd3D() {
+        if (diskSlider == null || helioradial3DBox == null || perObserverBox == null)
+            return;
+        int disk = diskScaleToSlider(Display.getDiskScale());
+        if (diskSlider.getValue() != disk) {
+            syncingFromKeys = true;
+            try {
+                diskSlider.setValue(disk);
+            } finally {
+                syncingFromKeys = false;
+            }
+            diskValue.setText(formatDiskScale(Display.getDiskScale()));
+        }
+        if (helioradial3DBox.isSelected() != Display.isHelioradial3D())
+            helioradial3DBox.setSelected(Display.isHelioradial3D()); // sets what it already is, and greys the box below as it should
+        if (perObserverBox.isSelected() != Display.isHelioradialPerObserver())
+            perObserverBox.setSelected(Display.isHelioradialPerObserver());
     }
 
     private void refreshPerObserverBox() {
@@ -524,13 +544,7 @@ final class ProjectionPaletteContent {
                 + "the warp shows up as a change of angular scale with the field edge held still, and the Surface choice "
                 + "decides where along each line of sight the radius is measured. Not available over Helioradial "
                 + "Unrolled or Latitudinal, whose pages are not views of the sky.");
-        skyBox.addActionListener(e -> {
-            if (skyBox.isSelected()) {
-                Display.setSkyBase(ViewState.getProjection());
-                ViewState.setProjection(MapMode.ObserverSky);
-            } else
-                ViewState.setProjection(Display.getSkyBase());
-        });
+        skyBox.addActionListener(e -> org.helioviewer.jhv.gui.SettingCommands.observerSky(skyBox.isSelected())); // api: viewSet.observer_sky
         JPanel composeRow = new JPanel(new BorderLayout());
         composeRow.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
         composeRow.add(skyBox, BorderLayout.LINE_START);
@@ -667,7 +681,9 @@ final class ProjectionPaletteContent {
         diskValue = new JLabel(formatDiskScale(Display.getDiskScale()), JLabel.RIGHT);
         diskSlider.readout(diskValue);
         diskValue.setPreferredSize(new JLabel("-0.000").getPreferredSize());
-        diskSlider.addChangeListener(e -> {
+        diskSlider.addChangeListener(e -> { // api: viewSet.disk_scale
+            if (syncingFromKeys)
+                return;
             double scale = sliderToDiskScale(diskSlider.getValue());
             Display.setDiskScale(scale);
             diskValue.setText(formatDiskScale(scale));

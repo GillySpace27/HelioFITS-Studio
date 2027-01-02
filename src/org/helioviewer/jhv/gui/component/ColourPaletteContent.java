@@ -29,7 +29,7 @@ import org.helioviewer.jhv.display.HdrGain;
  * <p>The menu items stay where they are. They cost nothing, some people go looking in menus, and
  * both routes read the same settings, so neither can drift from the other.
  */
-final class ColourPaletteContent {
+public final class ColourPaletteContent {
 
     private static final JPanel panel = new JPanel();
     private static JHVSlider gainSlider;
@@ -146,7 +146,7 @@ final class ColourPaletteContent {
                 + "Flat regions that stay unflagged were already flat in the data.");
         clipping.addActionListener(e -> {
             Display.setShowClipping(clipping.isSelected());
-            MenuBar.syncClippingItem();
+            MenuModes.refreshTicks();
             DisplayController.display();
         });
 
@@ -213,7 +213,7 @@ final class ColourPaletteContent {
     }
 
     /** Mirror the settings, and say what the display is actually giving us right now. */
-    static void refresh() {
+    public static void refresh() {
         if (!built)
             return;
         syncing = true;

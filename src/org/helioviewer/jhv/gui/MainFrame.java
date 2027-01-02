@@ -1059,6 +1059,15 @@ public final class MainFrame {
         return layersSectionPanel;
     }
 
+    public static boolean isStatusBarShown() {
+        return statusPanel != null && statusPanel.isVisible();
+    }
+
+    public static void setStatusBarShown(boolean shown) {
+        if (statusPanel != null)
+            statusPanel.setStatusBarVisible(shown);
+    }
+
     public static MenuBar getMenuBar() {
         return menuBar;
     }

@@ -183,9 +183,17 @@ final class DataCommands {
                         + "\"jhv_scale\":{\"type\":\"boolean\",\"description\":\"The Projection palette's JHelioviewer scale: the helioradial projections draw the disk at 1 over the field radius and run to the corner of the widest layer. With a wide field such as PUNCH the solar disk becomes very small\"},"
                         + "\"auto_refresh\":{\"type\":\"boolean\",\"description\":\"The toolbar's Refresh: keep the layers' newest data coming in\"},"
                         + "\"crop_rsun\":{\"anyOf\":[{\"type\":\"number\",\"exclusiveMinimum\":1},{\"type\":\"string\",\"enum\":[\"auto\"]}],"
-                        + "\"description\":\"The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field\"}}"),
+                        + "\"description\":\"The Projection palette's Crop: the outer radius in solar radii where the helioradial projections stop, above 1, or auto for the whole loaded field\"},"
+                        + "\"disk_scale\":{\"type\":\"number\",\"minimum\":" + Display.DISK_SCALE_MIN + ",\"maximum\":" + Display.DISK_SCALE_MAX + ",\"description\":\"The Projection palette's Disk: how large the solar disk is drawn in the helioradial projections\"},"
+                        + "\"surface_model\":{\"type\":\"string\",\"enum\":[\"PlaneOfSky\",\"CelestialSphere\",\"ThomsonSphere\"],\"description\":\"The Projection palette's Surface: where wide-field brightness is placed in depth\"},"
+                        + "\"surface_from_image\":{\"type\":\"boolean\",\"description\":\"In the composed sky, measure the surface from the observer who took each image rather than from the viewpoint\"},"
+                        + "\"each_observer\":{\"type\":\"boolean\",\"description\":\"The Projection palette's Each image at its observer, in Helioradial with Render in 3D\"},"
+                        + "\"observer_sky\":{\"type\":\"boolean\",\"description\":\"The Projection palette's Project onto the sky: the projection in force, drawn on the observer's sky\"}}"),
                 CommandRegistry.object("{}"), args -> {
                     Double crop = args.has("crop_rsun") ? cropRsun(args.get("crop_rsun")) : null; // refused before anything changes
+                    org.helioviewer.jhv.display.SurfaceModel surface = args.has("surface_model") ? org.helioviewer.jhv.display.SurfaceModel.valueOf(args.getString("surface_model")) : null;
+                    if (surface == org.helioviewer.jhv.display.SurfaceModel.ThomsonSphere && !org.helioviewer.jhv.layers.ViewpointLayerOptions.allowsThomsonSphere())
+                        throw new IllegalArgumentException("the Thomson sphere needs a viewpoint that is not a location");
                     if (args.has("projection"))
                         ViewState.setProjection(projection(args.getString("projection")));
                     if (args.has("warp_lambda"))
@@ -196,6 +204,18 @@ final class DataCommands {
                         Display.setWarpOuterRadius(crop);
                         DisplayController.display();
                     }
+                    if (args.has("disk_scale"))
+                        Display.setDiskScale(args.getDouble("disk_scale"));
+                    if (surface != null)
+                        Display.setSurfaceModel(surface);
+                    if (args.has("surface_from_image"))
+                        Display.setSurfaceFromImage(args.getBoolean("surface_from_image"));
+                    if (args.has("each_observer"))
+                        Display.setHelioradialPerObserver(args.getBoolean("each_observer"));
+                    if (args.has("observer_sky"))
+                        org.helioviewer.jhv.gui.SettingCommands.set("toggleObserverSky", args.getBoolean("observer_sky"));
+                    if (args.has("disk_scale") || surface != null || args.has("surface_from_image") || args.has("each_observer"))
+                        DisplayController.display();
                     if (args.has("tracking"))
                         ViewState.setTracking(args.getBoolean("tracking"));
                     if (args.has("show_corona"))
@@ -232,7 +252,8 @@ final class DataCommands {
                         + "\"tracking\":{\"type\":\"boolean\"},\"show_corona\":{\"type\":\"boolean\"},\"differential_rotation\":{\"type\":\"boolean\"},"
                         + "\"multiview\":{\"type\":\"boolean\"},\"surface_model\":{\"type\":\"string\"},\"annotation_mode\":{\"type\":\"string\"},"
                         + "\"render_3d\":{\"type\":\"boolean\"},\"jhv_scale\":{\"type\":\"boolean\"},\"auto_refresh\":{\"type\":\"boolean\"},"
-                        + "\"crop_rsun\":{\"description\":\"The Crop's outer radius in solar radii, or auto\"}}"),
+                        + "\"crop_rsun\":{\"description\":\"The Crop's outer radius in solar radii, or auto\"},\"disk_scale\":{\"type\":\"number\"},"
+                        + "\"surface_from_image\":{\"type\":\"boolean\"},\"each_observer\":{\"type\":\"boolean\"},\"observer_sky\":{\"type\":\"boolean\"}}"),
                 args -> {
                     ViewState.ModeData mode = ViewState.modeData();
                     return new JSONObject()
@@ -248,7 +269,11 @@ final class DataCommands {
                             .put("render_3d", Display.isHelioradial3D())
                             .put("jhv_scale", Display.isJhvScale())
                             .put("auto_refresh", ViewState.isRefresh())
-                            .put("crop_rsun", Display.getWarpOuterRadius() > 0 ? (Object) Display.getWarpOuterRadius() : "auto");
+                            .put("crop_rsun", Display.getWarpOuterRadius() > 0 ? (Object) Display.getWarpOuterRadius() : "auto")
+                            .put("disk_scale", Display.getDiskScale())
+                            .put("surface_from_image", Display.isSurfaceFromImage())
+                            .put("each_observer", Display.isHelioradialPerObserver())
+                            .put("observer_sky", mode.projection() == org.helioviewer.jhv.display.MapMode.ObserverSky);
                 }, () -> true));
         CommandRegistry.add(new CommandSpec("frameGet",
                 "Write one FITS frame's decoded values, as the layer shows them before any colour table, to an hf-decode-dump/1 document and return its path",

@@ -60,7 +60,7 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `layerRemove` | destructive | Removes a layer. |
 | `layerReload` | write | Reads a layer's frames again; a FITS library layer queries the cache afresh, so files added since are picked up. A jp2 layer streams and is refused. |
 | `filterSet` | write | Sets a layer's `filter` (`none`, `mgn`, `wow`, `rhef`), a `chain` of further filters applied in series (a list of `{filter, strength}`, strength 0 to 1, at most 3 filters in all; `[]` clears it) and `params`, the image parameters by the names a saved session uses (`gamma`, `clippingMin`, `plane`, ...). |
-| `viewSet` | write | `projection`, `zoom` (a factor), `warp_lambda`, `tracking`, `show_corona`, `differential_rotation`, `multiview`, `render_3d` (Render in 3D, T), `jhv_scale` (the Projection palette's JHelioviewer scale: the disk at 1 over the field radius and the field out to the corner of the widest layer; with a wide field such as PUNCH the solar disk becomes very small), `auto_refresh` (the toolbar's Refresh), `crop_rsun` (the Projection palette's Crop: an outer radius above 1 solar radius, or `auto` for the whole field; takes the crop back from CME tracking, as the slider does). |
+| `viewSet` | write | `projection`, `zoom` (a factor), `warp_lambda`, `tracking`, `show_corona`, `differential_rotation`, `multiview`, `render_3d` (Render in 3D, T), `jhv_scale` (the Projection palette's JHelioviewer scale: the disk at 1 over the field radius and the field out to the corner of the widest layer; with a wide field such as PUNCH the solar disk becomes very small), `auto_refresh` (the toolbar's Refresh), `crop_rsun` (the Projection palette's Crop: an outer radius above 1 solar radius, or `auto` for the whole field; takes the crop back from CME tracking, as the slider does), and the palette's `disk_scale`, `surface_model`, `surface_from_image`, `each_observer` and `observer_sky`. |
 | `viewGet` | read | The same, as it stands. |
 | `frameGet` | read | Writes one FITS frame's decoded values (before any colour table) as an hf-decode-dump/1 document (`DecodeDump`, the form the sunpy parity test reads) and answers its path. |
 | `previewRender` | read | Renders the scene as an export would, to a PNG in the cache's `Previews` folder, at `long_side` pixels. |
@@ -76,8 +76,8 @@ reads that file; the Java registry is the source, the Python package follows it.
 | `annotationSet` | write | The Annotation palette: the shape Shift-drag draws, its colour and thickness. |
 | `layerShow` | write | Any layer's checkbox in the sidebar, by the name it shows. |
 | `layerMaster` | write | An image layer's master radio in the sidebar, by `layer_id`: the movie and its export step by that layer. Answers with its `layerList` entry. |
-| `simplifiedSet` | write | What the Simplified interface hides, as the Keybindings Manager's Hide column: `hide`, `show` and `reset` take command ids, `quiet` leaves out the + rows, Advanced menus and hidden buttons in More as well. Answers with every command it hides (`hidden`). An id with no menu item or button of its own, or one that always stays, is refused and nothing is changed. |
-| `displaySet` | write | The View menu's switches (ticked through the menu items) and the HDR brightness, mapping, knee and in-range. |
+| `simplifiedSet` | write | What the Simplified interface hides, as the Keybindings Manager's Hide column: `hide`, `show` and `reset` take command ids (or, for a control with no command, its id in controls.json), `quiet` leaves out the + rows, Advanced menus and hidden buttons in More as well. Answers with everything it hides (`hidden`). An id with no menu item, button, section or row of its own, or one that always stays, is refused and nothing is changed. |
+| `displaySet` | write | The View menu's switches, each also a command of its own that turns it over (`toggleDither` and so on), and the HDR brightness, mapping, knee and in-range. |
 | `restoreScaling` | write | `/` on the canvas: zoom, warp and crop back as last loaded or saved. |
 | `layerAddPunch` | write | Adds a PUNCH layer from the public archive, as New PUNCH Layer does: `level` (`1`, `2`, `3`, `Q`), `product` (`PAM`, `CAM`, `PTM`, ...), `start`, `end`, `version` (`v0m` or `latest`, never a mix), `cadence_s`. The layer keeps its query and gets one shared display range. |
 | `layerOpenFiles` | write | Opens files on this computer as one layer, as Open Image Layer does: `paths`, each a file or a folder whose FITS and JPEG 2000 files are opened in name order. |
@@ -123,8 +123,9 @@ what the dialog starts. This is each one's standing. A row moves when its twin l
 | `identifyFindBody` | `identifyLocate` |
 | `savePreferences`, `loadPreferences` | none yet |
 | `sdoCutout`, `openUserManual`, `openChangeLog`, `reportBug`, `sendFeedback`, `checkForUpdates` | not needed: they open a browser page or a form |
-| Tours, `takeTour`, `welcome`, `tipOfTheDay`, `searchControls`, `keyboardShortcuts` | not needed: teaching the interface |
-| `show*`, `fold*`, `toggle*Sidebar`, `toggleTimeline`, `interfaceScale*`, `displaySettings`, `present`, `window*`, `newWindow` | not needed: window layout |
+| Tours, `takeTour`, `welcome`, `tipOfTheDay`, `searchControls`, `keyboardShortcuts`, `interactionGuide`, `timelineInteraction` | not needed: teaching the interface |
+| `showLog`, `liveLog`, `reportClippedControls`, `reportMissingTooltips` | not needed: the log is a file |
+| `show*`, `fold*`, `toggle*Sidebar`, `toggleTimeline`, `toggleToolbar*`, `toggleStatusBar`, `interfaceScale*`, `displaySettings`, `present`, `window*`, `newWindow` | not needed: window layout |
 | `taskManager`, `activityWindow`, `timelineManager`, `toolbarManager`, `themeManager`, `keybindingsManager`, `hiddenControls`, `datasetFolders`, `openExportsFolder` | not needed: managers and folders a person browses (`ActivityCommands` reads activity) |
 
 `cameraPan` moves the view by screen pixels; there is no command to centre it on a point. Tracking

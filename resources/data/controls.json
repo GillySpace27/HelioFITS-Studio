@@ -1,11 +1,12 @@
 {
-  "about": "Controls Help > Search Controls (Cmd-K) can find: the named components the tour can spotlight that are not catalogued commands. Fields: id (the component name; never renamed), title, where (plain language), words (extra match words), reveal (an ActionCatalog id run first to bring it on screen, or null), doc (optional path or URL of the page that explains it). Commands come from ActionCatalog and CommandRegistry, not from here. ControlSearchCheck and RegistryCheck hold every id to a name the code assigns. See docs/commands.md.",
+  "about": "Controls Help > Search Controls (Cmd-K) can find: the named components the tour can spotlight that are not catalogued commands. Fields: id (the component name; never renamed), title, where (plain language), words (extra match words), reveal (an ActionCatalog id run first to bring it on screen, or null), doc (optional path or URL of the page that explains it), noKey (for a control Simplified can hide that no single key press suits: the reason, shown in the Keybindings Manager), setValue (with noKey: the setting in gui/registry/SetValues that a key can put at a value instead). Commands come from ActionCatalog and CommandRegistry, not from here. ControlSearchCheck and RegistryCheck hold every id to a name the code assigns. See docs/commands.md.",
   "controls": [
     {
       "id": "rotate90",
       "title": "Rotate View 90°",
       "where": "Toolbar",
-      "words": "turn quarter axis"
+      "words": "turn quarter axis",
+      "noKey": "It opens a menu of three turns, and each of those has a keybinding of its own"
     },
     {
       "id": "pan",
@@ -182,6 +183,57 @@
       "words": "plots time series events"
     },
     {
+      "id": "layerBlend",
+      "title": "Blend",
+      "where": "Image Layers, a layer's options",
+      "words": "additive mix over under transparency",
+      "reveal": "showImageLayers",
+      "noKey": "A slider has no one thing a key could do",
+      "setValue": "blend"
+    },
+    {
+      "id": "layerChannels",
+      "title": "Channels",
+      "where": "Image Layers, a layer's options",
+      "words": "red green blue rgb colour mixer",
+      "reveal": "showImageLayers",
+      "noKey": "Three switches in one row: a key can turn one of them on or off",
+      "setValue": "red"
+    },
+    {
+      "id": "layerFourier",
+      "title": "Whole-movie filter",
+      "where": "Image Layers, a layer's options",
+      "words": "fourier sequence palette",
+      "reveal": "showImageLayers",
+      "noKey": "It opens the Filters palette, which has a keybinding of its own"
+    },
+    {
+      "id": "layerFits",
+      "title": "FITS Scaling",
+      "where": "Image Layers, a layer's options",
+      "words": "clipping gamma beta alpha percentile range stretch",
+      "reveal": "showImageLayers",
+      "noKey": "Several choices in one row: a key can set one of them",
+      "setValue": "fitsGamma"
+    },
+    {
+      "id": "recordEncoding",
+      "title": "Recording Format and Pixels",
+      "where": "Playback and Recording",
+      "words": "codec chroma colour depth bits preset custom",
+      "reveal": "showPlayback",
+      "noKey": "Several choices in one row: a key can set one of them",
+      "setValue": "recordFormat"
+    },
+    {
+      "id": "recordTiff",
+      "title": "TIFF series",
+      "where": "Playback and Recording, Format",
+      "words": "tif framestack frames export 16-bit planetarium",
+      "reveal": "showPlayback"
+    },
+    {
       "id": "playbackOptions",
       "title": "Playback and Recording",
       "where": "Left sidebar",
@@ -325,7 +377,9 @@
       "title": "Disk",
       "where": "Projection palette",
       "words": "solar disk size helioradial",
-      "reveal": "showProjection"
+      "reveal": "showProjection",
+      "noKey": "A slider has no one thing a key could do",
+      "setValue": "disk"
     },
     {
       "id": "projectionZoom",

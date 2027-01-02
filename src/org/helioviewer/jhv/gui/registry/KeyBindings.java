@@ -36,7 +36,7 @@ public final class KeyBindings {
     public static final String PREFIX = "keys.";
     /** Action property storing the full {@link KeyBinding} (including optional left/right modifier sides). */
     public static final String BINDING_KEY = "jhv.keyBinding";
-    private static final String NONE = "none";
+    static final String NONE = "none";
     private static final int MODIFIERS = InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK;
 
     /** Combinations the system or text editing owns, written as stored: never offered to a command. */
@@ -50,6 +50,9 @@ public final class KeyBindings {
      * added here when it is added there.
      */
     static final Map<String, String> FIXED = Map.of("menu alt N", "New Timeline", "menu alt O", "Open Timeline");
+
+    /** Commands whose key press would seem to do nothing, or could not say what it did, with the reason. */
+    private static final Map<String, String> NO_KEY = Map.of("toggleHdrCanvas", "It takes effect the next time HelioFITS Studio starts, so a key press would seem to do nothing");
 
     private static final Map<String, KeyBinding> defaults = new LinkedHashMap<>(); // the map is the only state (guards.py ratchet)
 
@@ -128,9 +131,21 @@ public final class KeyBindings {
         return kb == null ? null : kb.keyStroke();
     }
 
-    /** The full binding now in force, or null for none. */
+    /** Why {@code id} has no key and can be given none, or null when it can. */
+    @Nullable
+    public static String noKey(String id) {
+        return NO_KEY.containsKey(id) ? NO_KEY.get(id) : ControlRegistry.get(id) instanceof ControlRegistry.Entry e ? e.noKey() : null;
+    }
+
+    private static boolean isSetValue(String id) {
+        return id.startsWith(SetValues.ID);
+    }
+
+    /** The full binding now in force, or null for none. A "Set ... to" entry's is read from its setting: it has no Action. */
     @Nullable
     public static KeyBinding currentBinding(String id) {
+        if (isSetValue(id))
+            return Settings.getProperty(PREFIX + id) instanceof String stored ? decodeBinding(stored) : null;
         ActionCatalog.Entry e = ActionCatalog.get(id);
         return e == null ? null : fromAction(e.action());
     }
@@ -164,12 +179,16 @@ public final class KeyBindings {
     public static synchronized String setBinding(String id, @Nullable KeyBinding kb) {
         apply();
         ActionCatalog.Entry e = ActionCatalog.get(id);
-        if (e == null)
+        if (e == null && !(isSetValue(id) && SetValues.parse(id) != null))
             return "no command '" + id + "'";
         if (kb != null) {
             String problem = refusal(id, kb);
             if (problem != null)
                 return problem;
+        }
+        if (e == null) {
+            Settings.setProperty(PREFIX + id, kb == null ? NONE : encode(kb));
+            return null;
         }
         putOnAction(e.action(), kb);
         KeyBinding def = defaults.get(id);
@@ -178,9 +197,11 @@ public final class KeyBindings {
         return null;
     }
 
-    /** Back to the default shortcut. */
+    /** Back to the default shortcut. A "Set ... to" entry the person made has none: it stays, with no key. */
     public static synchronized void reset(String id) {
         apply();
+        if (isSetValue(id) && isCustom(id))
+            Settings.setProperty(PREFIX + id, NONE);
         ActionCatalog.Entry e = ActionCatalog.get(id);
         if (e == null)
             return;
@@ -188,8 +209,10 @@ public final class KeyBindings {
         Settings.setProperty(PREFIX + id, "");
     }
 
+    /** Every command's shortcut back to the default, and the "Set ... to" entries gone: the program came with none. */
     public static synchronized void resetAll() {
         apply();
+        SetValues.entries().forEach(s -> SetValues.remove(s.id()));
         for (String id : defaults.keySet())
             if (isCustom(id))
                 reset(id);
@@ -204,6 +227,8 @@ public final class KeyBindings {
     /** Why {@code kb} cannot be the shortcut of {@code id}, or null when it can. */
     @Nullable
     public static String refusal(String id, KeyBinding kb) {
+        if (noKey(id) instanceof String why)
+            return why + ".";
         KeyStroke ks = kb.keyStroke();
         boolean functionKey = ks.getKeyCode() >= KeyEvent.VK_F1 && ks.getKeyCode() <= KeyEvent.VK_F12;
         if ((ks.getModifiers() & MODIFIERS) == 0 && !functionKey)
@@ -224,6 +249,9 @@ public final class KeyBindings {
             if (otherKb != null && kb.clashesWith(otherKb))
                 return Shortcuts.text(kb) + " clashes with " + ControlRegistry.get(other.id()).title() + " (" + Shortcuts.text(otherKb) + ").";
         }
+        for (SetValues.Entry other : SetValues.entries())
+            if (!other.id().equals(id) && currentBinding(other.id()) instanceof KeyBinding otherKb && kb.clashesWith(otherKb))
+                return Shortcuts.text(kb) + " clashes with " + other.title() + " (" + Shortcuts.text(otherKb) + ").";
         return null;
     }
 

@@ -248,6 +248,42 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - View > Simplified Interface
   - Tuck the least-used controls away, one click from where they were; off is Advanced, with every control on screen
   - `simplifiedInterface`
+* - View > Reset View for New Layers
+  - Frame the scene the way Reset View does when a layer's first frame arrives
+  - `toggleAutoResetView`
+* - View > Use White Background
+  - Draw the picture on white instead of black
+  - `toggleWhiteBackground`
+* - View > Show Toolbar
+  - Show or hide the toolbar
+  - `toggleToolbar`
+* - View > Show Toolbar Text
+  - Names under the toolbar's icons, or the icons alone
+  - `toggleToolbarText`
+* - View > Show Status Bar
+  - Show or hide the footer
+  - `toggleStatusBar`
+* - View > Show Clipped Pixels
+  - Magenta where the display range is exceeded, green where it bottoms out
+  - `toggleClippedPixels`
+* - View > Show Pixel Density
+  - Draw each image layer as log2 of its texels per screen pixel
+  - `togglePixelDensity`
+* - View > Dither Colour Banding
+  - Add one screen level of noise so a smooth gradient is not rounded into steps
+  - `toggleDither`
+* - View > HDR Canvas
+  - Render into the display's extended range; takes effect the next time HelioFITS Studio starts
+  - `toggleHdrCanvas`
+* - View > HDR Brightness
+  - How far over the SDR white the brightest data goes: the next of the View menu's stops
+  - `nextHdrBrightness`
+* - View > HDR Mapping
+  - How the picture is spread into the headroom: the next of the View menu's mappings
+  - `nextHdrMapping`
+* - View > HDR Knee
+  - Where the knee mappings start: the next of the View menu's choices
+  - `nextHdrKnee`
 * - View > Show or Hide Left Sidebar
   - Fold the left sidebar to its rail, or open it
   - `toggleLeftSidebar`
@@ -422,6 +458,93 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - What the Simplified interface hides, in the Keybindings Manager, to bring back or hide more
   -
   - `hiddenControls`
+* - Choose the toolbar's Pan pointer tool
+  -
+  - `toolPan`
+* - Choose the toolbar's Rotate pointer tool
+  -
+  - `toolRotate`
+* - Choose the toolbar's Axis pointer tool
+  -
+  - `toolAxis`
+* - The toolbar's Refresh: keep the layers' newest data coming in
+  -
+  - `toggleAutoRefresh`
+* - The toolbar's SAMP button: tell the other programs on the SAMP hub which layers are loaded
+  -
+  - `sampSend`
+* - Open the HDR section, wherever it is docked
+  -
+  - `showHdr`
+* - Open the Grid Settings section, wherever it is docked
+  -
+  - `showGridSettings`
+* - Open the Camera section, wherever it is docked
+  -
+  - `showCamera`
+* - Open the Compare section, wherever it is docked
+  -
+  - `showCompare`
+* - Open the Pizza section, wherever it is docked
+  -
+  - `showPizza`
+* - Open the Identify section, wherever it is docked
+  -
+  - `showIdentify`
+* - Open the Annotation section, wherever it is docked
+  -
+  - `showAnnotation`
+* - Open the Track Comet section, wherever it is docked
+  -
+  - `showTrackComet`
+* - Open the 3D Scene section, wherever it is docked
+  -
+  - `showScene3D`
+* - Open the Overlays section, wherever it is docked
+  -
+  - `showOverlays`
+* - Open the Timeline Layers section, wherever it is docked
+  -
+  - `showTimelineLayers`
+* - Open the Space Weather Event Knowledgebase section, wherever it is docked
+  -
+  - `showEventKnowledgebase`
+* - The Clock row of Playback and Recording: which clock paces playback
+  -
+  - `nextClock`
+* - No prediction between frames of an exported movie
+  -
+  - `toggleKeyframes`
+* - Burn the timelines into the recording, under the picture
+  -
+  - `toggleTimelinesStrip`
+* - Write the local source files beside each export
+  -
+  - `toggleBundleData`
+* - Keep the canvas keys working while recording
+  -
+  - `toggleLiveChanges`
+* - Show the active layer's spacecraft as a 3D model at its position
+  -
+  - `toggleSpacecraft`
+* - Look down from solar north on the Sun and the active layer's observer; again to go back
+  -
+  - `toggleOutsideView`
+* - How the active layer is drawn where it has more pixels than the screen: block mean or nearest sample
+  -
+  - `nextPixelSampling`
+* - Where wide-field brightness is placed in depth, in Helioradial with Render in 3D and on the sky
+  -
+  - `nextSurface`
+* - In the composed sky, measure the surface from the observer who took each image, or from the viewpoint
+  -
+  - `toggleSurfaceFrom`
+* - In Helioradial with Render in 3D, place each image as its own observer saw it
+  -
+  - `toggleEachObserver`
+* - Draw the selected projection on the observer's sky, and back
+  -
+  - `toggleObserverSky`
 ```
 
 ## Help
@@ -490,6 +613,24 @@ Every command HelioFITS Studio has, as the menus, Help > Search Controls and the
 * - Help > Show Beta Features
   - Show unfinished features, marked (beta), and a Beta menu before Help that lists them
   - `betaFeatures`
+* - Help > Interaction Guide...
+  - What the mouse and the keys do on the picture
+  - `interactionGuide`
+* - Help > Timeline Interaction...
+  - What the mouse and the keys do on the timelines
+  - `timelineInteraction`
+* - Help > Show Log...
+  - The log as it is now, for attaching to a report
+  - `showLog`
+* - Help > Live Log...
+  - The log as it is written
+  - `liveLog`
+* - Help > Report Clipped Controls
+  - List every control on screen that is narrower than it asked to be, into the log
+  - `reportClippedControls`
+* - Help > Report Controls Without Tooltips
+  - List every control in the open windows that has no tooltip, into the log
+  - `reportMissingTooltips`
 ```
 
 ## Managers
@@ -578,7 +719,7 @@ These are run by scripts and Search Controls rather than from a menu; the argume
   - Arguments: `filter`, `chain`, `layer_id`, `params`
   - `filterSet`
 * - Set the view: projection, zoom, Box-Cox lambda, tracking, corona
-  - Arguments: `multiview`, `auto_refresh`, `show_corona`, `crop_rsun`, `zoom`, `differential_rotation`, `projection`, `warp_lambda`, `render_3d`, `tracking`, `jhv_scale`
+  - Arguments: `multiview`, `each_observer`, `auto_refresh`, `show_corona`, `zoom`, `surface_from_image`, `disk_scale`, `tracking`, `jhv_scale`, `crop_rsun`, `surface_model`, `differential_rotation`, `observer_sky`, `projection`, `warp_lambda`, `render_3d`
   - `viewSet`
 * - Make settings change with the movie's time, as a slider's Animate does: each track moves one setting through keys, on screen and in an export alike
   - Arguments: `tracks`
@@ -709,7 +850,7 @@ These are run by scripts and Search Controls rather than from a menu; the argume
 * - Choose what the Simplified interface hides, as the Hide column of the Keybindings Manager does: commands by id, each its menu item and its toolbar button. Answers with every command it hides now. No arguments only reads. simplifiedInterface switches the interface itself
   - Arguments: `hide`, `show`, `reset`, `quiet`
   - `simplifiedSet`
-* - Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR brightness, mapping and knee of the View menu and the Colour palette
+* - Set the View menu's display switches and the HDR brightness, mapping and knee of the View menu and the Colour palette
   - Arguments: `hdr_canvas`, `dither`, `hdr_mapping`, `status_bar`, `white_background`, `toolbar`, `hdr_knee`, `pixel_density`, `hdr_in_range`, `toolbar_text`, `auto_reset_view`, `show_clipping`, `hdr_brightness`
   - `displaySet`
 * - Put zoom, warp and crop back as the session was last loaded or saved, or to their defaults before any (/ on the canvas)

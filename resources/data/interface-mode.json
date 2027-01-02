@@ -1,5 +1,5 @@
 {
-  "about": "What the Simplified interface tucks away and what waits behind Beta Features (gui/InterfaceMode.java, docs/interface-modes.md). Presentation only: every command, scene and API call works the same in every mode. menus: per menu, the items that move into its Advanced submenu; a string is a command id (docs/actions.md) or the item's own text; an object adds usual, the tick (true or false) or the choices that change nothing, and an item in any other state stays where it was. tools: toolbar ids parked in More. panels: sidebar sections listed under '+ N more panels'. rows: per '+ N more settings' group, the settings it holds. beta: features only shown once Help > Show Beta Features is on, by control name or, for a menu item, command id; move an entry out of this list to release it. InterfaceModeCheck holds every name here to a real control and every one of them to three clicks.",
+  "about": "What the Simplified interface tucks away and what waits behind Beta Features (gui/InterfaceMode.java, docs/interface-modes.md). Presentation only: every command, scene and API call works the same in every mode. menus: per menu, the items that move into its Advanced submenu; a string is a command id (docs/actions.md), or the item's own text for one that has none; an object adds usual, the tick (true or false) or the choices that change nothing, and an item in any other state stays where it was. tools: toolbar ids parked in More. panels: sidebar sections listed under '+ N more panels'. rows: per '+ N more settings' group, the settings it holds, by command id or, for one no key suits, by its control in controls.json. beta: features only shown once Help > Show Beta Features is on, by control name or, for a menu item, command id (command: the control's own command, where it has one); move an entry out of this list to release it. InterfaceModeCheck holds every name here to a real control and every one of them to three clicks.",
   "menus": {
     "File": [
       "datasetFolders", "setDefaultSession", "clearDefaultSession", "savePreferences", "loadPreferences",
@@ -7,40 +7,41 @@
     ],
     "View": [
       "zoomTimelineFit", "resetAxis", "toggleTracking", "toggleDiffRotation", "toggleCorona",
-      {"item": "Reset View for New Layers", "usual": true},
+      {"item": "toggleAutoResetView", "usual": true},
       {"item": "separateMultiviewZoom", "usual": true},
       {"item": "fitNewMultiviewLayers", "usual": true},
-      {"item": "Show Toolbar Text", "usual": true},
+      {"item": "toggleToolbarText", "usual": true},
       {"item": "identifyTooltip", "usual": false},
       {"item": "identifyStars", "usual": false},
-      {"item": "Show Clipped Pixels", "usual": false},
-      {"item": "Show Pixel Density", "usual": false},
-      {"item": "Dither Colour Banding", "usual": true},
-      {"item": "HDR Canvas", "usual": false},
-      {"item": "HDR Brightness", "usual": ["Display maximum", "Off (1x)"]},
-      {"item": "HDR Mapping", "usual": ["Uniform lightness (even steps; the headroom goes to data above the range)"]},
-      {"item": "HDR Knee", "usual": ["top 25% of the data"]}
+      {"item": "toggleClippedPixels", "usual": false},
+      {"item": "togglePixelDensity", "usual": false},
+      {"item": "toggleDither", "usual": true},
+      {"item": "toggleHdrCanvas", "usual": false},
+      {"item": "nextHdrBrightness", "usual": ["Display maximum", "Off (1x)"]},
+      {"item": "nextHdrMapping", "usual": ["Uniform lightness (even steps; the headroom goes to data above the range)"]},
+      {"item": "nextHdrKnee", "usual": ["top 25% of the data"]}
     ],
     "Layers": ["newPointCloudLayer", "openModel"],
     "Movie": ["studySaveView", "skipFrame", "restoreSkippedFrames"],
     "Managers": ["study", "timelineManager", "modelManager", "taskManager", "activityWindow"],
-    "Help": ["Timeline Interaction...", "Show Log...", "Live Log...", "Report Clipped Controls", "Report Controls Without Tooltips"]
+    "Help": ["timelineInteraction", "showLog", "liveLog", "reportClippedControls", "reportMissingTooltips"]
   },
   "tools": ["zoomOne", "resetAxis", "axis", "rotate90", "track", "diffRotation", "corona", "colour", "grid", "compare", "pizza", "identify", "refresh", "sdoCutout", "samp"],
   "panels": ["3D Scene", "HDR", "Grid", "Track comet", "Compare", "Pizza", "Identify"],
   "rows": {
-    "playback": {"panel": "Playback and Recording", "rows": ["Clock", "Format, Pixels, keyframes and the Timelines strip", "Bundle source data with export", "Record live changes"]},
-    "layerOptions": {"panel": "Image Layers", "rows": ["Spacecraft and Outside", "Blend", "Pixels", "Channels", "Fourier", "FITS clipping and scaling"]},
-    "projection": {"panel": "Projection", "rows": ["Surface", "Surface from", "Disk", "Each image at its observer", "Observer sky"]}
+    "playback": {"panel": "Playback and Recording", "rows": ["nextClock", "recordEncoding", "toggleBundleData", "toggleLiveChanges"]},
+    "layerOptions": {"panel": "Image Layers", "rows": ["toggleSpacecraft", "toggleOutsideView", "layerBlend", "nextPixelSampling", "layerChannels", "layerFourier", "layerFits"]},
+    "projection": {"panel": "Projection", "rows": ["nextSurface", "toggleSurfaceFrom", "projectionDisk", "toggleEachObserver", "toggleObserverSky"]}
   },
   "beta": [
     {"id": "filtersWholeMovie", "title": "Whole-movie filters", "panel": "Filters", "about": "Radial velocity, angular velocity (Fourier), noise gate and temporal statistic: filters computed over every frame of a layer. Needs an image layer"},
-    {"id": "layerPixels", "title": "Pixel sampling", "panel": "Image Layers", "about": "How a layer with more pixels than the screen is drawn: block mean or nearest sample, the block size, and the Footprint filter. Needs an image layer"},
+    {"id": "layerPixels", "title": "Pixel sampling", "panel": "Image Layers", "about": "How a layer with more pixels than the screen is drawn: block mean or nearest sample, the block size, and the Footprint filter. Needs an image layer", "command": "nextPixelSampling"},
     {"id": "timeHeight", "title": "Time-Height Map", "panel": "Layers menu", "about": "Height against time in a position-angle wedge, from the active layer's FITS values, with a speed fit"},
     {"id": "measureRegion", "title": "Measure Region", "panel": "Layers menu", "about": "Statistics of the active layer's FITS values in a region of the sky, frame by frame, as a light curve"},
     {"id": "skipFrame", "title": "Skip This Frame", "panel": "Movie menu", "about": "Leave the frame on screen out of playback and export. Nothing is deleted"},
     {"id": "restoreSkippedFrames", "title": "Restore Skipped Frames", "panel": "Movie menu", "about": "Bring back every skipped frame of the active layer"},
     {"id": "cmeMeasureFront", "title": "Measure a CME's front", "panel": "Track CME", "about": "Find the tracked CME's front in the coronagraph frames and follow that, with its height in the timelines"},
+    {"id": "recordTiff", "title": "TIFF series", "panel": "Playback and Recording", "about": "Export a movie as one 16-bit TIFF file per frame: the last choice under Format"},
     {"id": "projectionJhvScale", "title": "JHelioviewer scale", "panel": "Projection", "about": "Place every radius in Helioradial where JHelioviewer's warp projections do"}
   ]
 }
