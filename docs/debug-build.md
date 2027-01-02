@@ -27,27 +27,33 @@ gives you the click list (below).
 3. Builds an unsigned app with `HFS_UNSIGNED=1 release/deploy_release.sh notarize`: the same jar, runtime,
    icon, bundled core and launch smoke test as a release, ad-hoc signed, nothing sent to Apple. Output:
    `~/hfs-rc/debug/studio-app/HelioFITS Studio.app` (replaced every run) and `~/hfs-rc/HFStudio-<version>-debug-<hash>.dmg`.
-4. Quits every earlier debug copy (any app under `~/hfs-rc`, any process whose home is `~/HFStudio-debug*`; never the
-   installed app or `~/HFStudio`), launches the one new one
+4. Quits every earlier debug copy (any app under `~/hfs-rc`, any process whose own folder is the debug one, or the earlier `~/HFStudio-debug*`; never the
+   installed app), launches the one new one
    against the debug data folder, and checks it stays up and wrote a log there.
 5. Writes `~/hfs-rc/debug/REPORT.md` and prints it: included PRs with the merged head hash, skipped PRs and why,
    and for each included PR its checkbox lines and "Not verified" bullets from the body.
 
 ## The debug data folder
 
-The app bundle is thrown away every build; your settings, sessions, templates and cache are not. The debug
-build keeps all of them in `~/HFStudio-debug` (set `HFS_DEBUG_HOME` to move it), a folder of its own that the
-real `~/HFStudio` never sees and that no rebuild touches.
+The app bundle is thrown away every build; your settings, sessions and templates are not. The debug
+build keeps all of them in `~/HFStudio/Installs/debug`, a folder of its own that the release never writes to and that no
+rebuild touches. `HFS_DEBUG_NAME=other release/debug-build.sh` uses `Installs/other` instead.
 
-How: `Directories.HOME` is `~/HFStudio`, and everything that lives in it (Settings, States, FileCache,
-Exports, Logs, Templates, Models, `storage.properties`) follows. If the environment variable `HFS_HOME`
-(or the property `-Dhfs.home`) is set, that folder is `HOME` instead, and the one-time copy of an older
-install's settings is skipped, so the debug folder starts empty. The launcher passes it with
+Up to 2026-12-30 that folder was `~/HFStudio-debug`. The first launch copies the settings, sessions, autosaves and
+templates from there, once; the old folder stays as it was, and can be deleted by hand when no older build is used.
+
+How: `Directories.HOME` is `~/HFStudio`, and what is one install's own (Settings, States, Logs, Templates, Studies,
+Timelines, Backups) follows. The environment variable `HFS_HOME` (or the property `-Dhfs.home`) names another install, whose
+folder is in `~/HFStudio/Installs` (`InstallHome`, `docs/storage-folders.md`), and the one-time copy of a JHelioviewer
+install's settings is skipped. The launcher passes it with
 `open --env`, and `Session.restart` inherits the environment. Delete the folder to start from nothing.
 
-Not covered by `HFS_HOME`, on purpose: the Helioviewer (JPEG 2000) frames, which every Studio on the computer
-shares in `~/HFStudio/JPEG2000` (`docs/storage-folders.md`), so what the release downloaded is there for the debug build
-and the reverse. `HFS_DATA` names another folder; the build's own smoke launch uses a throwaway one.
+Not covered by `HFS_HOME`, on purpose: the data every Studio on the computer shares in `~/HFStudio`
+(`docs/storage-folders.md`): the exports and their records, the downloads (the cache, and `Downloads`), the Helioviewer (JPEG 2000) frames, the 3D
+models and the catalogues. So **what a debug build exports is in `~/HFStudio/Exports`**, beside the release's, and what
+one of them downloaded is there for the other. Exports a debug build made before this are copied to
+`~/HFStudio/Exports/From HFStudio-debug` at its next launch; the originals stay in `~/HFStudio-debug/Exports`. `HFS_DATA`
+names another folder; the build's own smoke launch uses a throwaway one.
 
 Also not covered: the FITS library (HelioFITS Core's own store, chosen under Choose Folder...)
 and anything the user points Settings > Storage at. A debug build that is given the same library as the real
@@ -67,8 +73,7 @@ this repository; the other repositories need nothing.
 
 | Target | Repo | Debug data | Status |
 |---|---|---|---|
-| `studio` | HelioFITS-Studio | `~/HFStudio-debug` (`HFS_HOME`) | built, launched, data folder checked |
-| `pyhelio` | pyHelioFITS, the Cache Manager app | `~/HelioFITS-debug` (library via `-libraryPath`; own bundle id, so own settings; no `hfcore://` scheme; the core is the clone's own code in a venv) | built and launched, 47 s |
+| `studio` | HelioFITS-Studio | `~/HFStudio/Installs/debug` (`HFS_HOME`) | built, launched, data folder checked |
 | `peek` | HelioFITS-Peek | none | recipe written from RELEASING.md, **never built or launched**; see below |
 
 Peek is sandboxed, shares settings with its extensions through an app group, and running a debug copy registers

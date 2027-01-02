@@ -37,7 +37,6 @@ import javax.swing.table.TableRowSorter;
 import org.helioviewer.jhv.app.Commands;
 import org.helioviewer.jhv.app.Message;
 import org.helioviewer.jhv.app.Settings;
-import org.helioviewer.jhv.gui.DesktopIntegration;
 import org.helioviewer.jhv.gui.UIGlobals;
 import org.helioviewer.jhv.io.CacheIndex;
 import org.helioviewer.jhv.io.FitsLibrary;
@@ -59,9 +58,7 @@ import org.helioviewer.jhv.view.uri.StreamStore;
  * {@link CacheDialog}; past {@link #CONFIRM_FRAMES} frames that asks first. The range chips are
  * {@link CacheDialog}'s, so the two lists mean the same thing by green.
  *
- * <p>"Search in Cache Manager App" hands the master range (and the selected dataset's instrument and
- * wavelength) to the HelioFITS Cache Manager as an hfcore:// link, so a search for more starts where this left
- * off. It is shown only when the app is installed.
+ * <p>More data is found in the dialog's other tabs (Helioviewer, VSO, Direct), and lands in this library.
  */
 @SuppressWarnings("serial")
 final class FitsLibraryTab extends JPanel {
@@ -74,7 +71,6 @@ final class FitsLibraryTab extends JPanel {
     private final JLabel status = new JLabel(" ");
     private final Model model = new Model();
     private final JTable table = new JTable(model);
-    private final JButton openInCacheManager = new JButton("Search in Cache Manager App");
     private final JPanel bottom = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
 
     @Nullable
@@ -128,13 +124,10 @@ final class FitsLibraryTab extends JPanel {
         JScrollPane scroller = new JScrollPane(table);
         scroller.setPreferredSize(new Dimension(980, 330)); // the default columns, Dataset hidden
         UIGlobals.themed(status, c -> c.setForeground(UIGlobals.foreColor));
-        openInCacheManager.setToolTipText("Search for more in the HelioFITS Cache Manager, starting from the master time range");
-        openInCacheManager.addActionListener(e -> DesktopIntegration.openURL(FitsLibrary.link(rangeStart(), rangeEnd(), single())));
         JButton columnsButton = new JButton("Columns\u2026");
         columnsButton.setToolTipText("Choose which columns to show (also a right-click on the column titles)");
         columnsButton.addActionListener(e -> columnMenu.show(columnsButton, 0, columnsButton.getHeight()));
         bottom.add(columnsButton);
-        bottom.add(openInCacheManager);
 
         setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
         add(status, BorderLayout.PAGE_START);
@@ -201,12 +194,9 @@ final class FitsLibraryTab extends JPanel {
     void update(boolean _changeMode) {
         changeMode = _changeMode;
         library = FitsLibrary.find();
-        openInCacheManager.setVisible(library != null && FitsLibrary.app() != null);
         if (library == null) {
             model.setRows(List.of(), rangeStart(), rangeEnd());
-            status.setText(FitsLibrary.app() == null
-                    ? "No FITS library on this computer. HelioFITS Core downloads FITS into a local library that Studio reads."
-                    : "No FITS library yet. Open the Cache Manager app to download into one; Studio reads it from here.");
+            status.setText("No FITS library on this computer. Settings > FITS Library says how to make one; FITS downloads are then kept there and listed here.");
         } else if (front)
             refresh();
     }
@@ -370,12 +360,6 @@ final class FitsLibraryTab extends JPanel {
                 out.add(row.set());
         }
         return out;
-    }
-
-    @Nullable
-    private FitsLibrary.Dataset single() {
-        List<FitsLibrary.Dataset> sets = selected();
-        return sets.size() == 1 ? sets.getFirst() : null;
     }
 
     private long rangeStart() {

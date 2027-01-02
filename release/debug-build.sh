@@ -8,7 +8,7 @@
 # --dry-run   select and merge, print the report, build nothing.   --only/--skip  PR numbers, comma separated.
 # Work happens in $HFS_DEBUG_ROOT (default ~/hfs-rc/debug): a clone, the branch rc/debug (local only, rebuilt from
 # origin/master every run), the app, a log, REPORT.md. The app is replaced each run; the data folder
-# (TARGET_DATA, default ~/HFStudio-debug, set in release/debug/<target>.sh) is not.
+# (TARGET_DATA, for Studio ~/HFStudio/Installs/debug, set in release/debug/<target>.sh) is not.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TARGET=studio DRY=0 LAUNCH=1 FAST=0 ONLY="" SKIP="" EXTRA=""
@@ -117,8 +117,8 @@ APP="$ROOT/$TARGET-app/$TARGET_NAME.app"
 
 if [ "$LAUNCH" = 1 ]; then
     # Quit every earlier debug copy, not just this bundle: older builds under ~/hfs-rc, and worktree dev runs that
-    # were given a debug home. Matched on command line plus environment (ps eww); never /Applications or ~/HFStudio.
-    stale() { ps eww -axo pid=,command= | grep -E "$HOME/hfs-rc/|HFS_HOME=$TARGET_DATA|user\.home=$TARGET_DATA|user\.home=$HOME/HFStudio-debug" \
+    # were given a debug home. Matched on command line plus environment (ps eww); never /Applications or the release's own ~/HFStudio.
+    stale() { ps eww -axo pid=,command= | grep -E "$HOME/hfs-rc/|HFS_HOME=$TARGET_DATA|HFS_HOME=$HOME/HFStudio-debug|user\.home=$TARGET_DATA|user\.home=$HOME/HFStudio-debug" \
         | grep -E "HFStudio|HelioFITS Studio" | grep -v -E "grep|ps eww" | awk -v me=$$ '$1 != me {print $1}' || true; }   # no match is the normal case: grep exits 1, which pipefail plus set -e would turn into a script exit
     pids=$(stale); [ -z "$pids" ] || { echo "==> quitting stale debug copies: $(echo $pids)"; kill $pids 2>/dev/null || true; }
     for _ in $(seq 10); do [ -z "$(stale)" ] && break; sleep 1; done

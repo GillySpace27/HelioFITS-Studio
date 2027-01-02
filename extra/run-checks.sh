@@ -61,6 +61,16 @@ JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
+# Every check gets a temporary folder of its own, deleted as soon as the check is over. Most make their files with
+# createTempDirectory and leave them: up to 2.9 GB in one run on a Mac (2026-12-30). It is not in $OUT: that path
+# can be long, and some of the files are opened by native code.
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/hfs-checks.XXXXXX")" || exit 1
+trap 'rm -rf "${SCRATCH:?}"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+SCRATCH_JAVA="$SCRATCH"
+command -v cygpath > /dev/null 2>&1 && SCRATCH_JAVA="$(cygpath -m "$SCRATCH")" # what a Windows JVM understands
+
 # All of them in one javac, deliberately. Four checks call a shared helper (MapMetaDataContainer)
 # that is not declared as a dependency anywhere, so compiling file by file fails on those four for
 # a reason that has nothing to do with the code under test.
@@ -84,7 +94,9 @@ for class_file in $(find "$OUT" -name '*Check.class' | sort); do
     short=${fqcn##*.}
     log="$OUT/logs/$short.log"
     ok=0
-    if "$JAVA" -Djava.awt.headless=true -cp "$CP" "$fqcn" > "$log" 2>&1; then
+    mkdir -p "$SCRATCH/$short"
+    TMP_ARG="-Djava.io.tmpdir=$SCRATCH_JAVA/$short"
+    if "$JAVA" "$TMP_ARG" -Djava.awt.headless=true -cp "$CP" "$fqcn" > "$log" 2>&1; then
         ok=1
     elif grep -q HeadlessException "$log"; then
         # A few checks build a real window and say so by throwing this. Rather than keep a list of
@@ -95,11 +107,12 @@ for class_file in $(find "$OUT" -name '*Check.class' | sort); do
         # "flashing windows" bug, 2026-12-05). Use a virtual display when xvfb-run exists; otherwise
         # run as a UI element (no Dock icon, never the active app, so it cannot take focus).
         if command -v xvfb-run > /dev/null 2>&1; then
-            xvfb-run -a "$JAVA" -cp "$CP" "$fqcn" > "$log" 2>&1 && ok=1
-        elif "$JAVA" -Dapple.awt.UIElement=true -cp "$CP" "$fqcn" > "$log" 2>&1; then
+            xvfb-run -a "$JAVA" "$TMP_ARG" -cp "$CP" "$fqcn" > "$log" 2>&1 && ok=1
+        elif "$JAVA" "$TMP_ARG" -Dapple.awt.UIElement=true -cp "$CP" "$fqcn" > "$log" 2>&1; then
             ok=1
         fi
     fi
+    rm -rf "${SCRATCH:?}/$short"
     if [ "$ok" -eq 1 ] && grep -q SKIP "$log"; then
         skip=$((skip + 1))
         skipped="$skipped $short"

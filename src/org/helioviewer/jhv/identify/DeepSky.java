@@ -25,7 +25,7 @@ import org.helioviewer.jhv.app.Log;
 import org.helioviewer.jhv.astronomy.Position;
 import org.helioviewer.jhv.display.MapView;
 import org.helioviewer.jhv.display.Viewport;
-import org.helioviewer.jhv.io.Directories;
+import org.helioviewer.jhv.io.OneStore;
 import org.helioviewer.jhv.layers.stars.StarSky;
 import org.helioviewer.jhv.math.Vec3;
 
@@ -159,7 +159,7 @@ public final class DeepSky implements Drawn.Source {
     }
 
     public static Path cacheFile() {
-        return Directories.CATALOGS.getFile().toPath().resolve(FILE_NAME);
+        return OneStore.catalog(FILE_NAME);
     }
 
     /** Loads the table once, off the GUI thread: the disk copy first, the archive otherwise. */
@@ -210,7 +210,7 @@ public final class DeepSky implements Drawn.Source {
             throw new IOException("The OpenNGC table had no usable rows");
         Path file = cacheFile();
         Files.createDirectories(file.getParent());
-        Path tmp = file.resolveSibling(FILE_NAME + ".part");
+        Path tmp = OneStore.partial(file);
         Files.writeString(tmp, body, StandardCharsets.UTF_8);
         try {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

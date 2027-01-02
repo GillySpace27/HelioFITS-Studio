@@ -1,6 +1,6 @@
 # The HelioFITS Core commit (repository GillySpace27/pyHelioFITS, once GillySpace27/heliad) that
 # HelioFITS Studio's macOS app carries (Contents/Resources/heliofits-core), built by deploy_release.sh
-# with that commit's own app/tools/bundle_python.sh; release/bundle_core.py does the same for the
+# with that commit's own tools/bundle_python.sh (app/tools/ up to 597841c); release/bundle_core.py does the same for the
 # Windows and Linux packages. One full commit hash on the core's main, on the first line that is
 # not a comment. Change it on a branch, with the release notes saying what the new core brings;
 # Studio's Use FITS and ingest speak to exactly this core. The core must provide the Python package

@@ -103,7 +103,13 @@ public final class ModelAssets {
 
     /** Where the model is, or will be, on disk. */
     public static Path file(Entry e) {
-        return e.origin() == Origin.IMPORTED ? Path.of(URI.create(e.url())) : folder().resolve(e.fileName());
+        if (e.origin() == Origin.IMPORTED)
+            return Path.of(URI.create(e.url()));
+        Path shared = folder().resolve(e.fileName());
+        Path own = OneStore.own(Directories.MODELS); // from before the folder was shared; read where it is, never written
+        if (own != null && !Files.exists(shared) && Files.isRegularFile(own.resolve(e.fileName())) && own.resolve(e.fileName()).toFile().length() == e.bytes())
+            return own.resolve(e.fileName());
+        return shared;
     }
 
     /** Shipped inside Studio: the eleven NASA models are, so they work offline from the first launch. */
@@ -144,9 +150,10 @@ public final class ModelAssets {
                 Files.copy(in, part, StandardCopyOption.REPLACE_EXISTING);
             }
             verify(Files.size(part), sha256(part), e);
-            Files.move(part, file(e), StandardCopyOption.ATOMIC_MOVE);
+            Path target = dir.resolve(e.fileName());
+            Files.move(part, target, StandardCopyOption.ATOMIC_MOVE);
             finished = true;
-            return file(e);
+            return target;
         } finally {
             if (!finished)
                 try {
@@ -162,7 +169,7 @@ public final class ModelAssets {
     // (its buffers and textures sit beside it). Removing one from the list never deletes a file.
 
     private static Path importedList() {
-        return folder().resolve("imported.json");
+        return Path.of(Directories.HOME.getPath(), "Models", "imported.json"); // a choice of this install's, like a setting; the files are shared
     }
 
     public static List<Entry> imported() {
@@ -274,8 +281,9 @@ public final class ModelAssets {
     }
 
     private static void writeImported(JSONArray a) throws IOException {
-        Files.createDirectories(folder());
-        Path tmp = Files.createTempFile(folder(), "imported.", ".json.part");
+        Path dir = importedList().getParent();
+        Files.createDirectories(dir);
+        Path tmp = Files.createTempFile(dir, "imported.", ".json.part");
         Files.writeString(tmp, a.toString(2));
         Files.move(tmp, importedList(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
@@ -287,15 +295,18 @@ public final class ModelAssets {
     public static Path download(Entry e, LongConsumer progress, BooleanSupplier cancelled) throws IOException {
         Path dir = folder();
         Files.createDirectories(dir);
-        Path target = file(e);
-        if (Files.isRegularFile(target)) {
+        Path target = dir.resolve(e.fileName()), here = file(e);
+        if (Files.isRegularFile(here)) {
             try {
-                verify(Files.size(target), sha256(target), e);
-                return target;
+                verify(Files.size(here), sha256(here), e);
+                return here;
             } catch (IOException mismatch) {
-                Path aside = dir.resolve(e.fileName() + ".unverified-" + System.currentTimeMillis());
-                Files.move(target, aside);
-                Log.warn("Model file " + target + " did not match its listing (" + mismatch.getMessage() + "); moved to " + aside);
+                if (here.equals(target)) {
+                    Path aside = dir.resolve(e.fileName() + ".unverified-" + System.currentTimeMillis());
+                    Files.move(target, aside);
+                    Log.warn("Model file " + target + " did not match its listing (" + mismatch.getMessage() + "); moved to " + aside);
+                } else
+                    Log.warn("Model file " + here + " did not match its listing (" + mismatch.getMessage() + "); left as it is");
             }
         }
 

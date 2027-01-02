@@ -110,7 +110,8 @@ public final class SettingsFormCheck {
         expect("no core says Studio works without one and how to get one",
                 noCore[0].equals("Not available") && noCore[1].contains("works without a library") && noCore[1].contains("HFCORE_CORE"));
         expect("the no-core line is no longer the old dead end", !FitsLibrarySettings.NONE_FOUND.contains("install the HelioFITS Cache Manager"));
-        expect("the Get Cache Manager link is https on gilly.space", FitsLibrarySettings.GET_URL.startsWith("https://gilly.space/"));
+        expect("no text sends the reader to the separate Cache Manager app", !(FitsLibrarySettings.NONE_FOUND + noCore[1] + unplugged[1]
+                + FitsLibrarySettings.missingText(null, true, "~/cfg")[1]).contains("Cache Manager"));
 
         System.out.println(failures == 0 ? "SettingsFormCheck: all passed" : "SettingsFormCheck: " + failures + " failed");
         System.exit(failures == 0 ? 0 : 1);

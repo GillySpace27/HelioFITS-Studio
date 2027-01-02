@@ -80,6 +80,23 @@ public class NetFileCache {
         if (inLibrary != null)
             return new DataUri(uri, inLibrary.toURI(), inLibrary);
 
+        // One store per computer (OneStore): a file an older install downloaded into its own cache is copied from there.
+        Path old = OneStore.cached(cacheNames(uri));
+        if (old != null) {
+            if (!OneStore.roomFor(old))
+                return new DataUri(uri, old.toUri(), old.toFile()); // a drive nearly full: no second copy, read it where it is
+            try {
+                OneStore.copy(old, cached.toPath(), "dl", false); // "dl": swept above when a copy was cut off
+                File stored = LibraryStore.adopt(uri, cached);
+                if (stored != null)
+                    return new DataUri(uri, stored.toURI(), stored);
+                if (cached.isFile())
+                    return new DataUri(uri, cached.toURI(), cached);
+            } catch (IOException e) {
+                Log.warn("Could not copy " + old + " to the shared download cache; downloading it again", e);
+            }
+        }
+
         // Download to a sibling temp file, then atomically publish, so a killed download never
         // leaves a truncated file that a later launch would mistake for a complete one.
         Path dir = Directories.FILECACHE.getFile().toPath();
@@ -125,14 +142,18 @@ public class NetFileCache {
 
     /**
      * Where this URI's bytes are on disk: Studio's cache, else the FITS library when it holds them
-     * (LibraryStore), else the cache path where a download would put them (not there yet).
+     * (LibraryStore), else an older install's own cache (OneStore), else the cache path where a download
+     * would put them (not there yet).
      */
     public static File cachedFile(@Nonnull URI uri) {
         File f = persistentPath(uri);
         if (f.isFile())
             return f;
         File stored = LibraryStore.lookup(uri, cacheNames(uri));
-        return stored != null ? stored : f;
+        if (stored != null)
+            return stored;
+        Path old = OneStore.cached(cacheNames(uri));
+        return old != null ? old.toFile() : f;
     }
 
     /** The names this URI's file has or had in the cache: today's readable name, then the bare digest of before 2026-09-28. */

@@ -83,6 +83,12 @@ public final class LibraryStoreCheck {
         expect("a move recorded for another library (one used before a change of folder) is not followed",
                 LibraryStore.lookup(elsewhere, NetFileCache.cacheNames(elsewhere)) == null);
 
+        URI theirs = URI.create("https://a.example/theirs.fits");
+        Files.writeString(Directories.FILECACHE.getFile().toPath().resolve(LibraryStore.MOVES),
+                NetFileCache.cacheNames(theirs).getFirst() + "\tstore/moved.fits\t" + root.toAbsolutePath() + "\n", java.nio.file.StandardOpenOption.APPEND);
+        expect("a move another running Studio adds to the shared list is found at once",
+                LibraryStore.lookup(theirs, NetFileCache.cacheNames(theirs)) != null);
+
         File fits = home.resolve("probe.fits").toFile();
         Files.copy(FIXTURE, fits.toPath());
         expect("no library is made by itself off macOS", LibraryStore.autoCreate(fits, false) == null);

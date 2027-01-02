@@ -181,7 +181,8 @@ public final class InterfaceModeCheck {
     }
 
     private static int child(boolean mac) throws Exception {
-        List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1", "-Dhfs.modeMac=" + mac));
+        List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-Dhfs.modeChild=1", "-Dhfs.modeMac=" + mac,
+                "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir")));
         if (Boolean.getBoolean("java.awt.headless"))
             cmd.add("-Djava.awt.headless=true");
         cmd.addAll(org.helioviewer.jhv.app.JvmExports.flags());

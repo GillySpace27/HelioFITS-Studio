@@ -18,7 +18,7 @@ import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
 import org.helioviewer.jhv.app.Log;
-import org.helioviewer.jhv.io.Directories;
+import org.helioviewer.jhv.io.OneStore;
 import org.helioviewer.jhv.io.JplHorizons;
 import org.helioviewer.jhv.layers.ModelPlacement;
 import org.helioviewer.jhv.math.Vec3;
@@ -264,7 +264,7 @@ public final class CometEphemeris {
     }
 
     static Path cacheDir() {
-        return Path.of(Directories.CATALOGS.getPath(), "Comets");
+        return OneStore.catalogFolder("Comets");
     }
 
     static String slug(String designation) {
@@ -293,7 +293,7 @@ public final class CometEphemeris {
             stamp += 1000;
             file = dir.resolve(fileName(r.slug(), r.start(), r.end(), stamp));
         }
-        Path tmp = file.resolveSibling(file.getFileName() + ".part");
+        Path tmp = OneStore.partial(file);
         Files.writeString(tmp, jo.toString(), StandardCharsets.UTF_8);
         try {
             Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE);

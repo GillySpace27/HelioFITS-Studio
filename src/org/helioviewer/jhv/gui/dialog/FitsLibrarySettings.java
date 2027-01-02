@@ -13,7 +13,6 @@ import java.util.concurrent.ExecutionException;
 import javax.annotation.Nullable;
 import javax.swing.Box;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -22,9 +21,7 @@ import javax.swing.SwingWorker;
 
 import org.helioviewer.jhv.app.Message;
 import org.helioviewer.jhv.app.Platform;
-import org.helioviewer.jhv.app.Settings;
 import org.helioviewer.jhv.gui.DesktopIntegration;
-import org.helioviewer.jhv.gui.component.MoviePanel;
 import org.helioviewer.jhv.io.FitsCoreIngest;
 import org.helioviewer.jhv.io.FitsLibrary;
 import org.helioviewer.jhv.time.TimeUtils;
@@ -32,7 +29,11 @@ import org.json.JSONObject;
 
 /**
  * The FITS Library tab of the Settings dialog: whether HelioFITS Core is on this computer, what its library
- * holds, and whether Studio is adding its downloads to it. With no HelioFITS Core, a way to get it.
+ * holds, and whether Studio is adding its downloads to it.
+ *
+ * <p>Studio needs no other app for any of this: its packages carry HelioFITS Core, and what the separate HelioFITS
+ * Cache Manager app did is in New Image Layer and the Cache Manager window (issue 451). A library made with
+ * that app is the same library, and is used as it is.
  *
  * <p>Everything here goes through what Studio already uses. The library is found and read by
  * {@link FitsLibrary} under HelioFITS Core's reader contract, read-only. The core is the one
@@ -51,12 +52,6 @@ import org.json.JSONObject;
 @SuppressWarnings("serial")
 final class FitsLibrarySettings extends JPanel {
 
-    /**
-     * Where "Get Cache Manager" goes. The HelioFITS Cache Manager has no download page yet; the Help me decide page lists it
-     * with its status. Point this at the download page once there is one.
-     */
-    static final String GET_URL = "https://gilly.space/heliosoftware/decide/";
-
     private static final Duration HELLO_WAIT = Duration.ofSeconds(15);
     static final String NONE_FOUND = "Not found, so Studio keeps FITS downloads in its own cache. "
             + "Studio's packages include HelioFITS Core; from a source build, set HFCORE_CORE to a pyHelioFITS install";
@@ -65,18 +60,9 @@ final class FitsLibrarySettings extends JPanel {
     private final JLabel headline = new JLabel(" ");
     private final JLabel library = new JLabel(" ");
     private final JLabel contents = new JLabel(" ");
-    private final JLabel app = new JLabel(" ");
     private final JLabel core = new JLabel(" ");
     private final JLabel downloads = new JLabel(" ");
-    private static final String[][] CORE_CHOICES = {
-            {FitsCoreIngest.CORE_AUTO, "Automatic (Studio's own, else the HelioFITS Cache Manager's)"},
-            {FitsCoreIngest.CORE_STUDIO, "Studio's own"},
-            {FitsCoreIngest.CORE_APP, "The HelioFITS Cache Manager's"}};
-    private final JComboBox<String> coreChoice = new JComboBox<>();
-    private boolean choosing; // a refresh sets the box without it counting as the user's choice
     private final JButton showFolder = new JButton("Show Folder");
-    private final JButton openCacheManager = new JButton("Open Cache Manager App");
-    private final JButton getCacheManager = new JButton("Get Cache Manager");
     private final JButton again = new JButton("Check Again");
     private final JButton againMissing = new JButton("Check Again"); // a component has one parent, and each face needs one
     private final JButton choose = new JButton("Choose Folder...");
@@ -97,11 +83,6 @@ final class FitsLibrarySettings extends JPanel {
             if (lib != null)
                 DesktopIntegration.reveal(lib.root().toFile());
         });
-        openCacheManager.setToolTipText("Open the HelioFITS Cache Manager on a search for the master time range");
-        openCacheManager.addActionListener(e -> DesktopIntegration.openURL(FitsLibrary.link(
-                MoviePanel.getInstance().getStartTime(), MoviePanel.getInstance().getEndTime(), null)));
-        getCacheManager.setToolTipText(GET_URL);
-        getCacheManager.addActionListener(e -> DesktopIntegration.openURL(GET_URL));
         again.addActionListener(e -> refresh());
         againMissing.addActionListener(e -> refresh());
         for (JButton b : new JButton[]{choose, chooseMissing}) {
@@ -109,32 +90,17 @@ final class FitsLibrarySettings extends JPanel {
             b.addActionListener(e -> chooseFolder());
         }
 
-        for (String[] c : CORE_CHOICES)
-            coreChoice.addItem(c[1]);
-        coreChoice.setToolTipText("Which HelioFITS Core serves the FITS library for Use FITS and downloads. "
-                + "Automatic uses the core packaged with Studio, so a newer Studio is not held back by an older HelioFITS Cache Manager.");
-        coreChoice.addActionListener(e -> { // api: none: a per-machine choice of core; a script sets HFCORE_CORE in the environment
-            int i = coreChoice.getSelectedIndex();
-            if (choosing || i < 0)
-                return;
-            Settings.setProperty(FitsCoreIngest.CORE_KEY, CORE_CHOICES[i][0]);
-            FitsCoreIngest.coreChoiceChanged();
-            refresh();
-        });
-
         found.row("FITS library:", headline)
                 .row("Library:", inline(library, showFolder, choose))
                 .row("Holds:", contents)
-                .row("App:", app)
                 .row("Core:", core)
-                .row("Core from:", coreChoice)
                 .row("Downloads:", downloads)
-                .row(null, inline(openCacheManager, again))
+                .row(null, inline(again))
                 .end();
 
         missing.row("FITS library:", missingHead)
                 .row(null, missingBody)
-                .row(null, inline(chooseMissing, getCacheManager, againMissing))
+                .row(null, inline(chooseMissing, againMissing))
                 .end();
     }
 
@@ -176,23 +142,10 @@ final class FitsLibrarySettings extends JPanel {
             return;
         }
 
-        choosing = true;
-        String chosen = Settings.getProperty(FitsCoreIngest.CORE_KEY);
-        coreChoice.setSelectedIndex(0);
-        for (int i = 0; i < CORE_CHOICES.length; i++)
-            if (CORE_CHOICES[i][0].equals(chosen))
-                coreChoice.setSelectedIndex(i);
-        choosing = false;
-
         Path root = now.root();
         headline.setText("On: Studio keeps its FITS downloads here");
         library.setText(SettingsDialog.homeRelative(root));
         library.setToolTipText(root.toString());
-        Path appPath = FitsLibrary.app();
-        app.setText(appPath != null ? "Installed at " + SettingsDialog.homeRelative(appPath)
-                : System.getProperty("os.name", "").startsWith("Mac") ? "Not in /Applications or ~/Applications"
-                : "Not looked for (the HelioFITS Cache Manager is looked for on macOS only)");
-        openCacheManager.setVisible(appPath != null);
         contents.setText("Reading the library...");
         boolean coreFound = FitsCoreIngest.coreFound(root);
         core.setText(coreFound ? "Asking HelioFITS Core..." : NONE_FOUND);

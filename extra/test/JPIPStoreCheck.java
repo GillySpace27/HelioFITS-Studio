@@ -64,7 +64,7 @@ public final class JPIPStoreCheck {
 
     /** Another install: reads what the first one saved, saves frames of its own, and says so while it stays open. */
     private static void otherInstall() throws Exception {
-        boolean own = !Directories.HOME.getPath().startsWith(Directories.dataHome());
+        boolean own = !Directories.HOME.getPath().equals(Directories.dataHome());
         System.out.println(own && same(JPIPStore.get(JPIPStore.key("GSFC", 10, 1000), 3), 0, 1, 5000) ? "READ" : "MISSED");
         for (int i = 0; i < MANY; i++) // the first install saves the same frames now
             JPIPStore.store(JPIPStore.key("GSFC", 11, i), 0, () -> stream(7, 3000));
