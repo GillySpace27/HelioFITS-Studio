@@ -36,6 +36,7 @@ import org.helioviewer.jhv.gui.InterfaceMode;
 import org.helioviewer.jhv.gui.component.MenuModes;
 import org.helioviewer.jhv.gui.registry.ControlRegistry;
 import org.helioviewer.jhv.gui.registry.KeyBindings;
+import org.helioviewer.jhv.gui.registry.SetValues;
 import org.helioviewer.jhv.gui.registry.Shortcuts;
 import org.helioviewer.jhv.gui.search.ControlIndex;
 
@@ -45,7 +46,11 @@ import org.helioviewer.jhv.gui.search.ControlIndex;
  * system is refused with the reason. Changes apply at once (see {@link KeyBindings}).
  *
  * <p>The last column says what the Simplified interface hides, and a tick changes that for one command:
- * its menu item and its toolbar button (see {@link InterfaceMode#setTucked}).
+ * its menu item, its toolbar button, its section or its row in a panel (see {@link InterfaceMode#setTucked}).
+ *
+ * <p>A control that no single press suits is listed for that box, and says N/A or Set a value... where the
+ * keybinding would be. Set a Value... makes a row that puts one setting at one value, as many as the person
+ * likes (see {@link SetValues}).
  *
  * <p>A keybinding is chosen with the modifier boxes and a key list rather than by pressing it: on a
  * Mac the menu bar can take a key combination before this window sees it, and pressing Cmd+Q to
@@ -54,7 +59,8 @@ import org.helioviewer.jhv.gui.search.ControlIndex;
 @SuppressWarnings("serial")
 public final class KeybindingsPanel extends JPanel {
 
-    private record Row(String id, String title, String where) {}
+    /** {@code set} is a "Set ... to" row the person made. */
+    private record Row(String id, String title, String where, boolean set) {}
 
     private static final String[] KEYS = keyNames();
 
@@ -64,6 +70,7 @@ public final class KeybindingsPanel extends JPanel {
     private final JLabel status = new JLabel(" ");
     private final JCheckBox onlyHidden = new JCheckBox("Only hidden");
     private final JCheckBox quiet = new JCheckBox("Quiet: in Simplified, leave out the + more rows, the Advanced menus and the hidden buttons in More too");
+    private static final int KEY = 2;
     private static final int HIDE = 3;
     private final AbstractTableModel model = new AbstractTableModel() {
         @Override public int getRowCount() { return shown.size(); }
@@ -89,19 +96,20 @@ public final class KeybindingsPanel extends JPanel {
         @Override
         public String getToolTipText(java.awt.event.MouseEvent e) {
             int r = rowAtPoint(e.getPoint());
-            return r >= 0 && columnAtPoint(e.getPoint()) == HIDE ? hideTip(shown.get(r).id()) : super.getToolTipText(e);
+            if (r < 0)
+                return super.getToolTipText(e);
+            return switch (columnAtPoint(e.getPoint())) {
+                case HIDE -> hideTip(shown.get(r));
+                case KEY -> keyTip(shown.get(r));
+                default -> super.getToolTipText(e);
+            };
         }
     };
 
     public KeybindingsPanel() {
         super(new BorderLayout(0, 6));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-        for (ControlRegistry.Entry e : ControlRegistry.all())
-            if (e.kind() == ControlRegistry.Kind.COMMAND && ActionCatalog.get(e.id()) != null && !e.command().needsArguments()) {
-                String where = ActionCatalog.get(e.id()).menuPath();
-                int slash = where.lastIndexOf('/');
-                all.add(new Row(e.id(), e.title(), where.isEmpty() ? "" : slash > 0 ? where.substring(0, slash).replace("/", " > ") : "Menu"));
-            }
+        listAll();
         filter.setToolTipText("Type part of a command name, its menu or its keybinding");
         filter.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent e) { refilter(); }
@@ -119,6 +127,14 @@ public final class KeybindingsPanel extends JPanel {
         table.getColumnModel().getColumn(HIDE).setCellRenderer((t, value, selected, focus, r, c) -> // no box where there is nothing to tick
                 t.isCellEditable(r, c) ? tick.getTableCellRendererComponent(t, value, selected, focus, r, c)
                         : none.getTableCellRendererComponent(t, "", selected, focus, r, c));
+        table.getColumnModel().getColumn(KEY).setCellRenderer(new javax.swing.table.DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(JTable t, Object value, boolean selected, boolean focus, int r, int c) {
+                java.awt.Component cell = super.getTableCellRendererComponent(t, value, selected, focus, r, c);
+                cell.setEnabled(KeyBindings.noKey(shown.get(r).id()) == null); // greyed: there is no key to give it
+                return cell;
+            }
+        });
         table.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mouseClicked(java.awt.event.MouseEvent e) {
@@ -128,7 +144,8 @@ public final class KeybindingsPanel extends JPanel {
         });
 
         JButton changeBtn = button("Change...", "Choose a new keybinding for the selected command", this::change);
-        JButton removeBtn = button("Remove", "Give the selected command no keybinding", () -> apply(null, true));
+        JButton removeBtn = button("Remove", "Give the selected command no keybinding, or take out a row you made with Set a Value", this::remove);
+        JButton valueBtn = button("Set a Value...", "Make a key that puts one setting at one value, such as Blend at 50%. A setting can have several", () -> setValue(null));
         JButton resetBtn = button("Reset", "Back to the keybinding the program came with, and to whether it is hidden", () -> {
             Row r = selected();
             if (r != null) {
@@ -159,6 +176,7 @@ public final class KeybindingsPanel extends JPanel {
         buttons.add(removeBtn);
         buttons.add(resetBtn);
         buttons.add(resetAllBtn);
+        buttons.add(valueBtn);
         buttons.add(canvasBtn);
         JPanel bottom = new JPanel(new GridLayout(3, 1, 0, 4));
         bottom.add(quiet);
@@ -169,6 +187,21 @@ public final class KeybindingsPanel extends JPanel {
         add(bottom, BorderLayout.PAGE_END);
         setPreferredSize(new Dimension(640, 420));
         refilter();
+    }
+
+    /** Everything the table can show: the commands, the controls that have none, and the person's own rows. */
+    private void listAll() {
+        all.clear();
+        for (SetValues.Entry e : SetValues.entries())
+            all.add(new Row(e.id(), e.title(), e.setting().where, true));
+        for (ControlRegistry.Entry e : ControlRegistry.all())
+            if (e.keyless())
+                all.add(new Row(e.id(), e.title(), e.where(), false));
+            else if (e.kind() == ControlRegistry.Kind.COMMAND && ActionCatalog.get(e.id()) != null && !e.command().needsArguments()) {
+                String where = ActionCatalog.get(e.id()).menuPath();
+                int slash = where.lastIndexOf('/');
+                all.add(new Row(e.id(), e.title(), where.isEmpty() ? "" : slash > 0 ? where.substring(0, slash).replace("/", " > ") : "Menu", false));
+            }
     }
 
     /** Only what Simplified hides, with nothing else narrowing the list. */
@@ -186,17 +219,33 @@ public final class KeybindingsPanel extends JPanel {
         table.repaint(); // the row stays, unticked, until the list is asked for again: a slip is undone where it was made
     }
 
-    private static String hideTip(String id) {
+    private static String keyTip(Row r) {
+        String why = KeyBindings.noKey(r.id());
+        if (why != null)
+            return why + (settable(r.id()) == null ? "" : ". Double-click to choose which value");
+        return r.set() ? "Your own row: Remove takes it out" : null;
+    }
+
+    /** The setting that a control without a key can be given a value of, or null. */
+    @Nullable
+    private static SetValues.Setting settable(String id) {
+        return ControlRegistry.get(id) instanceof ControlRegistry.Entry e && e.setValue() != null ? SetValues.setting(e.setValue()) : null;
+    }
+
+    private static String hideTip(Row r) {
+        String id = r.id();
+        if (r.set())
+            return "Nothing to hide: it is only a key";
         if (!InterfaceMode.mayHide(id))
             return "Always on screen: it is a way back to what is hidden";
         if (!MenuModes.canHide(id))
             return "It has no menu item or button of its own to hide";
         return (InterfaceMode.tucks(id) ? "Hidden in the Simplified interface" : "On screen in the Simplified interface")
-                + (InterfaceMode.isChosen(id) ? ", by your choice" : ", as the program came") + ". Search Controls and its shortcut work either way.";
+                + (InterfaceMode.isChosen(id) ? ", by your choice" : ", as the program came") + ". Search Controls and any keybinding work either way.";
     }
 
     private void resetAll() {
-        JCheckBox keys = new JCheckBox("Every keybinding", true);
+        JCheckBox keys = new JCheckBox("Every keybinding (and take out the Set to rows)", true);
         JCheckBox hidden = new JCheckBox("What Simplified hides", false);
         JPanel p = new JPanel(new GridLayout(0, 1, 0, 4));
         p.add(new JLabel("Put back to the default:"));
@@ -208,6 +257,7 @@ public final class KeybindingsPanel extends JPanel {
             KeyBindings.resetAll();
         if (hidden.isSelected())
             InterfaceMode.resetAllTucked();
+        listAll();
         done(keys.isSelected() && hidden.isSelected() ? "Keybindings and hidden controls are back to the default."
                 : keys.isSelected() ? "Every keybinding is back to the default." : "What Simplified hides is back to the default.");
     }
@@ -313,6 +363,10 @@ public final class KeybindingsPanel extends JPanel {
     }
 
     private static String text(String id) {
+        if (KeyBindings.noKey(id) != null)
+            return settable(id) == null ? "N/A" : "Set a value...";
+        if (id.startsWith(SetValues.ID))
+            return KeyBindings.currentBinding(id) instanceof org.helioviewer.jhv.gui.registry.KeyBinding own ? Shortcuts.text(own) : "(none yet)";
         org.helioviewer.jhv.gui.registry.KeyBinding kb = KeyBindings.currentBinding(id);
         return (kb == null ? "" : Shortcuts.text(kb)) + (KeyBindings.isCustom(id) ? (kb == null ? "(removed)" : " *") : "");
     }
@@ -385,6 +439,14 @@ public final class KeybindingsPanel extends JPanel {
         Row r = selected();
         if (r == null) {
             status.setText("Select a command first.");
+            return;
+        }
+        String none = KeyBindings.noKey(r.id());
+        if (none != null) {
+            if (settable(r.id()) instanceof SetValues.Setting s)
+                setValue(s);
+            else
+                status.setText(r.title() + " has no keybinding: " + none + ".");
             return;
         }
         org.helioviewer.jhv.gui.registry.KeyBinding now = KeyBindings.currentBinding(r.id());
@@ -485,6 +547,67 @@ public final class KeybindingsPanel extends JPanel {
         org.helioviewer.jhv.gui.registry.KeyBinding kb = org.helioviewer.jhv.gui.registry.KeyBinding.of(
                 KeyBindings.keyCode((String) key.getSelectedItem()), mods, sides);
         apply(kb, false);
+    }
+
+    private void remove() {
+        Row r = selected();
+        if (r != null && r.set()) {
+            SetValues.remove(r.id());
+            listAll();
+            done("Took out " + r.title() + ".");
+        } else
+            apply(null, true);
+    }
+
+    /** Make a "Set ... to" row, then choose its key. {@code setting} is the one to start from, or null. */
+    private void setValue(@Nullable SetValues.Setting setting) {
+        JComboBox<SetValues.Setting> settings = new JComboBox<>(SetValues.settings().toArray(new SetValues.Setting[0]));
+        settings.setToolTipText("What the key sets");
+        JComboBox<String> value = new JComboBox<>();
+        value.setToolTipText("The value the key puts it at");
+        JLabel hint = new JLabel(" ");
+        Runnable show = () -> {
+            SetValues.Setting s = (SetValues.Setting) settings.getSelectedItem();
+            List<String> choices = s.choices();
+            value.setModel(new javax.swing.DefaultComboBoxModel<>(choices.stream().map(s::choice).toArray(String[]::new)));
+            value.setEditable(choices.isEmpty());
+            hint.setText(choices.isEmpty() ? s.hint() : " ");
+        };
+        settings.addActionListener(e -> show.run()); // api: none: what this dialog offers
+        settings.setSelectedItem(setting != null ? setting : SetValues.settings().getFirst());
+        show.run();
+        JPanel grid = new JPanel(new GridLayout(0, 2, 6, 4));
+        grid.add(new JLabel("Set"));
+        grid.add(settings);
+        grid.add(new JLabel("to"));
+        grid.add(value);
+        grid.add(new JLabel());
+        grid.add(hint);
+        while (JOptionPane.showConfirmDialog(this, grid, "Set a Value", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            SetValues.Setting s = (SetValues.Setting) settings.getSelectedItem();
+            Object typed = value.isEditable() ? value.getEditor().getItem() : value.getSelectedIndex() < 0 ? "" : s.choices().get(value.getSelectedIndex());
+            try {
+                show(SetValues.add(s, String.valueOf(typed)));
+                change();
+                return;
+            } catch (IllegalArgumentException refused) { // says what it takes; the dialog comes back as it was left
+                hint.setText(refused.getMessage());
+            }
+        }
+    }
+
+    /** List the new row and select it, whatever the list was narrowed to. */
+    private void show(SetValues.Entry e) {
+        listAll();
+        filter.setText("");
+        onlyHidden.setSelected(false);
+        refilter();
+        for (int i = 0; i < shown.size(); i++)
+            if (shown.get(i).id().equals(e.id())) {
+                table.setRowSelectionInterval(i, i);
+                table.scrollRectToVisible(table.getCellRect(i, 0, true));
+            }
+        status.setText(e.title() + " is in the list. Change... gives it a keybinding.");
     }
 
     private void apply(@Nullable org.helioviewer.jhv.gui.registry.KeyBinding kb, boolean remove) {

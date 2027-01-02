@@ -55,10 +55,17 @@ public final class InterfaceMode {
     /** One menu item to move, and the state it has when nobody has changed it (null: it has none). */
     public record MenuEntry(String item, @Nullable Object usual) {}
 
-    /** One beta feature: {@code id} is its control's component name, or its command's id when it is a menu item; {@code panel} where that lives. */
-    public record Beta(String id, String title, String panel, String about) {}
+    /**
+     * One beta feature: {@code id} is its control's component name, or its command's id when it is a menu
+     * item; {@code panel} where that lives; {@code command} a command of its own for a control, or "".
+     */
+    public record Beta(String id, String title, String panel, String about, String command) {
+        boolean is(String any) {
+            return id.equals(any) || command.equals(any);
+        }
+    }
 
-    /** The settings of one "+ N more settings" group, as the documents and the search name them. */
+    /** The settings of one "+ N more settings" group, each by its command or, where it has none, its control. */
     public record Rows(String panel, List<String> rows) {}
 
     /**
@@ -72,7 +79,18 @@ public final class InterfaceMode {
     private static final Map<String, String> TOOL_COMMANDS = Map.ofEntries(Map.entry("track", "toggleTracking"),
             Map.entry("diffRotation", "toggleDiffRotation"), Map.entry("corona", "toggleCorona"), Map.entry("multiview", "toggleMultiview"),
             Map.entry("timelines", "toggleTimeline"), Map.entry("sidebarLeft", "toggleLeftSidebar"), Map.entry("sidebarRight", "toggleRightSidebar"),
-            Map.entry("projection", "showProjection"), Map.entry("trackCme", "showTrackCme"), Map.entry("sequence", "showFilters"));
+            Map.entry("projection", "showProjection"), Map.entry("trackCme", "showTrackCme"), Map.entry("sequence", "showFilters"),
+            Map.entry("pan", "toolPan"), Map.entry("rotate", "toolRotate"), Map.entry("axis", "toolAxis"), Map.entry("colour", "showHdr"),
+            Map.entry("grid", "showGridSettings"), Map.entry("camera", "showCamera"), Map.entry("compare", "showCompare"), Map.entry("pizza", "showPizza"),
+            Map.entry("identify", "showIdentify"), Map.entry("annotate", "showAnnotation"), Map.entry("refresh", "toggleAutoRefresh"), Map.entry("samp", "sampSend"));
+
+    /** Sidebar sections, by title, and the command that opens each: with its button, where it has one, one thing to hide. */
+    private static final Map<String, String> PANEL_COMMANDS = Map.ofEntries(Map.entry("Playback and Recording", "showPlayback"),
+            Map.entry("Image Layers", "showImageLayers"), Map.entry("Overlays", "showOverlays"), Map.entry("Camera", "showCamera"), Map.entry("3D Scene", "showScene3D"),
+            Map.entry("Timeline Layers", "showTimelineLayers"), Map.entry("Space Weather Event Knowledgebase", "showEventKnowledgebase"),
+            Map.entry("Projection", "showProjection"), Map.entry("Track CME", "showTrackCme"), Map.entry("Track comet", "showTrackComet"), Map.entry("HDR", "showHdr"),
+            Map.entry("Filters", "showFilters"), Map.entry("Grid", "showGridSettings"), Map.entry("Compare", "showCompare"), Map.entry("Pizza", "showPizza"),
+            Map.entry("Identify", "showIdentify"), Map.entry("Annotation", "showAnnotation"));
 
     /** What the person chose for one command: whether it is tucked away, and the state its switch had then (null: it has none). */
     private record Choice(boolean hide, @Nullable Boolean usual) {}
@@ -111,7 +129,7 @@ public final class InterfaceMode {
             }
             for (Object o : jo.getJSONArray("beta"))
                 if (o instanceof JSONObject b)
-                    beta.add(new Beta(b.getString("id"), b.getString("title"), b.getString("panel"), b.getString("about")));
+                    beta.add(new Beta(b.getString("id"), b.getString("title"), b.getString("panel"), b.getString("about"), b.optString("command")));
         } catch (IOException | org.json.JSONException e) {
             Log.warn("interface-mode.json could not be read: every control stays on screen", e);
             return new Data(false, Map.of(), Set.of(), Set.of(), Map.of(), List.of()); // never half a list
@@ -247,7 +265,7 @@ public final class InterfaceMode {
     /** Whether Simplified tucks the command {@code id} away, in any of its places. */
     public static boolean tucks(String id) {
         Choice c = choice(id);
-        return c == null ? listed(id) != null || listedTool(id) : c.hide;
+        return c == null ? listed(id) != null || listedElsewhere(id) : c.hide;
     }
 
     /** Whether Simplified tucks the menu item away that has this command id or, for one that has none, this text. */
@@ -260,6 +278,25 @@ public final class InterfaceMode {
     public static boolean tucksTool(String tool) {
         Choice c = choice(commandOf(tool));
         return c == null ? DATA.tools.contains(tool) : c.hide;
+    }
+
+    /** The command that opens the sidebar section {@code title}, or null for one that has none. */
+    @Nullable
+    public static String commandOfPanel(String title) {
+        return PANEL_COMMANDS.get(title);
+    }
+
+    /** Whether Simplified tucks the sidebar section {@code title} away. */
+    public static boolean tucksPanel(String title) {
+        String command = commandOfPanel(title);
+        Choice c = command == null ? null : choice(command);
+        return c == null ? DATA.panels.contains(title) : c.hide;
+    }
+
+    /** Whether Simplified tucks away the setting in a panel that {@code id} stands for (MoreSettings). */
+    public static boolean tucksRow(String id) {
+        Choice c = choice(id);
+        return c == null ? listedRow(id) : c.hide;
     }
 
     /** The state in which the item or command {@code id} may be tucked away, or null when it has none: see {@link MenuEntry}. */
@@ -284,23 +321,33 @@ public final class InterfaceMode {
         return DATA.menus.values().stream().flatMap(List::stream).filter(e -> e.item().equals(item)).findFirst().orElse(null);
     }
 
-    private static boolean listedTool(String id) {
-        return DATA.tools.stream().anyMatch(t -> commandOf(t).equals(id));
+    /** On the toolbar, as a section or as a row of a panel. */
+    private static boolean listedElsewhere(String id) {
+        return DATA.tools.stream().anyMatch(t -> commandOf(t).equals(id)) || DATA.panels.stream().anyMatch(p -> id.equals(commandOfPanel(p))) || listedRow(id);
+    }
+
+    private static boolean listedRow(String id) {
+        return DATA.rows.values().stream().anyMatch(r -> r.rows().contains(id));
     }
 
     /** Whether the command may be hidden at all: never the ways back. */
     public static boolean mayHide(String id) {
-        return !ALWAYS.contains(id) && ActionCatalog.get(id) != null;
+        return !ALWAYS.contains(id) && known(id);
+    }
+
+    /** A command, or a control that has none and is hidden by its own name. */
+    private static boolean known(String id) {
+        return ActionCatalog.get(id) != null || org.helioviewer.jhv.gui.registry.ControlRegistry.get(id) instanceof org.helioviewer.jhv.gui.registry.ControlRegistry.Entry e && e.keyless();
     }
 
     /**
-     * Hide or show the command {@code id} in Simplified: its menu item and its toolbar button. A switch
+     * Hide or show the command {@code id} in Simplified: its menu item, its toolbar button, its section. A switch
      * is hidden in the state it has now, and comes back when that changes. Returns why it was refused,
      * or null when it was applied and kept.
      */
     @Nullable
     public static String setTucked(String id, boolean hide) {
-        if (ActionCatalog.get(id) == null)
+        if (!known(id))
             return "no command '" + id + "'";
         if (ALWAYS.contains(id))
             return "This one always stays: it is a way back to what is hidden.";
@@ -313,12 +360,12 @@ public final class InterfaceMode {
     private static boolean asShipped(String id, boolean hide, @Nullable Boolean state) {
         MenuEntry item = listed(id);
         if (!hide)
-            return item == null && !listedTool(id);
-        boolean button = listedTool(id);
+            return item == null && !listedElsewhere(id);
+        boolean button = listedElsewhere(id);
         ActionCatalog.Entry e = ActionCatalog.get(id);
-        if (item == null && (!button || e == null || !e.menuPath().isEmpty())) // not listed, or its button is and its menu item is not
+        if (item == null && (!button || e != null && !e.menuPath().isEmpty())) // not listed, or its button is and its menu item is not
             return false;
-        Object usual = item != null && item.usual() != null ? item.usual() : button ? (Object) "toggleCorona".equals(id) : null;
+        Object usual = item != null && item.usual() != null ? item.usual() : button ? (Object) (id.equals("toggleCorona") || id.equals("toggleEachObserver")) : null;
         return state == null || !(usual instanceof Boolean b) || b.equals(state);
     }
 
@@ -337,7 +384,7 @@ public final class InterfaceMode {
 
     /** Back to the shipped list, for all of them. */
     public static void resetAllTucked() {
-        List<String> chosen = ActionCatalog.all().stream().map(ActionCatalog.Entry::id).filter(InterfaceMode::isChosen).toList();
+        List<String> chosen = org.helioviewer.jhv.gui.registry.ControlRegistry.all().stream().map(org.helioviewer.jhv.gui.registry.ControlRegistry.Entry::id).filter(InterfaceMode::isChosen).toList();
         chosen.forEach(id -> Settings.setProperty(HIDE_PREFIX + id, ""));
         if (!chosen.isEmpty())
             changed();
@@ -367,7 +414,7 @@ public final class InterfaceMode {
 
     /** Whether {@code id} names a beta feature's control while beta features are off: the search leaves it out. */
     public static boolean hiddenBeta(String id) {
-        return !beta() && DATA.beta.stream().anyMatch(b -> b.id().equals(id));
+        return !beta() && DATA.beta.stream().anyMatch(b -> b.is(id));
     }
 
     /** The names of the beta features that are off, for the search to lead to the switch that shows them. */
@@ -377,7 +424,7 @@ public final class InterfaceMode {
 
     /** What the search adds after a result's place: " > Advanced", ", hidden", ", beta" or nothing. */
     public static String tag(String id) {
-        if (DATA.beta.stream().anyMatch(b -> b.id().equals(id)))
+        if (DATA.beta.stream().anyMatch(b -> b.is(id)))
             return ", beta";
         if (silent() && tucks(id))
             return ", hidden";

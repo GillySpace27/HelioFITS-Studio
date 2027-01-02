@@ -109,7 +109,8 @@ public final class TooltipsCheck {
                 missing.stream().noneMatch(s -> s.contains("Menu item") || s.contains("ArrowButton") || s.contains("JScrollBar")));
 
         String menuBar = Files.readString(Path.of("src/org/helioviewer/jhv/gui/component/MenuBar.java"));
-        expect("Help has Report Controls Without Tooltips", menuBar.contains("Tooltips.logReport()"));
+        expect("Help has Report Controls Without Tooltips", menuBar.contains("catalogItem(helpMenu, \"reportMissingTooltips\")")
+                && Files.readString(Path.of("src/org/helioviewer/jhv/gui/SettingCommands.java")).contains("Tooltips::logReport"));
         String main = Files.readString(Path.of("src/org/helioviewer/jhv/HFStudio.java"));
         expect("startup installs the tooltips", main.contains("Tooltips.install()"));
 

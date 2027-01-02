@@ -210,7 +210,7 @@ final class GuiCommands {
                 out("{\"hidden\":{\"type\":\"array\"},\"quiet\":{\"type\":\"boolean\"}}"), GuiCommands::simplifiedSet, () -> true));
 
         // ---- the View menu's switches, and the Colour palette's HDR controls ----
-        CommandRegistry.add(new CommandSpec("displaySet", "Set the View menu's display switches (by ticking the menu items themselves, so the menu shows the change) and the HDR "
+        CommandRegistry.add(new CommandSpec("displaySet", "Set the View menu's display switches and the HDR "
                 + "brightness, mapping and knee of the View menu and the Colour palette", Effect.WRITE,
                 object("{\"auto_reset_view\":{\"type\":\"boolean\",\"description\":\"Reset View for New Layers\"},"
                         + "\"white_background\":{\"type\":\"boolean\",\"description\":\"Use White Background\"},"
@@ -341,17 +341,16 @@ final class GuiCommands {
         return new JSONObject();
     }
 
-    /** The View menu's check items by their labels in MenuBar, each argument ticked as a click would tick it. */
-    private static final String[][] VIEW_CHECKS = {{"auto_reset_view", "Reset View for New Layers"}, {"white_background", "Use White Background"},
-            {"toolbar", "Show Toolbar"}, {"toolbar_text", "Show Toolbar Text"}, {"status_bar", "Show Status Bar"},
-            {"show_clipping", "Show Clipped Pixels"}, {"pixel_density", "Show Pixel Density"}, {"dither", "Dither Colour Banding"}, {"hdr_canvas", "HDR Canvas"}};
+    /** The View menu's switches by their commands (gui/SettingCommands). */
+    private static final String[][] VIEW_CHECKS = {{"auto_reset_view", "toggleAutoResetView"}, {"white_background", "toggleWhiteBackground"},
+            {"toolbar", "toggleToolbar"}, {"toolbar_text", "toggleToolbarText"}, {"status_bar", "toggleStatusBar"},
+            {"show_clipping", "toggleClippedPixels"}, {"pixel_density", "togglePixelDensity"}, {"dither", "toggleDither"}, {"hdr_canvas", "toggleHdrCanvas"}};
 
-    @Nullable
     private static JSONObject simplifiedSet(JSONObject args) {
         for (String how : new String[]{"hide", "show", "reset"}) // all of it checked before any of it is done
             for (Object id : args.optJSONArray(how, new JSONArray()))
                 if (!org.helioviewer.jhv.gui.component.MenuModes.canHide(id.toString()))
-                    throw new IllegalArgumentException("'" + id + "' cannot be hidden: it is not a command with a menu item or button of its own, or it always stays");
+                    throw new IllegalArgumentException("'" + id + "' cannot be hidden: it has no menu item, button, section or row of its own, or it always stays");
         for (Object id : args.optJSONArray("reset", new JSONArray()))
             org.helioviewer.jhv.gui.InterfaceMode.resetTucked(id.toString());
         for (Object id : args.optJSONArray("hide", new JSONArray()))
@@ -361,8 +360,8 @@ final class GuiCommands {
         if (args.has("quiet"))
             org.helioviewer.jhv.gui.InterfaceMode.setQuiet(args.getBoolean("quiet"));
         JSONArray hidden = new JSONArray();
-        for (org.helioviewer.jhv.gui.ActionCatalog.Entry e : org.helioviewer.jhv.gui.ActionCatalog.all())
-            if (org.helioviewer.jhv.gui.InterfaceMode.tucks(e.id()))
+        for (ControlRegistry.Entry e : ControlRegistry.all())
+            if (org.helioviewer.jhv.gui.InterfaceMode.tucks(e.id()) && org.helioviewer.jhv.gui.component.MenuModes.canHide(e.id()))
                 hidden.put(e.id());
         return new JSONObject().put("hidden", hidden).put("quiet", org.helioviewer.jhv.gui.InterfaceMode.quiet());
     }
@@ -371,13 +370,9 @@ final class GuiCommands {
         Object brightness = args.opt("hdr_brightness");
         if (brightness != null && !"auto".equals(brightness) && !(brightness instanceof Number n && n.doubleValue() >= 1))
             throw new IllegalArgumentException("hdr_brightness must be a factor of at least 1, or \"auto\"");
-        for (String[] c : VIEW_CHECKS) {
-            if (!args.has(c[0]))
-                continue;
-            if (!(org.helioviewer.jhv.gui.component.MenuModes.item(c[1]) instanceof javax.swing.JCheckBoxMenuItem item)) // wherever the interface mode keeps it
-                throw new IllegalStateException("the View menu item for " + c[0] + " is not there");
-            item.setSelected(args.getBoolean(c[0])); // its item listener does what a click does
-        }
+        for (String[] c : VIEW_CHECKS)
+            if (args.has(c[0]))
+                org.helioviewer.jhv.gui.SettingCommands.set(c[1], args.getBoolean(c[0]));
         if (brightness != null)
             org.helioviewer.jhv.display.HdrGain.setSetting("auto".equals(brightness) ? "auto" : String.valueOf(((Number) brightness).doubleValue()));
         if (args.has("hdr_mapping"))
@@ -386,6 +381,7 @@ final class GuiCommands {
             org.helioviewer.jhv.display.HdrGain.setKnee(args.getDouble("hdr_knee"));
         if (args.has("hdr_in_range"))
             org.helioviewer.jhv.display.HdrGain.setInRange(args.getDouble("hdr_in_range"));
+        org.helioviewer.jhv.gui.SettingCommands.follow();
         DisplayController.display();
         return new JSONObject();
     }

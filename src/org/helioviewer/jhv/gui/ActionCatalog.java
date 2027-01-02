@@ -330,6 +330,8 @@ public final class ActionCatalog {
                 org.helioviewer.jhv.gui.component.MenuBar.openHiddenControls();
             }
         }, "", "What the Simplified interface hides, in the Keybindings Manager, to bring back or hide more");
+        // Settings and sections that had only a control of their own, and Help's guides and logs
+        SettingCommands.register(ActionCatalog::put);
         // The window's layout and the interface scale: Cmd+[ Cmd+] Cmd+\, Cmd+Shift+= - 0 (LayoutKeys)
         org.helioviewer.jhv.gui.component.LayoutKeys.register(ActionCatalog::put);
         // Default keys for commands whose actions are built without one (Gilly, 2026-11-11), before the person's own
@@ -390,6 +392,8 @@ public final class ActionCatalog {
         if (s != null)
             return s.getAsBoolean();
         Entry e = get(id);
+        if (e != null && e.action() instanceof SettingCommands.Toggle t)
+            return t.on();
         return e != null && e.action().getValue(Action.SELECTED_KEY) instanceof Boolean b ? b : null;
     }
 

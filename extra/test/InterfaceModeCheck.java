@@ -160,7 +160,7 @@ public final class InterfaceModeCheck {
     private static Map<String, String> stored() {
         Map<String, String> out = new TreeMap<>(Settings.own());
         out.keySet().removeAll(List.of("ui.interfaceMode", "ui.betaFeatures", "ui.simplifiedKeeps", "ui.simplifiedQuiet"));
-        out.entrySet().removeIf(e -> e.getKey().startsWith(InterfaceMode.HIDE_PREFIX) && e.getValue().isEmpty()); // put back
+        out.entrySet().removeIf(e -> (e.getKey().startsWith(InterfaceMode.HIDE_PREFIX) || e.getKey().startsWith("keys.")) && e.getValue().isEmpty()); // put back
         return out;
     }
 
@@ -292,6 +292,7 @@ public final class InterfaceModeCheck {
         inUse(bar, layer);
         beta(bar, layer);
         chosen(bar);
+        everything(bar);
         quiet(bar);
 
         Settings.setProperty("ui.betaFeatures", "true"); // as an imported preferences file writes it
@@ -305,7 +306,8 @@ public final class InterfaceModeCheck {
         expect("and More holds what it held", ToolBar.parkedIds().equals(parkedBefore));
         Map<String, String> changed = new TreeMap<>(stored());
         changed.entrySet().removeAll(storedBefore.entrySet());
-        changed.keySet().removeIf(k -> k.startsWith("ui.section.") || k.startsWith("display.") || k.startsWith("identify.")); // the headers clicked and the values set above
+        changed.keySet().removeIf(k -> k.startsWith("ui.section.") || k.startsWith("display.") || k.startsWith("identify.")
+                || k.startsWith("playback.") || k.startsWith("record.") || k.startsWith("video.")); // the headers clicked and the values set above
         expect("and no stored layout was rewritten " + changed.keySet(), changed.isEmpty());
         expect("Advanced is one click on the footer and one on its name", new org.helioviewer.jhv.gui.status.InterfaceModeChip().getName().equals("interfaceMode")
                 && all(MainFrame.get().getContentPane()).stream().anyMatch(c -> "interfaceMode".equals(c.getName())));
@@ -406,6 +408,91 @@ public final class InterfaceModeCheck {
         InterfaceMode.resetAllTucked();
     }
 
+    // Whatever the program hides, the person can bring back: each has its box, and a command, a value to set or a reason
+    private static void everything(JMenuBar bar) {
+        List<String> before = dump(bar);
+        List<String> parked = ToolBar.parkedIds();
+        Set<String> ids = new LinkedHashSet<>();
+        InterfaceMode.menus().values().forEach(l -> l.forEach(e -> ids.add(e.item())));
+        InterfaceMode.tools().forEach(t -> ids.add(InterfaceMode.commandOf(t)));
+        InterfaceMode.panels().forEach(p -> ids.add(InterfaceMode.commandOfPanel(p)));
+        InterfaceMode.rows().values().forEach(r -> ids.addAll(r.rows()));
+        List<String> noBox = ids.stream().filter(id -> !MenuModes.canHide(id)).toList();
+        expect("each of the " + ids.size() + " things the program hides has a box in the Hide column " + noBox, noBox.isEmpty());
+        List<String> bare = ids.stream().filter(id -> ActionCatalog.get(id) == null && ControlRegistry.get(id).noKey() == null).toList();
+        expect("and is a command, or says why it has no key " + bare, bare.isEmpty());
+
+        InterfaceMode.setSimplified(false); // what the tests above used, and so left out, goes back first
+        InterfaceMode.setSimplified(true);
+        ids.forEach(id -> InterfaceMode.setTucked(id, false));
+        expect("all brought back: no Advanced submenu", dump(bar).stream().noneMatch(s -> s.strip().equals("Advanced")));
+        expect("no + row in a panel or a sidebar", MoreSettings.groups().stream().filter(g -> g.id() != null).noneMatch(g -> g.row().isVisible()) && footers().stream().noneMatch(Component::isVisible));
+        List<String> held = MoreSettings.groups().stream().filter(g -> g.id() != null).flatMap(g -> g.components().stream()).filter(ComponentUtils::isHeld).map(Component::getName).toList();
+        expect("no row held back but the beta ones, which are not offered " + held, held.isEmpty());
+        List<String> closed = InterfaceMode.panels().stream().filter(t -> section(t) != null && !section(t).isVisible()).toList();
+        expect("every section back in its sidebar " + closed, closed.isEmpty());
+        expect("and nothing extra in More", ToolBar.awayIds().isEmpty());
+        InterfaceMode.resetAllTucked();
+        InterfaceMode.setSimplified(false); // so that what was brought out goes
+        InterfaceMode.setSimplified(true);
+        expect("Reset All hides them again", dump(bar).equals(before) && ToolBar.parkedIds().equals(parked) && footers().stream().allMatch(Component::isVisible));
+
+        for (String[] one : new String[][]{{"toggleBundleData", "playback"}, {"projectionDisk", "projection"}, {"layerBlend", "layerOptions"}}) {
+            long all = held(one[1]);
+            InterfaceMode.setTucked(one[0], false);
+            long less = held(one[1]);
+            InterfaceMode.resetTucked(one[0]);
+            expect(one[0] + ": unticked, its row alone comes back", less < all && held(one[1]) == all);
+        }
+        expect("one more section can be hidden than the program does", section("Track CME").isVisible() && InterfaceMode.setTucked("showTrackCme", true) == null && MorePanels.holds("showTrackCme") && !section("Track CME").isVisible());
+        InterfaceMode.resetTucked("showTrackCme");
+        expect("and comes back", section("Track CME").isVisible());
+
+        java.util.Map<String, Boolean> was = new TreeMap<>();
+        List<String> stuck = new ArrayList<>();
+        for (String id : List.of("toggleAutoResetView", "toggleWhiteBackground", "toggleToolbar", "toggleToolbarText", "toggleStatusBar", "toggleClippedPixels", "togglePixelDensity",
+                "toggleDither", "toggleAutoRefresh", "toggleKeyframes", "toggleTimelinesStrip", "toggleBundleData", "toggleLiveChanges", "toggleSurfaceFrom", "toggleEachObserver", "toggleObserverSky")) {
+            Boolean first = ActionCatalog.state(id);
+            boolean ok = Dispatch.invoke(id, new JSONObject()).ok() && !first.equals(ActionCatalog.state(id));
+            Component item = MenuModes.item(id);
+            ok &= item == null || ((JCheckBoxMenuItem) item).getState() == ActionCatalog.state(id);
+            ok &= Dispatch.invoke(id, new JSONObject()).ok() && first.equals(ActionCatalog.state(id));
+            if (!ok)
+                stuck.add(id);
+            was.put(id, first);
+        }
+        expect("every switch turns over and back, its menu tick with it (" + was.size() + ") " + stuck, stuck.isEmpty());
+        expect("a switch with nothing to act on says so to a script", !Dispatch.invoke("toggleSpacecraft", new JSONObject()).ok()
+                && !Dispatch.invoke("nextPixelSampling", new JSONObject()).ok() && !Dispatch.invoke("toggleOutsideView", new JSONObject()).ok());
+        stuck.clear();
+        for (String id : List.of("nextHdrBrightness", "nextHdrMapping", "nextHdrKnee", "nextClock", "nextSurface")) {
+            List<org.helioviewer.jhv.gui.SettingCommands.Choice> choices = org.helioviewer.jhv.gui.SettingCommands.choices(id);
+            Set<String> seen = new LinkedHashSet<>();
+            String first = choice(choices);
+            for (int i = 0; i < choices.size(); i++) {
+                Dispatch.invoke(id, new JSONObject());
+                seen.add(choice(choices));
+            }
+            if (seen.size() != choices.size() || !choice(choices).equals(first))
+                stuck.add(id + seen);
+        }
+        expect("every list goes round all its choices and back to where it was " + stuck, stuck.isEmpty());
+        JMenu knee = (JMenu) MenuModes.item("nextHdrKnee");
+        Dispatch.invoke("nextHdrKnee", new JSONObject());
+        expect("and its menu shows the one in force", java.util.Arrays.stream(knee.getMenuComponents()).filter(c -> ((JMenuItem) c).isSelected()).map(c -> ((JMenuItem) c).getText()).toList()
+                .equals(List.of(choice(org.helioviewer.jhv.gui.SettingCommands.choices("nextHdrKnee")))));
+        Dispatch.invoke("nextHdrKnee", new JSONObject());
+        Dispatch.invoke("nextHdrKnee", new JSONObject());
+        for (Object[] tool : new Object[][]{{"toolPan", "PAN"}, {"toolAxis", "AXIS"}, {"toolRotate", "ROTATE"}}) {
+            Dispatch.invoke((String) tool[0], new JSONObject());
+            expect(tool[0] + " chooses the tool", tool[1].equals(org.helioviewer.jhv.input.InputController.getMode().name()));
+        }
+    }
+
+    private static String choice(List<org.helioviewer.jhv.gui.SettingCommands.Choice> choices) {
+        return choices.stream().filter(c -> c.on().getAsBoolean()).map(org.helioviewer.jhv.gui.SettingCommands.Choice::label).findFirst().orElse("none");
+    }
+
     // The quiet setting: no row, menu or button leads to what is hidden, and everything still has a way back
     private static void quiet(JMenuBar bar) {
         List<String> before = dump(bar);
@@ -457,6 +544,38 @@ public final class InterfaceModeCheck {
         InterfaceMode.resetAllTucked();
         expect("and comes back with its items " + differ(now, dump(bar)), menu(bar, "Edit").isVisible() && dump(bar).equals(now));
 
+        // Commands with no menu item, and the person's own values: the same
+        javax.swing.KeyStroke mine = javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F7, 0);
+        expect("a key is free to bind to a command no menu has", org.helioviewer.jhv.gui.registry.KeyBindings.set("nextSurface", mine) == null);
+        SurfaceModel surface = Display.getSurfaceModel();
+        expect("the key press runs it, function keys alone included", CommandKeys.onKey(press(bar, mine)) && Display.getSurfaceModel() != surface);
+        CommandKeys.onKey(new java.awt.event.KeyEvent(bar, java.awt.event.KeyEvent.KEY_RELEASED, 0, 0, java.awt.event.KeyEvent.VK_F7, java.awt.event.KeyEvent.CHAR_UNDEFINED));
+        Display.setSurfaceModel(surface);
+        org.helioviewer.jhv.gui.registry.KeyBindings.reset("nextSurface");
+        org.helioviewer.jhv.gui.registry.SetValues.Entry disk = org.helioviewer.jhv.gui.registry.SetValues.add(org.helioviewer.jhv.gui.registry.SetValues.setting("disk"), "0.75");
+        double scale = Display.getDiskScale();
+        expect("a Set to row takes a key", org.helioviewer.jhv.gui.registry.KeyBindings.set(disk.id(), mine) == null);
+        expect("which puts the setting at its value", CommandKeys.onKey(press(bar, mine)) && Display.getDiskScale() == 0.75 && scale != 0.75);
+        CommandKeys.onKey(new java.awt.event.KeyEvent(bar, java.awt.event.KeyEvent.KEY_RELEASED, 0, 0, java.awt.event.KeyEvent.VK_F7, java.awt.event.KeyEvent.CHAR_UNDEFINED));
+        JSlider slider = (JSlider) all(MainFrame.get().getContentPane()).stream().filter(c -> "projectionDisk".equals(c.getName())).findFirst().orElseThrow();
+        ((ToolBar) all(MainFrame.get().getContentPane()).stream().filter(ToolBar.class::isInstance).findFirst().orElseThrow()).paletteTick();
+        expect("and its slider follows, without writing back what it rounds to", slider.getValue() == ProjectionPaletteContent.diskScaleToSlider(0.75) && Display.getDiskScale() == 0.75);
+        Display.setDiskScale(scale);
+        javax.swing.JTable keys = table(new org.helioviewer.jhv.gui.dialog.KeybindingsPanel());
+        int own = row(keys, disk.title());
+        expect("the table lists it with its key and no Hide box " + disk.title(), own >= 0 && keys.getValueAt(own, 2).toString().contains("F7") && !keys.isCellEditable(own, 3));
+        org.helioviewer.jhv.gui.registry.SetValues.remove(disk.id());
+        Map<String, String> none = Map.of("rotate90", "N/A", "layerFourier", "N/A", "toggleHdrCanvas", "N/A", "projectionDisk", "Set a value...", "layerFits", "Set a value...");
+        List<String> wrong = new ArrayList<>();
+        none.forEach((id, says) -> {
+            int r = row(keys, title(id));
+            Component cell = r < 0 ? null : keys.prepareRenderer(keys.getCellRenderer(r, 2), r, 2);
+            if (r < 0 || !says.equals(keys.getValueAt(r, 2)) || cell.isEnabled() || !keys.isCellEditable(r, 3) || org.helioviewer.jhv.gui.registry.KeyBindings.noKey(id) == null
+                    || org.helioviewer.jhv.gui.registry.KeyBindings.set(id, mine) == null)
+                wrong.add(id);
+        });
+        expect("a control no key suits is greyed, says N/A or offers a value, and still has its Hide box " + wrong, wrong.isEmpty());
+
         // The ways back
         List<String> footer = java.util.Arrays.stream(org.helioviewer.jhv.gui.status.InterfaceModeChip.menu().getComponents())
                 .filter(JMenuItem.class::isInstance).map(c -> ((JMenuItem) c).getText()).toList();
@@ -471,8 +590,8 @@ public final class InterfaceModeCheck {
         only.doClick(0);
         List<String> lost = new ArrayList<>();
         int listed = 0;
-        for (ActionCatalog.Entry e : ActionCatalog.all())
-            if (InterfaceMode.tucks(e.id())) {
+        for (ControlRegistry.Entry e : ControlRegistry.all())
+            if (InterfaceMode.tucks(e.id()) && MenuModes.canHide(e.id())) {
                 listed++;
                 int r = row(table, title(e.id()));
                 if (r < 0 || !table.isCellEditable(r, table.getColumnCount() - 1))
@@ -527,17 +646,13 @@ public final class InterfaceModeCheck {
             List<String> bad = new ArrayList<>();
             JMenu advanced = item(menu, "Advanced") instanceof JMenu a ? a : null;
             for (InterfaceMode.MenuEntry entry : e.getValue()) {
-                if (menu(bar, "Window") != null && entry.item().equals("Live Log...")) { // a Mac has it in Window, which nothing is tucked away from
-                    JMenu window = menu(bar, "Window");
-                    if (window == null || item(window, entry.item()) == null)
-                        bad.add(entry.item() + " (not in the Window menu)");
-                    continue;
-                }
                 int clicks = 1; // the menu
-                Component c = item(menu, entry.item());
-                if (c == null && advanced != null) {
+                JMenu window = entry.item().equals("liveLog") ? menu(bar, "Window") : null; // a Mac has it there
+                JMenu inside = window == null ? advanced : item(window, "Advanced") instanceof JMenu a ? a : null;
+                Component c = item(window == null ? menu : window, entry.item());
+                if (c == null && inside != null) {
                     clicks++;
-                    c = item(advanced, entry.item());
+                    c = item(inside, entry.item());
                 }
                 clicks++; // the item, or for a list of choices the one that opens it
                 if (c == null || clicks > LIMIT || clicks != LIMIT)
@@ -550,6 +665,36 @@ public final class InterfaceModeCheck {
                 tidy &= !(items[i] instanceof javax.swing.JSeparator && items[i - 1] instanceof javax.swing.JSeparator);
             expect(e.getKey() + ": Advanced comes last, and no two rules touch", tidy && !(items[0] instanceof javax.swing.JSeparator));
         }
+        if (menu(bar, "Window") instanceof JMenu window)
+            windowList(window);
+    }
+
+    // A Mac's Window menu lists the open windows anew each time it opens, also while something in it is tucked away
+    private static void windowList(JMenu window) {
+        List<String> fixed = texts(window);
+        expect("Window: Live Log is in Advanced, which comes last " + fixed, fixed.getLast().equals("Advanced") && !fixed.contains("Live Log..."));
+        List<org.helioviewer.jhv.app.Session.WindowInfo> two = List.of(new org.helioviewer.jhv.app.Session.WindowInfo(1, "One", true), new org.helioviewer.jhv.app.Session.WindowInfo(2, "Two", false));
+        for (int i = 0; i < 2; i++) // opened twice
+            MenuModes.relist(window, () -> MenuBar.rebuildWindowList(window, two));
+        List<String> listed = texts(window);
+        expect("Window: opened twice, each window is listed once and Advanced still comes last " + listed,
+                listed.stream().filter(List.of("One", "Two")::contains).toList().equals(List.of("One", "Two")) && listed.getLast().equals("Advanced") && !listed.contains("Live Log...") && !twoRules(listed));
+        InterfaceMode.setSimplified(false);
+        List<String> plain = texts(window);
+        expect("Window: in the Advanced interface Live Log is back above the list " + plain,
+                plain.subList(plain.size() - 5, plain.size()).equals(List.of("-", "Live Log...", "-", "One", "Two")) && !twoRules(plain));
+        MenuModes.relist(window, () -> MenuBar.rebuildWindowList(window, List.of()));
+        expect("Window: with none to list it ends in Live Log " + texts(window), texts(window).getLast().equals("Live Log..."));
+        InterfaceMode.setSimplified(true);
+        expect("Window: Simplified again, as it was", texts(window).equals(fixed));
+    }
+
+    private static List<String> texts(JMenu menu) {
+        return java.util.Arrays.stream(menu.getMenuComponents()).map(c -> c instanceof JMenuItem i ? i.getText() : "-").toList();
+    }
+
+    private static boolean twoRules(List<String> texts) {
+        return java.util.stream.IntStream.range(1, texts.size()).anyMatch(i -> texts.get(i).equals("-") && texts.get(i - 1).equals("-"));
     }
 
     // More, tool
@@ -679,10 +824,10 @@ public final class InterfaceModeCheck {
 
         JMenu view = menu(bar, "View");
         Component density = item((JMenu) item(view, "Advanced"), "Show Pixel Density");
-        ((JCheckBoxMenuItem) density).setSelected(true);
+        ((JCheckBoxMenuItem) density).doClick(0);
         tick();
         expect("a ticked item leaves Advanced for its own place", item(view, "Show Pixel Density") == density && item((JMenu) item(view, "Advanced"), "Show Pixel Density") == null);
-        ((JCheckBoxMenuItem) density).setSelected(false);
+        ((JCheckBoxMenuItem) density).doClick(0);
         tick();
         expect("and goes back when it is unticked", item(view, "Show Pixel Density") == null);
 
@@ -734,6 +879,40 @@ public final class InterfaceModeCheck {
         return true;
     }
 
+    // The TIFF series is one choice of the Format list, and the rest of that list is not beta
+    private static void tiff() {
+        JComboBox<?> format = all(MainFrame.get().getContentPane()).stream().filter(c -> c instanceof JComboBox<?> && "recordTiff".equals(c.getName())).map(c -> (JComboBox<?>) c).findFirst().orElseThrow();
+        String before = Settings.getProperty("video.format");
+        List<String> rest = formats(format);
+        expect("Format with beta off: every format but TIFF " + rest, !rest.contains("TIFF") && rest.size() == org.helioviewer.jhv.movie.ExportFormat.values().length - 1);
+        InterfaceMode.setBeta(true);
+        List<String> with = new ArrayList<>(rest);
+        with.add("TIFF");
+        expect("Format with beta on: TIFF too, last, and the choice in the box is as it was", formats(format).equals(with) && String.valueOf(before).equals(String.valueOf(Settings.getProperty("video.format"))));
+        @SuppressWarnings("unchecked")
+        javax.swing.ListCellRenderer<Object> renderer = (javax.swing.ListCellRenderer<Object>) format.getRenderer();
+        List<String> read = new ArrayList<>();
+        for (int i = 0; i < format.getItemCount(); i++)
+            read.add(((javax.swing.JLabel) renderer.getListCellRendererComponent(new javax.swing.JList<>(), format.getItemAt(i), i, false, false)).getText());
+        expect("only TIFF says (beta) " + read.getLast(), read.stream().filter(t -> t.contains("(beta)")).toList().equals(List.of(read.getLast())));
+        InterfaceMode.setBeta(false);
+        expect("beta off again: TIFF is gone", formats(format).equals(rest));
+        Dispatch.Result r = Dispatch.invoke("recordingSet", new JSONObject().put("format", "tiff"));
+        expect("a script can choose TIFF with beta off, and the list shows it " + (r.ok() ? "" : r.message()), format.getSelectedItem() == org.helioviewer.jhv.movie.ExportFormat.TIFF && "TIFF".equals(Settings.getProperty("video.format")));
+        InterfaceMode.setBeta(true);
+        InterfaceMode.setBeta(false);
+        expect("while it is chosen it stays, with beta off", formats(format).equals(with) && format.getSelectedItem() == org.helioviewer.jhv.movie.ExportFormat.TIFF);
+        Dispatch.invoke("recordingSet", new JSONObject().put("format", "png"));
+        InterfaceMode.setBeta(true);
+        InterfaceMode.setBeta(false);
+        expect("with another format chosen it goes at the next change of mode, and that format stays chosen", formats(format).equals(rest) && format.getSelectedItem() == org.helioviewer.jhv.movie.ExportFormat.PNG);
+        Dispatch.invoke("recordingSet", new JSONObject().put("format", before == null ? "h264" : before.toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    private static List<String> formats(JComboBox<?> box) {
+        return java.util.stream.IntStream.range(0, box.getItemCount()).mapToObj(i -> ((Enum<?>) box.getItemAt(i)).name()).toList();
+    }
+
     private static void beta(JMenuBar bar, ImageLayer layer) {
         JMenu beta = menu(bar, "Beta");
         int at = beta == null ? -1 : bar.getComponentIndex(beta);
@@ -778,6 +957,7 @@ public final class InterfaceModeCheck {
         MoreSettings.watch();
         expect("a script can use a beta feature with beta off, and its control then shows " + (r.ok() ? "" : r.message()), Display.isJhvScale() && scale.isVisible());
         Display.setJhvScale(false);
+        tiff();
         InterfaceMode.setBeta(true);
         expect("the mode reads Simplified + Beta", "Simplified + Beta".equals(InterfaceMode.label()));
         InterfaceMode.setBeta(false);
